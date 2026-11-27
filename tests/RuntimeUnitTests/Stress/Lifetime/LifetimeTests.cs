@@ -1,0 +1,131 @@
+using System.Runtime.CompilerServices;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+
+namespace FrameworkOnCore.Runtime.Tests.Stress;
+
+/// <summary>
+/// Requests that overlap and the application's lifetime, compared with IIS: the session's lock, the cache from requests and
+/// threads at once, the output cache's first requests, Application_Start and _End, a restart (web.config, bin, App_Code,
+/// Global.asax, UnloadAppDomain) while a request runs, the stop protocol (a registered object, a background work item),
+/// static state after a restart, the session's expiry, the idle timeout, the host's stop. Each scenario (LifetimeScenarios)
+/// runs on the port's server (StressServer, supervised as the converter's Program runs it) over LifetimeSite's files, and
+/// what it saw is compared with what it saw on IIS 10 (iis-golden/lifetime.json, recorded by iis-golden/record.ps1 on
+/// this machine; orders and counts, not times). The differences the port keeps are the scenario's in PortDifferences.
+/// </summary>
+[Collection("CodeDom")]
+[Trait(Stress.Category, Stress.Name)]
+public sealed class LifetimeTests
+{
+    static string Folder([CallerFilePath] string file = null) => Path.GetDirectoryName(file);
+
+    static string GoldenFile => Path.Combine(Folder(), "iis-golden", "lifetime.json");
+
+    static readonly JsonSerializerOptions Json = new()
+    {
+        WriteIndented = true,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+
+    public sealed class Golden
+    {
+        public string Comment { get; set; }
+        public string Server { get; set; }
+        public List<Recorded> Scenarios { get; set; }
+    }
+
+    public sealed class Recorded
+    {
+        public string Name { get; set; }
+        public List<string> Observations { get; set; }
+    }
+
+    static Golden Read() => File.Exists(GoldenFile) ? JsonSerializer.Deserialize<Golden>(File.ReadAllText(GoldenFile), Json) : new Golden { Scenarios = new() };
+
+    /// <summary>
+    /// What the port sees otherwise than IIS, and keeps (each the reason): the scenario's lines replaced (IIS's line, the
+    /// port's). Empty when there is none.
+    /// </summary>
+    static readonly Dictionary<string, (string Iis, string Port)[]> PortDifferences = new();
+
+    public static IEnumerable<object[]> Names => LifetimeScenarios.All.Select(s => new object[] { s.Name });
+
+    [Theory]
+    [MemberData(nameof(Names))]
+    public async Task The_port_sees_what_IIS_saw(string name)
+    {
+        var scenario = LifetimeScenarios.All.Single(s => s.Name == name);
+        var recorded = Read().Scenarios.SingleOrDefault(s => s.Name == name);
+        Assert.True(recorded != null, "IIS's observations not recorded: iis-golden/record.ps1");
+        using var server = new StressServer(LifetimeSite.Files(), supervised: true);
+        var target = new LifetimeTarget { Root = server.Root, Port = server.Port, StopHost = server.Stop };
+        var seen = await Stress.Within(scenario.Run(target), TimeSpan.FromMinutes(6), name);
+        var expected = recorded.Observations.ToList();
+        foreach (var (iis, port) in PortDifferences.GetValueOrDefault(name, Array.Empty<(string, string)>()))
+        {
+            var i = expected.IndexOf(iis);
+            Assert.True(i >= 0, "a difference the port keeps is no longer IIS's line: " + iis);
+            expected[i] = port;
+        }
+        Assert.True(expected.SequenceEqual(seen), "IIS:\n  " + string.Join("\n  ", expected) + "\nthe port:\n  " + string.Join("\n  ", seen) + "\n" + server.Output);
+    }
+
+    // ---- the recording (iis-golden/record.ps1)
+
+    /// <summary>Runs only under the recorder (FOC_IIS_LIFETIME=port;folder;pool: IIS's throwaway site over the folder).</summary>
+    public sealed class RecordFactAttribute : FactAttribute
+    {
+        public RecordFactAttribute()
+        {
+            if (Environment.GetEnvironmentVariable("FOC_IIS_LIFETIME") == null) Skip = "the recording of IIS's observations: iis-golden/record.ps1";
+        }
+    }
+
+    /// <summary>
+    /// Every scenario (FOC_IIS_LIFETIME_ONLY: those whose names have one of its words, separated by "|") against IIS's site,
+    /// written into lifetime.json; with FOC_IIS_LIFETIME_CHECK=1 compared with it instead (IIS seeing the same again).
+    /// </summary>
+    [RecordFact]
+    public async Task Record()
+    {
+        var parts = Environment.GetEnvironmentVariable("FOC_IIS_LIFETIME").Split(';');
+        var pool = parts[2];
+        var target = new LifetimeTarget
+        {
+            Port = int.Parse(parts[0]),
+            Root = parts[1],
+            StopHost = () => System.Diagnostics.Process.Start(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "system32", "inetsrv", "appcmd.exe"),
+                "recycle apppool /apppool.name:" + pool).WaitForExit(),
+        };
+        foreach (var (path, text) in LifetimeSite.Files()) target.Write(path, text);
+        // The site compiled and started before the scenarios.
+        using (var client = target.Client())
+            for (var i = 0; i < 60 && (await Http.Get(client, "hello.ashx")).Status != 200; i++) await Task.Delay(1000);
+        var only = Environment.GetEnvironmentVariable("FOC_IIS_LIFETIME_ONLY")?.Split('|', StringSplitOptions.RemoveEmptyEntries);
+        var check = Environment.GetEnvironmentVariable("FOC_IIS_LIFETIME_CHECK") == "1";
+        var golden = Read();
+        var differences = new List<string>();
+        foreach (var scenario in LifetimeScenarios.All.Where(s => only == null || only.Any(s.Name.Contains)))
+        {
+            var seen = await scenario.Run(target);
+            Console.WriteLine(scenario.Name + ":\n  " + string.Join("\n  ", seen));
+            var recorded = golden.Scenarios.SingleOrDefault(s => s.Name == scenario.Name);
+            if (check)
+            {
+                if (recorded == null || !recorded.Observations.SequenceEqual(seen))
+                    differences.Add(scenario.Name + ":\n  " + string.Join("\n  ", seen) + "\nrecorded:\n  " + string.Join("\n  ", recorded?.Observations ?? new List<string>()));
+                continue;
+            }
+            if (recorded == null) golden.Scenarios.Add(recorded = new Recorded { Name = scenario.Name });
+            recorded.Observations = seen;
+        }
+        Assert.True(differences.Count == 0, string.Join("\n\n", differences));
+        if (check) return;
+        var version = Microsoft.Win32.Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\InetStp", "VersionString", null) as string;
+        golden.Comment = "What the lifetime tests' scenarios (LifetimeTests, LifetimeScenarios) saw on IIS: recorded by record.ps1, do not edit.";
+        golden.Server = "IIS " + version + " on " + Environment.OSVersion.VersionString + ", .NET Framework 4.8, an application pool of its own (integrated)";
+        golden.Scenarios = LifetimeScenarios.All.Select(s => golden.Scenarios.SingleOrDefault(r => r.Name == s.Name)).Where(r => r != null).ToList();
+        File.WriteAllText(GoldenFile, JsonSerializer.Serialize(golden, Json).Replace("\r\n", "\n") + "\n");
+    }
+}

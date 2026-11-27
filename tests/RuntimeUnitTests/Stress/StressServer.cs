@@ -165,6 +165,13 @@ namespace FrameworkOnCore.Runtime.Tests.Stress
 
         public HttpClient Client(bool redirects = true) => Http.Client(Port, redirects);
 
+        /// <summary>The host stopped (its standard input closed: StopApplication, as a service manager stops it); returns at
+        /// once, its folders kept until Dispose.</summary>
+        public void Stop()
+        {
+            if (process != null && !process.HasExited) process.StandardInput.Close();
+        }
+
         static int FreePort()
         {
             var listener = new TcpListener(IPAddress.Loopback, 0);

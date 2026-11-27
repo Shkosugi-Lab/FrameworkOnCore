@@ -1,0 +1,1 @@
+<%@ ServiceHost Language="C#" Service="Oracle.Made" Factory="Oracle.Factory" %>

@@ -40,3 +40,5 @@ numbers-parity/framework-golden.txt
 !/coverage/
 coverage/results/
 coverage/*.log
+# What a WCF service sees on IIS and .NET Framework 4.8 (record-wcf-oracle.ps1): the oracle's site, its script and its record.
+!/wcf-oracle/

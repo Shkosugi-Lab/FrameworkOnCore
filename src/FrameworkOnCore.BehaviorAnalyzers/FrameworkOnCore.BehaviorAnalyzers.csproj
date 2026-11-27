@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Analyzers that find where the application's code depends on what .NET's own runtime (System.Private.CoreLib and the
+       base class library) does otherwise than .NET Framework, and no port can give back (experiments/wf4c/PORT-CANDIDATES.md:
+       what the port cannot do): an exception's message compared, a string's hash code kept, a Hashtable's order. Nothing is
+       rewritten: they tell the developers where to look. The analysis runs them on the original's sources (API-ANALYSIS.md,
+       Studio: as APIs of their components, catalog/components.json "diagnostics"), the converter in the converted
+       application's build (CONVERSION-REPORT.md). Not FrameworkOnCore.Analyzers: that folder is a package's source (the
+       Compilers package links its analyzers: experiments/wf4c/frameworkoncore-version.ps1), these are no package's. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+    <IsRoslynComponent>true</IsRoslynComponent>
+    <!-- Not shipped as a package: no release tracking. -->
+    <NoWarn>$(NoWarn);RS2008</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The oldest compiler it runs in: .NET SDK 9's (as FrameworkOnCore.Analyzers). -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.12.0" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

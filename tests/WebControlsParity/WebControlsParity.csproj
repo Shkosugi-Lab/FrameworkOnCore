@@ -28,6 +28,11 @@
     <Compile Include="..\DrawingParity\Describe.cs" Link="Drawing\Describe.cs" />
   </ItemGroup>
 
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+    <!-- What a rendered page's comparison masks (shared with RuntimeUnitTests' control sweep). -->
+    <Compile Include="..\Shared\RenderNormalization.cs" Link="Shared\RenderNormalization.cs" />
+  </ItemGroup>
+
   <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
     <!-- The comparisons run on .NET only (they fetch from the probe site and read the goldens). -->
     <Compile Remove="RenderLayer.cs;Report.cs;Mechanisms.cs" />

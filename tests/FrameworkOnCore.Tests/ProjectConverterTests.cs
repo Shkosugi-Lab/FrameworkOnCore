@@ -479,6 +479,28 @@ public sealed class ProjectConverterTests : IDisposable
         Assert.Contains(web.Packages!, p => RewriteHarness.Rules.RoutingPackages.Any(r => Rules.IdMatches(r, p)));
     }
 
+    [Fact] // DNN's Instrumentation: a DLL of another project's bin (DotNetNuke.Log4Net), converted on the way, and its source generator's reference
+    public void A_project_converted_for_a_dll_leaves_the_project_s_own_items_as_they_are()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        Write(@"Library\Class1.cs", "public class Class1 { }");
+        Write(@"Library\Library.csproj", OldProject("Library", ""));
+        Write(@"Generator\Class1.cs", "public class Generator { }");
+        Write(@"Generator\Generator.csproj", OldProject("Generator", ""));
+        Write(@"App\Class1.cs", "public class App { }");
+        // The generator's reference is read after the DLL's project is converted (the Library's evaluation was the one read then).
+        Write(@"App\App.csproj", OldProject("App", """
+                <Reference Include="Library"><HintPath>..\Library\bin\Library.dll</HintPath></Reference>
+                <ProjectReference Include="..\Generator\Generator.csproj" ReferenceOutputAssembly="false" OutputItemType="Analyzer" />
+            """));
+        var (converter, _) = Converter();
+        converter.Convert(Path.Combine(Source, Local(@"App\App.csproj")), isWeb: false);
+
+        var project = Target(Output, @"App\App.csproj");
+        Assert.Contains(@"<ProjectReference Include=""$(MSBuildThisFileDirectory)..\Library\Library.csproj"" />", project);
+        Assert.Contains(@"<ProjectReference Include=""$(MSBuildThisFileDirectory)..\Generator\Generator.csproj"" ReferenceOutputAssembly=""false"" OutputItemType=""Analyzer"" />", project);
+    }
+
     public void Dispose()
     {
         try { Directory.Delete(root, recursive: true); } catch (IOException) { }

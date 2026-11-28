@@ -596,6 +596,10 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
                         continue;
                     }
                     Convert(producer, false);
+                    // (the producer's conversion named its own project to the conditions: this one's again, its evaluation
+                    // and properties, for what is read after it: the conditions, the project references' metadata, the
+                    // imports and analyzers; DNN's Instrumentation lost its source generator's OutputItemType="Analyzer")
+                    conditions.Project(old, projectPath, sourceRoot, name);
                     builtReferences.Add(producer);
                     continue;
                 }

@@ -2,7 +2,7 @@
   "Url": "http://localhost:5096",
   "Platform": "linux",
   "GoldenSource": "http://localhost:5096",
-  "Seconds": 556.2160907,
+  "Seconds": 556.5508731,
   "Snapshots": [
     {
       "Name": "index",
@@ -2723,12 +2723,8 @@
     },
     {
       "Name": "ajax-timer",
-      "Result": "allowed",
-      "Problems": [
-        "HTML 5 行目から相違: 期待 '<script type=\"text/javascript\">Sys.Application.add_init(function() {' / 実際 '</head>'(期待 96 行 / 実際 84 行)",
-        "  正解側にのみある行: '<script type=\"text/javascript\">Sys.Application.add_init(function() {' / '$create(Sys.UI._Timer, {\"enabled\":false,\"interval\":600,\"uniqueID\":\"tm\"}, null, null, $get(\"tm\"));'"
-      ],
-      "Reason": "compilation debug=\"true\": .NET Framework serves the debug ASP.NET AJAX scripts (MicrosoftAjax.debug.js: Sys.Debug.isDebug true), whose script loader leaves the startup scripts of each async postback in the head (Sys._ScriptLoaderTask._clearScript removes them only when not debugging); FrameworkOnCore's System.Web.Extensions has the release scripts only (its .debug.js are copies of the release ones), which remove them once run. The same deltas from the server (compared with a client of their own: every async postback's panel, hidden fields and the Timer's $create with enabled false after the third tick), the same ticks and page; only the executed script elements left in the document differ.",
+      "Result": "same",
+      "Problems": [],
       "Ops": [
         "ajax.timer"
       ]
@@ -5339,14 +5335,11 @@
     {
       "Id": "ajax.timer",
       "Category": "ajax",
-      "Result": "allowed",
+      "Result": "same",
       "Snapshots": [
         "ajax-timer"
       ],
-      "Problems": [
-        "HTML 5 行目から相違: 期待 '<script type=\"text/javascript\">Sys.Application.add_init(function() {' / 実際 '</head>'(期待 96 行 / 実際 84 行)",
-        "  正解側にのみある行: '<script type=\"text/javascript\">Sys.Application.add_init(function() {' / '$create(Sys.UI._Timer, {\"enabled\":false,\"interval\":600,\"uniqueID\":\"tm\"}, null, null, $get(\"tm\"));'"
-      ]
+      "Problems": []
     },
     {
       "Id": "ajax.page-methods",

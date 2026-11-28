@@ -47,7 +47,27 @@ public sealed class LifetimeTests
     /// What the port sees otherwise than IIS, and keeps (each the reason): the scenario's lines replaced (IIS's line, the
     /// port's). Empty when there is none.
     /// </summary>
-    static readonly Dictionary<string, (string Iis, string Port)[]> PortDifferences = new();
+    static readonly Dictionary<string, (string Iis, string Port)[]> PortDifferences = new[] { "web.config", "bin", "App_Code", "Global.asax", "UnloadAppDomain" }
+        .ToDictionary(what => "a restart while a request runs: " + what, _ => new[]
+        {
+            // IIS recycles the AppDomain overlapped: the next request is the new application's at once, while the old one's
+            // requests complete. The port's application is a worker process: the next one starts when the old one has ended
+            // (its requests, its Application_End); the request waits for it (in the listening socket's queue), and is
+            // answered by it (PORT-CANDIDATES.md).
+            ("N end before S end: True", "N end before S end: False"),
+            ("app2 Application_Start before app1 Application_End: True", "app2 Application_Start before app1 Application_End: False"),
+        })
+        .Concat(new Dictionary<string, (string, string)[]>
+        {
+            // No Thread.Abort on .NET: a request beyond executionTimeout is answered "Request timed out." when its code has
+            // ended (ASP.NET aborts the thread: the code does not go on).
+            ["executionTimeout under load"] = new[]
+            {
+                ("ended: 0 of 4", "ended: 4 of 4"),
+                ("app1 events: Application_Start, work item starts, Application_Start ends, T start, T start, T start, T start",
+                    "app1 events: Application_Start, work item starts, Application_Start ends, T start, T start, T start, T start, T end, T end, T end, T end"),
+            },
+        }).ToDictionary(p => p.Key, p => p.Value);
 
     public static IEnumerable<object[]> Names => LifetimeScenarios.All.Select(s => new object[] { s.Name });
 

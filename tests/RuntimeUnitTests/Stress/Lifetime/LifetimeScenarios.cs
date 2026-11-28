@@ -501,7 +501,10 @@ static class LifetimeScenarios
             if (state.Contains("update=-") && Regex.Matches(state, " update Expired").Count >= 2 && state.Contains("exp-sliding(s)")) break;
             await Task.Delay(1000);
         }
-        run.Say("at last", Regex.Replace(state, " sliding=\\S+", ""));
+        // (the two items' callbacks in the order the cache's timer found them: each item's own in order)
+        var calls = Regex.Replace(state, " sliding=\\S+", "").Split(" calls: ");
+        var each = calls.Length > 1 ? calls[1].Split(", ") : Array.Empty<string>();
+        run.Say("at last", calls[0] + " update: " + string.Join(", ", each.Where(c => c.StartsWith("exp-update"))) + "; sliding: " + string.Join(", ", each.Where(c => c.StartsWith("exp-sliding"))));
         return run.Finish();
     }
 

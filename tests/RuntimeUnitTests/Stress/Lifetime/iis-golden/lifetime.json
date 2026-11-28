@@ -20,8 +20,7 @@
         "after the restart: 200 app=app2 requests=1 started=True application=- cache=- version=0",
         "the session after the restart: 200 app=app2 n=0 id=s1 new=True v=-",
         "app1 events: Application_Start, work item starts, Application_Start ends, Session_Start s1, start start, start end, again start, again end, registered Stop(False), work item cancelled, work item ends, registered unregisters, Session_End s1 3 items, Application_End ConfigurationChange",
-        "app2 events: Application_Start, work item starts, Application_Start ends, Session_Start s1, after start, after end, registered Stop(False), work item cancelled, work item ends, registered unregisters, Session_End s1 1 items, Application_End ConfigurationChange",
-        "app3 events: Application_Start, work item starts, Application_Start ends"
+        "app2 events: Application_Start, work item starts, Application_Start ends, Session_Start s1, after start, after end"
       ]
     },
     {
@@ -31,8 +30,7 @@
         "S: 200 app=app1 S done",
         "after: 200 app=app2 requests=0 started=True application=- cache=- version=0",
         "app1 events: Application_Start, work item starts, Application_Start ends, S start, registered Stop(False), work item cancelled, work item ends, registered unregisters, S end, Application_End ConfigurationChange",
-        "app2 events: Application_Start, work item starts, Application_Start ends, N start, N end, registered Stop(False), work item cancelled, work item ends, registered unregisters, Application_End ConfigurationChange",
-        "app3 events: Application_Start, work item starts, Application_Start ends",
+        "app2 events: Application_Start, work item starts, Application_Start ends, N start, N end",
         "N end before S end: True",
         "app2 Application_Start before app1 Application_End: True",
         "app1 registered Stop(False) before S end: True"
@@ -45,8 +43,8 @@
         "S: 200 app=app1 S done",
         "after: 200 app=app2 requests=0 started=True application=- cache=- version=0",
         "app1 events: Application_Start, work item starts, Application_Start ends, S start, registered Stop(False), work item cancelled, work item ends, registered unregisters, S end, Application_End BinDirChangeOrDirectoryRename",
-        "app2 events: Application_Start, work item starts, Application_Start ends, N start, N end, registered Stop(False), work item cancelled, work item ends, registered unregisters, Application_End BinDirChangeOrDirectoryRename",
-        "N end before S end: False",
+        "app2 events: Application_Start, work item starts, Application_Start ends, N start, N end",
+        "N end before S end: True",
         "app2 Application_Start before app1 Application_End: True",
         "app1 registered Stop(False) before S end: True"
       ]
@@ -58,8 +56,8 @@
         "S: 200 app=app1 S done",
         "after: 200 app=app2 requests=0 started=True application=- cache=- version=1",
         "app1 events: Application_Start, work item starts, Application_Start ends, S start, registered Stop(False), work item cancelled, work item ends, registered unregisters, S end, Application_End CodeDirChangeOrDirectoryRename",
-        "app2 events: Application_Start, work item starts, Application_Start ends, N start, N end, work item cancelled, registered Stop(False), work item ends, registered unregisters, Application_End CodeDirChangeOrDirectoryRename",
-        "N end before S end: False",
+        "app2 events: Application_Start, work item starts, Application_Start ends, N start, N end",
+        "N end before S end: True",
         "app2 Application_Start before app1 Application_End: True",
         "app1 registered Stop(False) before S end: True"
       ]
@@ -70,11 +68,10 @@
         "N: 200 app=app2 N done",
         "S: 200 app=app1 S done",
         "after: 200 app=app2 requests=0 started=True application=- cache=- version=0",
-        "app1 events: Application_Start, work item starts, Application_Start ends, S start, work item cancelled, registered Stop(False), work item ends, S end, registered unregisters, Application_End ChangeInGlobalAsax",
-        "app2 events: Application_Start, work item starts, Application_Start ends, N start, N end, work item cancelled, registered Stop(False), work item ends, registered unregisters, Application_End ChangeInGlobalAsax",
-        "app3 events: Application_Start, work item starts, Application_Start ends",
-        "N end before S end: False",
-        "app2 Application_Start before app1 Application_End: False",
+        "app1 events: Application_Start, work item starts, Application_Start ends, S start, registered Stop(False), work item cancelled, work item ends, registered unregisters, S end, Application_End ChangeInGlobalAsax",
+        "app2 events: Application_Start, work item starts, Application_Start ends, N start, N end",
+        "N end before S end: True",
+        "app2 Application_Start before app1 Application_End: True",
         "app1 registered Stop(False) before S end: True"
       ]
     },
@@ -85,7 +82,7 @@
         "N: 200 app=app2 N done",
         "S: 200 app=app1 S done",
         "after: 200 app=app2 requests=0 started=True application=- cache=- version=0",
-        "app1 events: Application_Start, work item starts, Application_Start ends, S start, UnloadAppDomain, work item cancelled, registered Stop(False), work item ends, registered unregisters, S end, Application_End UnloadAppDomainCalled",
+        "app1 events: Application_Start, work item starts, Application_Start ends, S start, UnloadAppDomain, registered Stop(False), work item cancelled, work item ends, registered unregisters, S end, Application_End UnloadAppDomainCalled",
         "app2 events: Application_Start, work item starts, Application_Start ends, N start, N end",
         "N end before S end: True",
         "app2 Application_Start before app1 Application_End: True",
@@ -184,7 +181,7 @@
         "inserted: 200 update=v1 sliding=s calls:",
         "the sliding one kept by gets (5 s): sliding=s",
         "the sliding one left 6 s: sliding=?",
-        "at last: 200 update=- calls: exp-update update Expired -> v2, exp-update update Expired -> null, exp-sliding(s) Expired",
+        "at last: 200 update=- update: exp-update update Expired -> v2, exp-update update Expired -> null; sliding: exp-sliding(s) Expired",
         "app1 events: Application_Start, work item starts, Application_Start ends"
       ]
     },
@@ -201,10 +198,10 @@
     {
       "name": "executionTimeout under load",
       "observations": [
-        "answers: 500 要求がタイムアウトしました",
+        "answers: 500",
         "a request after: 200 app=app1 requests=1 started=True application=- cache=- version=0",
         "ended: 0 of 4",
-        "app1 events: Application_Start, work item starts, Application_Start ends, T0 start, T3 start, T1 start, T2 start"
+        "app1 events: Application_Start, work item starts, Application_Start ends, T start, T start, T start, T start"
       ]
     },
     {
@@ -213,9 +210,8 @@
         "first: 200 app=app1 requests=1 started=True application=- cache=- version=0",
         "ended within 180 s: True",
         "next: 200 app=app2 requests=1 started=True application=- cache=- version=0",
-        "app1 events: Application_Start, work item starts, Application_Start ends, work item cancelled, registered Stop(False), work item ends, registered unregisters, Application_End IdleTimeout",
-        "app2 events: Application_Start, work item starts, Application_Start ends, registered Stop(False), work item cancelled, work item ends, registered unregisters, Application_End ConfigurationChange",
-        "app3 events: Application_Start, work item starts, Application_Start ends"
+        "app1 events: Application_Start, work item starts, Application_Start ends, registered Stop(False), work item cancelled, work item ends, registered unregisters, Application_End IdleTimeout",
+        "app2 events: Application_Start, work item starts, Application_Start ends"
       ]
     },
     {

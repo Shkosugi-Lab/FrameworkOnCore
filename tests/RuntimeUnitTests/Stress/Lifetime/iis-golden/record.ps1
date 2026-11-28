@@ -51,6 +51,11 @@ finally {
     & $appcmd delete site $Name | Out-Null
     & $appcmd stop apppool /apppool.name:$Name | Out-Null
     & $appcmd delete apppool $Name | Out-Null
+    # The pool's workers ended too: one still ending (the recycle of the last scenario lets its requests complete) keeps
+    # taking the requests of HTTP.sys's queue of the pool's name, and a next run's site of the same name was answered by
+    # it, from the old folder.
+    Get-CimInstance Win32_Process -Filter "Name='w3wp.exe'" | Where-Object { $_.CommandLine -match ('-ap "' + [regex]::Escape($Name) + '"') } |
+        ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
     Start-Sleep -Seconds 2
     if (Test-Path $root) { Remove-Item -Recurse -Force $root -ErrorAction SilentlyContinue }
     Write-Host "removed: site and application pool $Name, $root"

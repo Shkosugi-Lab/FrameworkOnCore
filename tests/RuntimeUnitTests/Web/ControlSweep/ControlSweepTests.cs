@@ -9,7 +9,7 @@ using FrameworkOnCore.Runtime.Tests.Security;
 namespace FrameworkOnCore.Runtime.Tests.Web.ControlSweep;
 
 /// <summary>
-/// The generated sweep of the Web Forms controls (README.md beside this file): every case of SweepCatalog (a control, one
+/// The generated sweep of the Web Forms controls (tests/README.md's table): every case of SweepCatalog (a control, one
 /// property declared in its markup at one value, or a known pair) is a page of SweepSite; its answers (SweepClient: the
 /// page, the form posted back, its input changed, its postback) on the port (PortServer: the converted application's host
 /// over the site's folder, the pages compiled by the port) are held to what .NET Framework 4.8 on IIS answered
@@ -23,7 +23,10 @@ public sealed class ControlSweepTests : IClassFixture<ControlSweepTests.Server>
     /// <summary>The port's server of the sweep's site, one for the class.</summary>
     public sealed class Server : IDisposable
     {
-        readonly Lazy<PortServer> server = new(() => new PortServer(root => SweepSite.Write(root, SweepCatalog.Cases()), Delete));
+        // (Windows' culture data, NLS, as a converted application's runtimeconfig has it: System.Globalization.UseNls; ICU's
+        // en-US writes a negative currency "-$2.00", .NET Framework's and NLS's "($2.00)")
+        readonly Lazy<PortServer> server = new(() => new PortServer(root => SweepSite.Write(root, SweepCatalog.Cases()), Delete,
+            environment: new Dictionary<string, string> { ["DOTNET_SYSTEM_GLOBALIZATION_USENLS"] = OperatingSystem.IsWindows() ? "1" : null }));
         internal PortServer Value => server.Value;
         public void Dispose() { if (server.IsValueCreated) server.Value.Dispose(); }
 

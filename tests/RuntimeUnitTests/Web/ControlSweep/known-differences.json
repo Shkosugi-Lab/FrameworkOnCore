@@ -1,0 +1,18 @@
+[
+  {
+    "control": "ScriptManager",
+    "case": "ScriptPath=",
+    "line": "System\\.Web\\.Extensions/[0-9.]+/[0-9.]+/",
+    "reason": "ScriptPath's folder is named by System.Web.Extensions' assembly version and file version (the port's 10.0.29.0, .NET Framework's 4.0.0.0 and the installed file's): an application with scripts in ScriptPath needs a folder of the port's version (WebControlsParity's known difference too)."
+  },
+  {
+    "case": "(ValidationExpression|RegularExpression)=\\[$",
+    "line": "^(error|detail) = ",
+    "reason": "An invalid regular expression's error is .NET's Regex's: its wording (\"Invalid pattern '[' at offset 1. ...\", .NET Framework \"parsing \"[\" - ...\") and its type (RegexParseException, an ArgumentException as .NET Framework's was). The runtime's, not System.Web's; the status (500) is still compared."
+  },
+  {
+    "case": "FormatString=\\{bad$",
+    "line": "^((error|detail) = |DataBind -> System\\.FormatException: )",
+    "reason": "An invalid composite format's FormatException is .NET's String.Format's: .NET adds where it failed (\"Failure to parse near offset 1. Expected an ASCII digit.\"). The runtime's wording; the status (500) and the rest of the page are still compared."
+  }
+]

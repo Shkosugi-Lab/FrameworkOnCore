@@ -94,8 +94,10 @@ namespace FrameworkOnCore.Runtime.Tests.Security
 
         /// <summary>The port's server of another site (the settings tests'), written into a folder of its own and deleted with it;
         /// with HTTPS on a port of its own (SettingsCertificates: the server's made for it, the trusted client's trusted); every
-        /// request to Web Forms (allRequests) as the converter's Program.cs has it for modules IIS runs for every request.</summary>
-        public PortServer(Action<string> write, Action<string> delete, bool https = false, bool allRequests = false)
+        /// request to Web Forms (allRequests) as the converter's Program.cs has it for modules IIS runs for every request; the
+        /// process's environment variables given (environment: the control sweep's Windows culture data, NLS, as a converted
+        /// application's runtimeconfig has it).</summary>
+        public PortServer(Action<string> write, Action<string> delete, bool https = false, bool allRequests = false, IDictionary<string, string> environment = null)
         {
             this.delete = delete;
             Root = Directory.CreateTempSubdirectory("foc-attack").FullName;
@@ -128,6 +130,8 @@ namespace FrameworkOnCore.Runtime.Tests.Security
                 start.Environment.Remove(name);
             start.Environment["ASPNETCORE_ENVIRONMENT"] = "Production";
             if (allRequests) start.Environment["FOC_ATTACK_ALL_REQUESTS"] = "1";
+            foreach (var (name, value) in environment ?? new Dictionary<string, string>())
+                if (value == null) start.Environment.Remove(name); else start.Environment[name] = value;
             process = new Process { StartInfo = start };
             var listening = new ManualResetEventSlim();
             process.OutputDataReceived += (_, e) =>

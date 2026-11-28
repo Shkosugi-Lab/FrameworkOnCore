@@ -136,6 +136,11 @@
 - 例外のメッセージ(CoreLib・ほかのアセンブリの文言)。.NET は値を入れる(`The input string 'abc' was not in a correct format.`、`The given key 'x' was not present in the dictionary.`)、
   引数名を `(Parameter 'x')` と書く(.NET Framework は「\r\nParameter name: x」)、Regex の構文エラーは RegexParseException、Base64・Substring・PadLeft なども文が違う。
   `lblError.Text = ex.Message` のアプリでは画面に出る。BclProbe(samples/BclProbe)の Errors.aspx で約 60 件(2026-10-19)。
+  コントロールのスイープ(RuntimeUnitTests の Web/ControlSweep、2026-11-28)でも、コントロールが出す例外ではこの 3 つだけが違った: 引数名の書き方
+  (AccessKey="kk"、Width="-1px" など)、正しくない正規表現(ValidationExpression="[": RegexParseException と「Invalid pattern '[' at offset 1.」)、
+  正しくない書式(DataFormatString="{bad": .NET は「Failure to parse near offset 1. Expected an ASCII digit.」を足す)。
+- 通貨の負の数の書式(ICU)。en-US の `{0:C}` で -2 は ICU では「-$2.00」、.NET Framework と NLS では「($2.00)」。変換したアプリは Windows では UseNls なので同じ
+  (コントロールのスイープで、UseNls なしのテストのホストでだけ違った)。Linux はカルチャ プロファイルの CurrencyNegativePattern による(未確認)。
 - Unicode の版。.NET は新しい文字の分類を持つ(U+20BF ₿ は CurrencySymbol、.NET Framework は OtherNotAssigned)、StringInfo は拡張書記素クラスター(絵文字の ZWJ 列が 1 つ)、
   `\w` が新しい文字に合う。UTF-8 の不正なバイト列の置き換えの数(U+FFFD)も違う。
 - Linux の照合(ICU)。Windows は UseNls で .NET Framework と同じ。Linux では `"abc".IndexOf("\0")` が 0、ゼロ幅の文字・ß と ss・カナの比較、並び順(`co-op` と `coop`、記号、全角)が違う。

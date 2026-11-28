@@ -99,6 +99,71 @@ static class SweepSite
                 catch (Exception error) { Log("DataBind -> " + error.GetType().FullName + ": " + error.Message); }
             }
 
+            /// <summary>
+            /// What an application's handler of a data control's event does: the new page, edit, selected index or mode
+            /// taken (NewPageIndex, NewEditIndex, NewItemIndex, NewSelectedIndex, NewMode), an edit canceled, a sort (the
+            /// products in its order), a DataList's edit, cancel and select commands; then the control bound again.
+            /// </summary>
+            public void Act(string name, EventArgs e)
+            {
+                if (probed == null || IsCallback) return;
+                Type type = probed.GetType();
+                bool bind = false;
+                try
+                {
+                    PropertyInfo value;
+                    if ((value = Property(e.GetType(), "NewPageIndex")) != null && Property(type, "PageIndex") != null && name.EndsWith("Changing"))
+                    {
+                        Property(type, "PageIndex").SetValue(probed, value.GetValue(e, null), null);
+                        bind = true;
+                    }
+                    else if ((value = Property(e.GetType(), "NewEditIndex") ?? (name == "ItemEditing" ? Property(e.GetType(), "NewItemIndex") : null)) != null)
+                    {
+                        Property(type, "EditIndex").SetValue(probed, value.GetValue(e, null), null);
+                        bind = true;
+                    }
+                    else if (name == "RowCancelingEdit" || (name == "ItemCanceling" && probed is ListView))
+                    {
+                        Property(type, "EditIndex").SetValue(probed, -1, null);
+                        bind = true;
+                    }
+                    else if ((value = Property(e.GetType(), "NewSelectedIndex")) != null)
+                    {
+                        Property(type, "SelectedIndex").SetValue(probed, value.GetValue(e, null), null);
+                        bind = true;
+                    }
+                    else if ((value = Property(e.GetType(), "NewMode")) != null)
+                    {
+                        type.GetMethod("ChangeMode").Invoke(probed, new object[] { value.GetValue(e, null) });
+                        bind = true;
+                    }
+                    else if (name == "Sorting")
+                    {
+                        string expression = (string)Property(e.GetType(), "SortExpression").GetValue(e, null);
+                        bool descending = e is GridViewSortEventArgs && ((GridViewSortEventArgs)e).SortDirection == SortDirection.Descending;
+                        PropertyInfo key = typeof(SweepData.Product).GetProperty(expression ?? "");
+                        IEnumerable<SweepData.Product> products = SweepData.Products();
+                        if (key != null) products = descending ? products.OrderByDescending(p => key.GetValue(p, null)) : products.OrderBy(p => key.GetValue(p, null));
+                        Property(type, "DataSource").SetValue(probed, products.ToList(), null);
+                        probed.DataBind();
+                        return;
+                    }
+                    else if (probed is DataList && e is DataListCommandEventArgs)
+                    {
+                        DataList list = (DataList)probed;
+                        DataListCommandEventArgs command = (DataListCommandEventArgs)e;
+                        if (name == "EditCommand") { list.EditItemIndex = command.Item.ItemIndex; bind = true; }
+                        else if (name == "CancelCommand") { list.EditItemIndex = -1; bind = true; }
+                    }
+                    if (bind)
+                    {
+                        Property(type, "DataSource").SetValue(probed, SweepData.Products(), null);
+                        probed.DataBind();
+                    }
+                }
+                catch (Exception error) { Log(name + " handler -> " + (error.InnerException ?? error).GetType().FullName + ": " + (error.InnerException ?? error).Message); }
+            }
+
             static PropertyInfo Property(Type type, string name)
             {
                 return type.GetProperties(BindingFlags.Public | BindingFlags.Instance).Where(p => p.Name == name).OrderBy(p => p.DeclaringType == type ? 0 : 1).FirstOrDefault();
@@ -133,7 +198,11 @@ static class SweepSite
 
             public SweepRecorder(SweepPage page, string name) { this.page = page; this.name = name; }
 
-            public void Handle(object sender, EventArgs e) { page.Log(name + Describe(e)); }
+            public void Handle(object sender, EventArgs e)
+            {
+                page.Log(name + Describe(e));
+                page.Act(name, e);
+            }
 
             static string Describe(EventArgs e)
             {

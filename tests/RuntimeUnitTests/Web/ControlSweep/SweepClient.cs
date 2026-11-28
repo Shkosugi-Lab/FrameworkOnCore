@@ -46,14 +46,28 @@ sealed class SweepClient : IDisposable
         var form = SweepForm.Parse(body, url);
         states["post"] = (await Send("post b", form.Action, form.Submit("b"))).Lines;
         if (SweepForm.Parse(body, url).Change() is { } change) states["change"] = (await Send(change.What, form.Action, change.Fields)).Lines;
-        if (SweepForm.Parse(body, url).Click() is { } click) states["click"] = (await Send(click.What, form.Action, click.Fields)).Lines;
+        if (SweepForm.Parse(body, url).Click() is { } click)
+        {
+            var clicked = await Send(click.What, form.Action, click.Fields);
+            states["click"] = clicked.Lines;
+            // The page the postback made, posted back again: the state its event left (an index, a mode, the rows bound again).
+            if (clicked.Status == 200)
+            {
+                var again = SweepForm.Parse(clicked.Body, url);
+                states["click.post"] = (await Send("post b", again.Action, again.Submit("b"))).Lines;
+            }
+        }
+        // An UpdatePanel's partial postback (its button "ub", the ScriptManager "sm"): the delta of the panel.
+        if (body.Contains("PageRequestManager._initialize('sm'", StringComparison.Ordinal) && form.Async("sm", "c", "ub") is { } async)
+            states["async"] = (await Send(async.What, form.Action, async.Fields, partial: true)).Lines;
         return states;
     }
 
-    async Task<(IReadOnlyList<string> Lines, string Body, int Status)> Send(string what, string url, IReadOnlyList<KeyValuePair<string, string>> fields)
+    async Task<(IReadOnlyList<string> Lines, string Body, int Status)> Send(string what, string url, IReadOnlyList<KeyValuePair<string, string>> fields, bool partial = false)
     {
         using var request = new HttpRequestMessage(fields == null ? HttpMethod.Get : HttpMethod.Post, url);
         if (fields != null) request.Content = new FormUrlEncodedContent(fields);
+        if (partial) request.Headers.TryAddWithoutValidation("X-MicrosoftAjax", "Delta=true");
         using var response = await client.SendAsync(request);
         var body = await response.Content.ReadAsStringAsync();
         var lines = new List<string> { "request = " + what, "status = " + (int)response.StatusCode };
@@ -79,11 +93,26 @@ static class SweepSnapshot
         {
             var title = Title.Match(body);
             var detail = Detail.Match(body);
-            yield return "error = " + (title.Success ? Squeeze(title.Groups[1].Value) : "(no title)");
-            if (detail.Success) yield return "detail = " + detail.Groups[1].Value + ": " + Squeeze(siteFolder.Replace(detail.Groups[2].Value, "{site}"));
+            yield return "error = " + (title.Success ? Parameter(Squeeze(title.Groups[1].Value)) : "(no title)");
+            if (detail.Success) yield return "detail = " + detail.Groups[1].Value + ": " + Regex.Replace(Parameter(Squeeze(siteFolder.Replace(detail.Groups[2].Value, "{site}"))), @" \[param [^\]]*\]$", "");
             yield break;
         }
+        // A partial postback's delta: its state fields' lengths and values (the machine key's, as the page's fields).
+        body = DeltaState.Replace(body, "{n}|hiddenField|$1|{$1}|");
         foreach (var line in RenderNormalization.Normalize(body, siteFolder).Split('\n')) yield return line;
+    }
+
+    static readonly Regex DeltaState = new(@"\d+\|hiddenField\|(__VIEWSTATE|__VIEWSTATEGENERATOR|__EVENTVALIDATION|__PREVIOUSPAGE)\|[^|]*\|");
+
+    /// <summary>
+    /// An argument exception's parameter as "[param x]" (WebControlsParity's and Parity.Core's way): .NET Framework writes
+    /// "Parameter name: x" on a line of its own (the error page's detail ends before it), .NET "(Parameter 'x')". The
+    /// runtime's wording, not System.Web's.
+    /// </summary>
+    static string Parameter(string text)
+    {
+        text = Regex.Replace(text, @"\s*(?:<br>)?\s*Parameter name: (\S+)\s*$", " [param $1]");
+        return Regex.Replace(text, @" \(Parameter '([^']*)'\)$", " [param $1]");
     }
 
     static string Squeeze(string text) => Regex.Replace(WebUtility.HtmlDecode(text), @"\s+", " ").Trim();
@@ -212,6 +241,17 @@ sealed class SweepForm
     }
 
     public List<KeyValuePair<string, string>> Submit(string button) => Values(button);
+
+    /// <summary>A partial postback as MicrosoftAjax's PageRequestManager sends it: the panel and its button in the script manager's field, __ASYNCPOST.</summary>
+    public (string What, List<KeyValuePair<string, string>> Fields)? Async(string manager, string panel, string button)
+    {
+        if (!fields.Any(f => f.Name == button && f.Kind == "submit" && !f.Disabled)) return null;
+        var values = Values(button);
+        values.RemoveAll(v => v.Key == manager);
+        values.Insert(0, new(manager, panel + "|" + button));
+        values.Add(new("__ASYNCPOST", "true"));
+        return ("async " + panel + "|" + button, values);
+    }
 
     static bool OfControl(string name) => name == "c" || name.StartsWith("c$", StringComparison.Ordinal);
 

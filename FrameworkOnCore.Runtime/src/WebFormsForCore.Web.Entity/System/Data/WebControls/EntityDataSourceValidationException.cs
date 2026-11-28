@@ -90,7 +90,11 @@ namespace System.Web.UI.WebControls
         /// </summary>
         private void SubscribeToSerializeObjectState()
         {
+#if !NETCOREAPP
+            // .NET has no safe serialization: adding a handler throws PlatformNotSupportedException (every constructor
+            // would). Found in the WCF Data Services client's port, the same pattern.
             SerializeObjectState += (exception, eventArgs) => eventArgs.AddSerializedState(_state);
+#endif
         }
 
         /// <summary>

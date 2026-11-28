@@ -57,7 +57,10 @@ namespace System.Data.Services.Client
             this.state.ResponseMessage = response;
 
 #if !ASTORIA_LIGHT && !PORTABLELIB
+#if !WebFormsForCore
+            // .NET has no safe serialization: adding a handler throws PlatformNotSupportedException.
             this.SerializeObjectState += (sender, e) => e.AddSerializedState(this.state);
+#endif
 #endif
         }
 

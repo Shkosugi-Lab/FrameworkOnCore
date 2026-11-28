@@ -51,6 +51,14 @@
     <None Include="../DataLinqParity/**/*.cs;../Parity.Core/*.cs" Exclude="../DataLinqParity/bin/**;../DataLinqParity/obj/**" LinkBase="DataLinqParityData/sources" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The WCF Data Services client's port against .NET Framework's clients (DataServices\DataServicesClientParityTests.cs):
+         the cases (run here on the port, against the recorded responses), their goldens and known differences; the facade
+         of System.Data.Services.Client 4.0 (its forwards). -->
+    <ProjectReference Include="..\DataServicesClientParity\DataServicesClientParity.csproj" />
+    <ProjectReference Include="..\..\FrameworkOnCore.Runtime\src\WebFormsForCore.Data.Services.Client\Facade\WebFormsForCore.Data.Services.Client.Facade.csproj" />
+    <None Include="../DataServicesClientParity/golden/*" LinkBase="DataServicesClientParityData" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- Every System.Drawing API against .NET Framework (Drawing\DrawingParityTests.cs): the cases (run here on the port,
          FrameworkOnCore's System.Drawing.Common: its Windows build on Windows, its libgdiplus one on Linux), their goldens, the
          differences known with their reasons, what .NET added to the API. -->

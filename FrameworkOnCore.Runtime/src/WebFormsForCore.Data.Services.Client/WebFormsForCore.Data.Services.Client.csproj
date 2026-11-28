@@ -85,6 +85,17 @@
         </ItemGroup>
     </Target>
 
+    <!-- Without DEBUG in every configuration, as the package's assembly was built (as System.Data.Linq's port): the sources'
+         Debug.Assert are checks of their development, some not true on .NET (ODataRequestMessageWrapper.ValidateHeaders
+         counts the HttpWebRequest's headers against the ones SendingRequest saw, and .NET's HttpWebRequest has
+         Content-Length among its headers once ContentLength is set), and on .NET a failed Debug.Assert ends the process.
+         Found by the parity cases (tests/DataServicesClientParity, EventCases.SendingRequest). -->
+    <Target Name="FocWithoutDebugConstant" BeforeTargets="CoreCompile">
+        <PropertyGroup>
+            <DefineConstants>$([System.Text.RegularExpressions.Regex]::Replace(';$(DefineConstants);', ';DEBUG;', ';').Trim(';'))</DefineConstants>
+        </PropertyGroup>
+    </Target>
+
     <Import Project="..\..\lib\WebFormsForCore.Build\netstandard2.0\FakeStrongName.targets" />
     <PropertyGroup>
         <!-- Microsoft's key of the package's assemblies (31bf3856ad364e35), Microsoft.Data.Services.Client's identity. -->

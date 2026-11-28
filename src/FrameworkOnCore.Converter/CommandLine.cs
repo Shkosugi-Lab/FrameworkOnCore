@@ -29,10 +29,32 @@ public static class CommandLine
     /// <summary>The project given: a file that is there (its full path, its names as the disk has them); else a usage error.</summary>
     public static string Project(string given)
     {
-        if (Directory.Exists(given)) throw new UsageException($"{given}: a folder; the project's file (.csproj, .vbproj) is to be given");
+        if (Directory.Exists(given))
+            throw new UsageException(IsWebSite(given)
+                ? $"{given}: a web site (Visual Studio's \"web site\": a folder with web.config and no project file), which is not converted: the web project's file (.csproj, .vbproj) is to be given (Visual Studio's \"Convert to Web Application\" makes one)"
+                : $"{given}: a folder; the project's file (.csproj, .vbproj) is to be given");
         if (!File.Exists(given)) throw new UsageException($"{given}: no such project file");
+        // The web project: C# or Visual Basic (the host the conversion writes, Program, is of its language). An F# library
+        // it references is converted; an F# web project, a C++ one, a database project are not web projects it converts.
+        switch (FrameworkOnCore.Analysis.ProjectKinds.Of(given))
+        {
+            case FrameworkOnCore.Analysis.ProjectKind.CSharp or FrameworkOnCore.Analysis.ProjectKind.VisualBasic: break;
+            case FrameworkOnCore.Analysis.ProjectKind.FSharp:
+                throw new UsageException($"{given}: an F# web project, which is not converted (the converted web project's host is C# or Visual Basic; an F# library a C# or Visual Basic web project references is converted)");
+            case FrameworkOnCore.Analysis.ProjectKind.Unknown when !FrameworkOnCore.Analysis.ProjectKinds.IsProjectFile(given):
+                throw new UsageException($"{given}: not a project file; the web project's file (.csproj, .vbproj) is to be given");
+            default:
+                throw new UsageException($"{given}: {FrameworkOnCore.Analysis.ProjectKinds.Describe(given)}, not a web project; the web project's file (.csproj, .vbproj) is to be given");
+        }
         return Paths.OnDisk(given);
     }
+
+    // Visual Studio's web site: a folder with web.config and no project file of its own (its references are bin's DLLs and
+    // the solution's ProjectReferences of it).
+    static bool IsWebSite(string folder) =>
+        File.Exists(Path.Combine(folder, "web.config")) || File.Exists(Path.Combine(folder, "Web.config"))
+            ? !Directory.EnumerateFiles(folder, "*.*proj").Any(FrameworkOnCore.Analysis.ProjectKinds.IsProjectFile)
+            : false;
 
     /// <summary>A setup step's project ("project;target"): a file of the repository; else a usage error.</summary>
     public static void Step(string root, string project)

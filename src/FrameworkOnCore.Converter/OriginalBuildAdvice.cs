@@ -22,7 +22,8 @@ public static partial class OriginalBuildAdvice
         var reasons = new List<string>();
         string Relative(string path) => Path.GetRelativePath(root, path).Replace('\\', '/');
 
-        var projects = Files(root, "*.csproj").Concat(Files(root, "*.vbproj")).ToList();
+        // (the projects that build an assembly: an F# or C++ library that builds into the site, or copies into it, is as a C# one)
+        var projects = new[] { "*.csproj", "*.vbproj", "*.fsproj", "*.vcxproj" }.SelectMany(p => Files(root, p)).ToList();
 
         // A Cake build (Cake Frosting's project, a .cake script): the converter runs it.
         if (projects.FirstOrDefault(p => Regex.IsMatch(Text(p), @"Include=""Cake\.Frosting""", RegexOptions.IgnoreCase)) is { } frosting)

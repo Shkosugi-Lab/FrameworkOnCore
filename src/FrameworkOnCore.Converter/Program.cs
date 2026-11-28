@@ -241,7 +241,11 @@ if (site != null)
     {
         if (!ProjectConverter.IsConvertible(member))
         {
-            report.Add(Report.Kind.Unsupported, assembly, $"in the deployed site, built by {Path.GetFileName(member)}: not converted (only C# and Visual Basic projects); the .NET Framework assembly is left");
+            // (what it is decides whether .NET runs it: an IL-only one does, a mixed-mode C++/CLI one does not)
+            var image = FrameworkOnCore.Analysis.ProjectKinds.ImageOf(Path.Combine(site, "bin", assembly + ".dll"));
+            var notLoaded = image is { } kind ? FrameworkOnCore.Analysis.ProjectKinds.NotLoaded(kind) : null;
+            report.Add(Report.Kind.Unsupported, assembly, $"in the deployed site, built by {Path.GetFileName(member)} ({FrameworkOnCore.Analysis.ProjectKinds.Describe(member)}): not converted (C#, Visual Basic and F# projects are); the .NET Framework assembly is left" +
+                (notLoaded != null ? $": {notLoaded}" : image == FrameworkOnCore.Analysis.ImageKind.ILOnly ? " (IL only, which .NET loads)" : ""));
             continue;
         }
         if (converter.Converted.Any(c => c.SourcePath.Equals(member, StringComparison.OrdinalIgnoreCase))) continue;

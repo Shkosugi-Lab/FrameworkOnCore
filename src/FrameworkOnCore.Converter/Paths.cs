@@ -60,11 +60,17 @@ public static class Paths
             try { return Path.GetFullPath(Path.Combine(folder, Uri.UnescapeDataString(path).Replace('\\', Path.DirectorySeparatorChar))); }
             catch (Exception e) when (e is ArgumentException || e is NotSupportedException || e is PathTooLongException || e is UriFormatException) { return null; }
         }
-        List<string> references, dlls;
+        List<string> references, dlls, items;
         try
         {
             var document = System.Xml.Linq.XDocument.Load(projectPath);
             references = document.Descendants().Where(e => e.Name.LocalName == "ProjectReference").Select(e => Written((string?)e.Attribute("Include"))).OfType<string>().ToList();
+            // The files it compiles from outside its folder: a shared project's items (its .projitems imported) and linked
+            // files ("..\SolutionInfo.cs"). The shared project's folder was not copied: its code was not there to compile.
+            items = document.Descendants().Where(e => e.Name.LocalName == "Import" && ((string?)e.Attribute("Project") ?? "").EndsWith(".projitems", StringComparison.OrdinalIgnoreCase))
+                .Select(e => Written((string?)e.Attribute("Project")))
+                .Concat(document.Descendants().Where(e => e.Name.LocalName == "Compile").Select(e => (string?)e.Attribute("Include")).Where(i => i != null && !i.Contains('*') && i.StartsWith("..", StringComparison.Ordinal)).Select(Written))
+                .OfType<string>().ToList();
             dlls = document.Descendants().Where(e => e.Name.LocalName == "HintPath").Select(e => Written(e.Value))
                 .Concat(document.Descendants().Where(e => e.Name.LocalName == "Reference").Select(e => (string?)e.Attribute("HintPath") ?? (string?)e.Attribute("Include"))
                     .Where(i => i != null && (i.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) || i.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))).Select(Written))
@@ -75,7 +81,11 @@ public static class Paths
         {
             references.AddRange(evaluated.ItemsOf("ProjectReference").Select(i => i.FullPath));
             dlls.AddRange(evaluated.ItemsOf("Reference").Select(i => i.Metadata.TryGetValue("HintPath", out var hint) && hint.Length > 0 ? Written(hint) : null).OfType<string>());
+            items.AddRange(evaluated.ItemsOf("Compile").Select(i => i.FullPath));
         }
+        // (a project's in the repository: a project far away, not the repository's, widens nothing by its own files)
+        if (IsUnder(projectPath, top))
+            foreach (var item in items.Where(File.Exists).Distinct(StringComparer.OrdinalIgnoreCase)) top = Widened(item, 3);
         string Widened(string file, int folders)
         {
             var limit = folder;

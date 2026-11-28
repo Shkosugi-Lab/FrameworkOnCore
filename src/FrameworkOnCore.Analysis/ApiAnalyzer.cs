@@ -40,9 +40,13 @@ public sealed class ApiAnalyzer(TargetApis target, Catalog catalog, IEnumerable<
         foreach (var project in projects)
         {
             var relative = sink.Relative(project.Path);
+            var language = project.Language ?? (project.VisualBasic ? "VB" : "C#");
             if (project.Skipped != null && !project.CompileOnly)
             {
-                summaries.Add(new ProjectSummary(relative, project.Name, project.VisualBasic ? "VB" : "C#", 0, 0, 0, project.Skipped));
+                summaries.Add(new ProjectSummary(relative, project.Name, language, 0, 0, 0, project.Skipped));
+                // A project whose sources are not read (F#, C++/CLI): the assembly its build made, read as a DLL (where .NET
+                // does not load it, told so: the DLLs' list).
+                if (project.Output != null) binaries.Add(project.Output);
                 continue;
             }
             log?.Invoke($"{project.Name}: {project.Sources.Count} files{(project.CompileOnly ? " (for its types)" : "")}");
@@ -50,7 +54,7 @@ public sealed class ApiAnalyzer(TargetApis target, Catalog catalog, IEnumerable<
             compilations[project.Path] = compilation;
             if (project.CompileOnly)
             {
-                summaries.Add(new ProjectSummary(relative, project.Name, project.VisualBasic ? "VB" : "C#", project.Sources.Count, 0, 0, project.Skipped));
+                summaries.Add(new ProjectSummary(relative, project.Name, language, project.Sources.Count, 0, 0, project.Skipped));
                 continue;
             }
             binaries.UnionWith(project.Binaries);
@@ -77,7 +81,7 @@ public sealed class ApiAnalyzer(TargetApis target, Catalog catalog, IEnumerable<
                 foreach (var (name, count) in collector.UnresolvedNames) unresolvedNames.AddOrUpdate(name, count, (_, n) => n + count);
             });
             Patterns(compilation, projectAssemblies, project.Name, sink);
-            summaries.Add(new ProjectSummary(relative, project.Name, project.VisualBasic ? "VB" : "C#", project.Sources.Count, calls, unresolved, null,
+            summaries.Add(new ProjectSummary(relative, project.Name, language, project.Sources.Count, calls, unresolved, null,
                 unresolvedNames.OrderByDescending(n => n.Value).ThenBy(n => n.Key, StringComparer.Ordinal).Take(10).Select(n => new FileCount(n.Key, n.Value)).ToList()));
         }
 
@@ -89,7 +93,8 @@ public sealed class ApiAnalyzer(TargetApis target, Catalog catalog, IEnumerable<
         bool IsMember(string id) => isMember.TryGetValue(id, out var known) ? known : isMember[id] = DocumentationCommentId.GetFirstSymbolForDeclarationId(id, frameworkMembers.Value) != null;
         foreach (var dll in binaries.Where(b => !frameworkFiles.Contains(b)).Order(StringComparer.OrdinalIgnoreCase))
         {
-            var skipped = Replaced(dll);
+            // (one .NET does not load, a mixed-mode C++/CLI assembly: what it references of .NET Framework is not what runs)
+            var skipped = Replaced(dll) ?? (ProjectKinds.ImageOf(dll) is { } image && ProjectKinds.NotLoaded(image) is { } notLoaded ? "not read: " + notLoaded : null);
             if (skipped == null)
             {
                 try { BinaryScanner.Scan(dll, framework.ContainsKey, sink, IsMember); }
@@ -244,7 +249,8 @@ public sealed class ApiAnalyzer(TargetApis target, Catalog catalog, IEnumerable<
             if (!names.Contains(Path.GetFileNameWithoutExtension(facade))) references.Add(MetadataReference.CreateFromFile(facade));
         }
         // Its DLLs and those of the projects it references (an SDK-style project's packages are theirs too).
-        static IEnumerable<string> Transitive(ProjectInput p) => p.Binaries.Concat(p.References.SelectMany(Transitive));
+        // (a project of another language whose build made an assembly: that assembly)
+        static IEnumerable<string> Transitive(ProjectInput p) => p.Binaries.Concat(p.Output is { } output ? [output] : []).Concat(p.References.SelectMany(Transitive));
         foreach (var dll in Transitive(project).DistinctBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase))
         {
             if (!framework.ContainsKey(Path.GetFileNameWithoutExtension(dll))) references.Add(MetadataReference.CreateFromFile(dll));
@@ -288,7 +294,11 @@ public sealed class ApiAnalyzer(TargetApis target, Catalog catalog, IEnumerable<
                 optionInfer: !(project.Options?.OptionInfer?.Equals("Off", StringComparison.OrdinalIgnoreCase) ?? false),
                 optionExplicit: !(project.Options?.OptionExplicit?.Equals("Off", StringComparison.OrdinalIgnoreCase) ?? false),
                 optionCompareText: project.Options?.OptionCompare?.Equals("Text", StringComparison.OrdinalIgnoreCase) ?? false,
-                concurrentBuild: true, cryptoKeyFile: project.KeyFile, publicSign: project.KeyFile != null);
+                concurrentBuild: true, cryptoKeyFile: project.KeyFile, publicSign: project.KeyFile != null,
+                // The My template (My.Computer, My.User, My.Settings' base, My.Request) is parsed with the compilation's own
+                // parse options, not the sources': without them its _MyType was Empty, its My had nothing in it, and every
+                // My.Computer.FileSystem a name not resolved (its framework APIs not counted).
+                parseOptions: parse);
             return VisualBasicCompilation.Create(project.AssemblyName,
                 texts.Select(t => VisualBasicSyntaxTree.ParseText(t.Text, parse, t.Path)), references, options);
         }

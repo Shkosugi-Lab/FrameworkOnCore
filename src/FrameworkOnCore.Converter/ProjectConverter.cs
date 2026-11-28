@@ -157,14 +157,14 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
             }
             if (!IsConvertible(referenced))
             {
-                if (DeployedAssembly(referenced) is { } dll)
+                if (NotConverted(name, referenced, !string.Equals(Meta(reference, "ReferenceOutputAssembly", name)?.Trim(), "false", StringComparison.OrdinalIgnoreCase)) is { } dll)
                 {
                     deployed.Add(dll);
-                    report.Add(Report.Kind.Unsupported, name, $"{Path.GetFileName(referenced)} not converted (only C# and Visual Basic projects): its .NET Framework assembly in the deployed site is referenced as it is");
                     // In an SDK-style project, the reference is rewritten where it is (its conditions stay).
                     if (isSdk) reference.ReplaceWith(DeployedReference(reference.Name.Namespace, dll, Path.GetDirectoryName(TargetOf(projectPath))!));
                 }
-                else report.Add(Report.Kind.Unsupported, name, $"project reference not converted (not C# or Visual Basic): {referenced}");
+                // (an SDK-style project's build would build it: a database project, an installer, C++ the .NET SDK does not build)
+                else if (isSdk) reference.Remove();
                 continue;
             }
             if (!File.Exists(referenced)) { report.Add(Report.Kind.Error, name, $"project reference not found: {referenced}"); continue; }
@@ -348,9 +348,15 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
         ReportFrameworkAsset(name, id);
     }
 
-    /// <summary>The projects converted: C# and Visual Basic (an SDK-style project of the same language).</summary>
+    /// <summary>The projects converted: C#, Visual Basic and F# (an SDK-style project of the same language). The others
+    /// (C++, a database project, an installer, a shared project): NotConverted.</summary>
     public static bool IsConvertible(string project) =>
-        project.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase) || project.EndsWith(".vbproj", StringComparison.OrdinalIgnoreCase);
+        FrameworkOnCore.Analysis.ProjectKinds.Of(project) is FrameworkOnCore.Analysis.ProjectKind.CSharp or FrameworkOnCore.Analysis.ProjectKind.VisualBasic or FrameworkOnCore.Analysis.ProjectKind.FSharp;
+
+    public static bool IsFSharp(string project) => project.EndsWith(".fsproj", StringComparison.OrdinalIgnoreCase);
+
+    // F#'s library: one version in every converted project (rules: frameworkReferences, replacedPackages).
+    const string FSharpCore = "FSharp.Core";
 
     /// <summary>The WCF services of a web project's folder: its .svc files and web.config's serviceActivations (their addresses).</summary>
     public static List<string> WcfServices(string directory)
@@ -484,6 +490,10 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
         // holds, its $(...) put in: "$(Product).Core", an AssemblyName by the configuration); as its first element writes it
         // where MSBuild could not read the project. One the project does not define is none (MSBuild's own defaults are not its).
         var evaluated = conditions.Evaluated;
+        // Read by hand (MSBuild could not), the items of the shared projects it imports too (.projitems): MSBuild's evaluation
+        // has them as its own; by hand they were not compiled.
+        if (evaluated == null && FrameworkOnCore.Analysis.ProjectKinds.WithSharedItems(old.Root!, projectPath) is { } withShared && withShared != old.Root)
+            old = new XDocument(withShared);
         string? Property(string property) =>
             old.Descendants(msbuild + property).FirstOrDefault() is { } written ? evaluated != null ? evaluated.Property(property) ?? "" : written.Value : null;
 
@@ -491,6 +501,9 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
         // repository is copied as a whole). A file listed twice is compiled once, as Visual Studio does (openIMIS's
         // Resource1.designer.vb; the Visual Basic compiler would define its types twice).
         var visualBasic = IsVisualBasic(projectPath);
+        // F#: an SDK-style F# project of net10.0, its files compiled in the original's order (F#'s order is its meaning: a
+        // file sees what the files before it define); FSharp.Core the one version every project has (FSharpCore).
+        var fsharp = IsFSharp(projectPath);
         var (compile, compileExcludes, compileRemoves) = evaluated != null ? EvaluatedItems(evaluated, "Compile", source) : ItemsOf(old, "Compile", name);
         // A file the project lists that the repository does not have (the original does not build either: CS2001): left
         // out and reported (MvcMovie of AspNetDocs has no Properties\AssemblyInfo.cs).
@@ -578,17 +591,35 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
                 {
                     if (!IsConvertible(producer))
                     {
-                        if (DeployedAssembly(producer) is { } deployedDll)
-                        {
+                        if (NotConverted(name, producer, true, $"{assembly} (a DLL of its build's output)") is { } deployedDll)
                             binaryReferences.Add((deployedDll.Assembly, Paths.FromProject(target, deployedDll.Dll), Meta(reference, "Aliases", name)));
-                            report.Add(Report.Kind.Unsupported, name, $"{assembly} is built by {Path.GetFileName(producer)}, not converted (only C# and Visual Basic projects): its .NET Framework assembly in the deployed site is referenced as it is");
-                        }
-                        else report.Add(Report.Kind.Unsupported, name, $"{assembly} is built by {Path.GetFileName(producer)}: not converted (only C# and Visual Basic projects); the code using it is stubbed");
                         continue;
                     }
                     Convert(producer, false);
                     builtReferences.Add(producer);
                     continue;
+                }
+                // A HintPath outside the repository (the original machine's installation: F#'s FSharp.Core in Reference
+                // Assemblies\Microsoft\FSharp, ASP.NET MVC 3's Assemblies folder) to an assembly the rules have a .NET answer
+                // for: that answer, as for a DLL in the repository or the assembly by name. It was left out where it is not
+                // here (the code using it stubbed), copied as the .NET Framework DLL where it is (FSharp.Core 4.4 beside the
+                // package's).
+                if (!Paths.IsUnder(dll, sourceRoot))
+                {
+                    var where = File.Exists(dll) ? "" : ", not here";
+                    if (rules.InRepository(assembly) is { Package: { } installed } byPackage)
+                    {
+                        packages[installed.Id] = installed.Version;
+                        foreach (var c in byPackage.Companions) AddPackage(c);
+                        report.Add(Report.Kind.Project, name, $"{assembly}: HintPath to the original machine's {hint}{where}: the package {installed.Id} {installed.Version} (replacedPackages)");
+                        continue;
+                    }
+                    if (rules.Reference(assembly).Package is { } answer)
+                    {
+                        AddFrameworkReference(name, assembly, AddPackage);
+                        report.Add(Report.Kind.Project, name, $"{assembly}: HintPath to the original machine's {hint}{where}: {answer.Id} {answer.Version}, as for the assembly by name (frameworkReferences)");
+                        continue;
+                    }
                 }
                 // As MSBuild does with a HintPath to nothing (warning MSB3245): the reference is left out.
                 if (!File.Exists(dll)) { report.Add(Report.Kind.Project, name, $"{assembly}: HintPath to a file that is not there ({hint}), left out as MSBuild does"); continue; }
@@ -601,6 +632,10 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
                     report.Add(Report.Kind.Project, name, $"{assembly}: a DLL in the repository ({hint}), replaced by the package {replacement.Id} {replacement.Version} (replacedPackages)");
                     continue;
                 }
+                // One .NET does not load (a mixed-mode C++/CLI assembly: System.Data.SQLite's bundle): referenced as it is
+                // (the code compiles), told: the code using it fails where it runs.
+                if (FrameworkOnCore.Analysis.ProjectKinds.ImageOf(dll) is { } image && FrameworkOnCore.Analysis.ProjectKinds.NotLoaded(image) is { } notLoaded)
+                    report.Add(Report.Kind.Unsupported, name, $"{assembly} ({hint}): {notLoaded}; referenced as it is, the code using it fails where it runs (BadImageFormatException)");
                 // A DLL checked into the repository: referenced where it is, by its path from the converted project (the
                 // original's path was written again: one with "$(SolutionDir)" or a property of the project's, or a full
                 // path, named nothing in the converted project, or the original's folder).
@@ -625,6 +660,15 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
                 binaryReferences.Add((assembly, Paths.FromProject(target, copy), Meta(reference, "Aliases", name)));
             }
             else AddFrameworkReference(name, assembly, AddPackage);
+        }
+        // An F# project's FSharp.Core: the rules' version (frameworkReferences), whatever the original named (a package's
+        // 4.x, the F# installation's 4.4.0.0, none). FSharp.Core keeps what its earlier versions had; one version for every
+        // project, the C# ones that reference it too (the SDK's own, implicit one is its compiler's: a C# project's
+        // FSharp.Core below it is a downgrade, NU1605).
+        if (fsharp)
+        {
+            if (!packages.ContainsKey(FSharpCore)) AddFrameworkReference(name, FSharpCore, AddPackage);
+            report.Add(Report.Kind.Project, name, $"F# project: an SDK-style F# project of net10.0, its {compile.Count} files compiled in the original's order; {FSharpCore} {(packages.TryGetValue(FSharpCore, out var core) ? core : "the SDK's")}");
         }
 
         if (isWeb) TransformWebConfigs(name, source, AddPackage);
@@ -672,6 +716,13 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
             }
             if (Option("MyType") is { Length: > 0 } myType) Prop("MyType", ServerMyType(name, myType, compile.Select(c => ItemFile(source, c))));
             Prop("DisableImplicitNamespaceImports", "true");
+        }
+        if (fsharp)
+        {
+            // FSharp.Core the PackageReference's (the rules' version), not the SDK's implicit one besides it.
+            if (packages.ContainsKey(FSharpCore)) Prop("DisableImplicitFSharpCoreReference", "true");
+            // As the original compiled it: tail calls (the SDK's default is the configuration's), other compiler options left.
+            if (Property("Tailcalls") is { Length: > 0 } tailcalls) Prop("Tailcalls", tailcalls.Trim());
         }
         Prop("RestoreAdditionalProjectSources", Paths.FromProject(target, runtime.Feed));
         if (preserialized) Prop("GenerateResourceUsePreserializedResources", "true");
@@ -921,8 +972,15 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
 
         var added = new ItemsToAdd();
         var directory = Path.GetDirectoryName(projectPath)!;
-        var sources = Paths.SourceFiles(directory, IsVisualBasic(projectPath) ? "*.vb" : "*.cs");
+        var sources = Paths.SourceFiles(directory, IsVisualBasic(projectPath) ? "*.vb" : IsFSharp(projectPath) ? "*.fs" : "*.cs");
         void Add(Package p) { if (!HasPackage(p.Id)) added.Add(p); }
+        // An F# project's FSharp.Core: the rules' version, as an old-style one's (its PackageReference raised to it above;
+        // none: added), not the SDK's implicit one.
+        if (IsFSharp(projectPath))
+        {
+            AddFrameworkReference(name, FSharpCore, Add);
+            root.Add(new XElement(N("PropertyGroup"), new XElement(N("DisableImplicitFSharpCoreReference"), "true")));
+        }
         // A web project, as an old-style one: FrameworkOnCore's web packages, CoreWCF's for its services, web.config's assemblies.
         if (isWeb)
         {
@@ -1089,16 +1147,81 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
     (string Assembly, string Dll)? DeployedAssembly(string producer)
     {
         if (DeployedBin == null || !File.Exists(producer)) return null;
-        string? assembly = null;
-        try { assembly = XDocument.Load(producer).Descendants().FirstOrDefault(e => e.Name.LocalName == "AssemblyName")?.Value; }
-        catch (System.Xml.XmlException) { }
-        if (string.IsNullOrWhiteSpace(assembly)) assembly = Path.GetFileNameWithoutExtension(producer);
+        // (a C++ project's is its TargetName)
+        var assembly = FrameworkOnCore.Analysis.ProjectKinds.AssemblyNameOf(producer);
         var dll = Path.Combine(DeployedBin, assembly + ".dll");
         if (!File.Exists(dll)) return null;
         var copy = Path.Combine(outRoot, ".deployed", assembly + ".dll");
         Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
         File.Copy(dll, copy, overwrite: true);
         return (assembly, copy);
+    }
+
+    /// <summary>
+    /// A project referenced (by ProjectReference, or a HintPath to its output) that is not converted, by its kind
+    /// (ProjectKinds): what is referenced instead (the deployed site's assembly, where .NET loads it), or null, reported
+    /// either way. The best each kind has:
+    /// <list type="bullet">
+    /// <item>C++/CLI (CLRSupport): its assembly in the deployed site where it is IL only (/clr:safe), which .NET loads on any
+    /// system; a mixed-mode one (/clr) or /clr:pure is not referenced: .NET does not load it (ProjectKinds.NotLoaded), the
+    /// code using it is stubbed. Native C++: no .NET assembly (a DLL called by P/Invoke is Windows' unless built for Linux).</item>
+    /// <item>A shared project: no assembly, its items are the importing projects' (.projitems).</item>
+    /// <item>Build tooling (a database project, an installer, a cloud package) and other runtimes' (Node.js, Python): not part
+    /// of the application the conversion runs.</item>
+    /// <item>Another kind: its assembly in the deployed site, as it is, where .NET loads it.</item>
+    /// </list>
+    /// </summary>
+    /// <param name="referencesOutput">Whether the reference is to its assembly (ReferenceOutputAssembly is not false): one that
+    /// is not orders the original's build only.</param>
+    (string Assembly, string Dll)? NotConverted(string name, string producer, bool referencesOutput, string? what = null)
+    {
+        var file = Path.GetFileName(producer);
+        var subject = what != null ? $"{what}: built by {file}" : file;
+        var kind = FrameworkOnCore.Analysis.ProjectKinds.Of(producer);
+        var description = FrameworkOnCore.Analysis.ProjectKinds.Describe(producer);
+        switch (kind)
+        {
+            case FrameworkOnCore.Analysis.ProjectKind.SharedItems:
+                report.Add(Report.Kind.Project, name, $"{subject}: {description}: not a reference, left out");
+                return null;
+            case FrameworkOnCore.Analysis.ProjectKind.BuildTooling:
+                report.Add(Report.Kind.Project, name, $"{subject}: {description}: the original's build tooling, not part of the application the conversion runs; left out (the converted build does not build it)");
+                return null;
+            case FrameworkOnCore.Analysis.ProjectKind.OtherRuntime:
+                report.Add(Report.Kind.Unsupported, name, $"{subject}: {description}: not converted, left out; it runs as it is beside the converted application");
+                return null;
+        }
+        if (!File.Exists(producer)) { report.Add(Report.Kind.Error, name, $"project reference not found: {producer}"); return null; }
+        if (!referencesOutput)
+        {
+            report.Add(Report.Kind.Project, name, $"{subject}: {description}, referenced for the original's build order only (ReferenceOutputAssembly false): left out");
+            return null;
+        }
+        string notConverted;
+        if (kind == FrameworkOnCore.Analysis.ProjectKind.Cpp)
+        {
+            var clr = FrameworkOnCore.Analysis.ProjectKinds.ClrSupportOf(producer, conditions.Configuration);
+            if (clr == FrameworkOnCore.Analysis.ClrSupport.Native)
+            {
+                report.Add(Report.Kind.Unsupported, name, $"{subject}: {description} without CLR support: a native DLL, not a .NET assembly; left out (a DLL the code calls by P/Invoke is Windows': on Linux the call fails, DllNotFoundException, unless it is built for Linux)");
+                return null;
+            }
+            notConverted = $"{subject}: C++/CLI (CLRSupport {clr}), not converted (C++ is compiled by Visual C++)";
+        }
+        else notConverted = $"{subject}: {description}, not converted (C#, Visual Basic and F# projects are)";
+        if (DeployedAssembly(producer) is not { } dll)
+        {
+            report.Add(Report.Kind.Unsupported, name, $"{notConverted}; without its assembly in the deployed site (--site, --build-original) the code using it is stubbed");
+            return null;
+        }
+        if (FrameworkOnCore.Analysis.ProjectKinds.ImageOf(dll.Dll) is { } image && FrameworkOnCore.Analysis.ProjectKinds.NotLoaded(image) is { } notLoaded)
+        {
+            report.Add(Report.Kind.Unsupported, name, $"{notConverted}; its assembly in the deployed site is {notLoaded}: not referenced, the code using it is stubbed");
+            File.Delete(dll.Dll);
+            return null;
+        }
+        report.Add(Report.Kind.Unsupported, name, $"{notConverted}; its .NET Framework assembly in the deployed site is IL only, which .NET loads: referenced as it is");
+        return dll;
     }
 
     static XElement DeployedReference(XNamespace ns, (string Assembly, string Dll) dll, string projectDirectory) =>
@@ -1152,7 +1275,8 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
         if (guidProjects == null)
         {
             guidProjects = new(StringComparer.OrdinalIgnoreCase);
-            foreach (var file in Directory.EnumerateFiles(sourceRoot, "*.*proj", SearchOption.AllDirectories).Where(IsConvertible))
+            // (every project that builds an assembly: one of C++ moved is found as one of C# is, and told what it is)
+            foreach (var file in Directory.EnumerateFiles(sourceRoot, "*.*proj", SearchOption.AllDirectories).Where(BuildsAssembly))
             {
                 string? projectGuid = null;
                 try { projectGuid = XDocument.Load(file).Descendants().FirstOrDefault(e => e.Name.LocalName == "ProjectGuid")?.Value; }
@@ -1170,17 +1294,20 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
         if (assemblyProjects == null)
         {
             assemblyProjects = new(StringComparer.OrdinalIgnoreCase);
-            foreach (var file in Directory.EnumerateFiles(sourceRoot, "*.*proj", SearchOption.AllDirectories)
-                         .Where(f => f.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".vbproj", StringComparison.OrdinalIgnoreCase)))
+            // Every project that builds an assembly (F#, C++/CLI too: an assembly of the deployed site built by one is the
+            // application's, not a third party's; a HintPath to its output is that project). Only C# and Visual Basic were.
+            foreach (var file in Directory.EnumerateFiles(sourceRoot, "*.*proj", SearchOption.AllDirectories).Where(BuildsAssembly))
             {
                 string? name = null;
-                try { name = XDocument.Load(file).Descendants().FirstOrDefault(e => e.Name.LocalName == "AssemblyName")?.Value; }
+                try { name = XDocument.Load(file).Descendants().FirstOrDefault(e => e.Name.LocalName == (FrameworkOnCore.Analysis.ProjectKinds.Of(file) == FrameworkOnCore.Analysis.ProjectKind.Cpp ? "TargetName" : "AssemblyName"))?.Value; }
                 catch (System.Xml.XmlException) { continue; }
                 assemblyProjects.TryAdd(string.IsNullOrWhiteSpace(name) ? Path.GetFileNameWithoutExtension(file) : name, file);
             }
         }
         return assemblyProjects.GetValueOrDefault(assembly);
     }
+
+    static bool BuildsAssembly(string project) => FrameworkOnCore.Analysis.ProjectKinds.BuildsAssembly(FrameworkOnCore.Analysis.ProjectKinds.Of(project));
 }
 
 static class XPathExtensions

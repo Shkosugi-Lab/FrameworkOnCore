@@ -23,6 +23,8 @@
   <!-- FOC_TEST_CULTURE, FOC_TEST_TZ: the culture and time zone the run is made under (tests/run-matrix.ps1). -->
   <ItemGroup>
     <Compile Include="..\Shared\TestEnvironment.cs" Link="Shared\TestEnvironment.cs" />
+    <!-- What a rendered page's comparison masks (WebControlsParity's): the control sweep's (Web/ControlSweep). -->
+    <Compile Include="..\Shared\RenderNormalization.cs" Link="Shared\RenderNormalization.cs" />
   </ItemGroup>
 
   <ItemGroup>

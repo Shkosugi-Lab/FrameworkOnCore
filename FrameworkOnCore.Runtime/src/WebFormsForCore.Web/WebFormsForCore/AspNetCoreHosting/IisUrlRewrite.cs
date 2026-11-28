@@ -24,10 +24,11 @@ namespace System.Web.Hosting
 	/// the others Request.ServerVariables'; allowedServerVariables from the profile: 500.50 otherwise). Actions: Rewrite
 	/// (the query string after the rule's, X-Original-URL, logRewrittenUrl), Redirect (an absolute Location, IIS's
 	/// "Document Moved" body), CustomResponse (IIS's error page, its substatus logged), AbortRequest (not logged), None.
-	/// What it does not do: outboundRules (the responses' rewriting), providers, a rewrite to another server (ARR's
-	/// reverse proxy: 502). Told on the console once, and in the conversion report.
+	/// The outbound rules (the responses' rewriting): IisUrlRewrite.Outbound (IisUrlRewriteOutbound.cs).
+	/// What it does not do: providers, a rewrite to another server (ARR's reverse proxy: 502). Told on the console once,
+	/// and in the conversion report.
 	/// </summary>
-	internal sealed class IisUrlRewrite
+	internal sealed partial class IisUrlRewrite
 	{
 		enum Syntax { ECMAScript, Wildcard, ExactMatch }
 		enum MatchType { Pattern, IsFile, IsDirectory }
@@ -73,6 +74,23 @@ namespace System.Web.Hosting
 				var captures = new string[match.Groups.Count];
 				for (int i = 0; i < captures.Length; i++) captures[i] = match.Groups[i].Success ? match.Groups[i].Value : "";
 				return captures;
+			}
+
+			/// <summary>The first match from a position (an outbound rule's in a body): where, how long, its captures.</summary>
+			public (int Start, int Length, string[] Captures)? MatchAt(string input, int at)
+			{
+				if (syntax == Syntax.ExactMatch)
+				{
+					var index = text.Length == 0 ? -1 : input.IndexOf(text, at, ignoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+					return index < 0 ? null : (index, text.Length, new[] { text });
+				}
+				Match match;
+				try { match = regex.Match(input, at); }
+				catch (RegexMatchTimeoutException) { return null; }
+				if (!match.Success) return null;
+				var captures = new string[match.Groups.Count];
+				for (int i = 0; i < captures.Length; i++) captures[i] = match.Groups[i].Success ? match.Groups[i].Value : "";
+				return (match.Index, match.Length, captures);
 			}
 		}
 
@@ -176,7 +194,6 @@ namespace System.Web.Hosting
 					if (section.Base.Length == 0)
 						foreach (var mapsElement in Children(section.Rewrite, "rewriteMaps")) ReadMaps(External(mapsElement, section.FileFolder), globalMaps);
 				}
-				if (Children(section.Rewrite, "outboundRules").Any(o => Children(o, "rule").Any())) unsupported.Add("outboundRules (the responses' rewriting)");
 				if (Children(section.Rewrite, "providers").Any(p => Children(p, "provider").Any())) unsupported.Add("providers");
 			}
 			foreach (var folder in ordered.Select(s => s.Base).Distinct(StringComparer.OrdinalIgnoreCase).OrderByDescending(b => b.Length))
@@ -334,6 +351,9 @@ namespace System.Web.Hosting
 			public Dictionary<string, Map> Maps;   // the maps of the rules running
 			public byte[] Body;   // the answer's body, when the rules answered
 			public bool BadReference;   // a {R:n} beyond the match's groups
+			public bool Outbound;       // the response's rules: RESPONSE_* the response's headers, {C:n} beyond the conditions' groups refused too
+			public Func<Core.HttpContext, string, string> CustomHeader;   // IIS's custom headers the response will have (the body's rules)
+			public bool ErrorPage;      // IIS's error page answers: its Content-Type and Cache-Control are not there yet for the rules
 		}
 
 		/// <summary>Runs the rules: true when they answered the request (a redirect, a response of their own, an abort).</summary>
@@ -559,6 +579,9 @@ namespace System.Web.Hosting
 				// A group the rule's pattern has not: IIS's 500.50 (IIS 10: "rw/*" to "{R:1}"); a negated rule has none to
 				// give, its {R:n} empty.
 				if (name == "R" && index >= captures.Length && captures != NoCaptures) state.BadReference = true;
+				// The outbound rules' {C:n} too (IIS 10 with URL Rewrite 2.1: "{C:3}" of two conditions' three groups is 500.52;
+				// none matched with groups, empty).
+				if (name == "C" && state.Outbound && index >= captures.Length && captures.Length > 0) state.BadReference = true;
 				return index < captures.Length ? captures[index] : "";
 			}
 			var value = Expand(argument, r, c, state);
@@ -567,6 +590,8 @@ namespace System.Web.Hosting
 				case "tolower": return value.ToLowerInvariant();
 				case "urlencode": return Uri.EscapeDataString(value);
 				case "urldecode": return Uri.UnescapeDataString(value);
+				// URL Rewrite 2's (its reference: for what an outbound rule puts in a page; IIS 10: "<&>" is "&lt;&amp;&gt;").
+				case "htmlencode": return System.Net.WebUtility.HtmlEncode(value);
 			}
 			Map map;
 			if (state.Maps != null && state.Maps.TryGetValue(name, out map)) return map.Values.TryGetValue(value, out var mapped) ? mapped : map.DefaultValue;
@@ -579,6 +604,16 @@ namespace System.Web.Hosting
 			string set;
 			if (state.Variables != null && state.Variables.TryGetValue(name, out set)) return set;
 			var context = state.Context;
+			// The response's (outbound rules): its status, its headers ("_" a "-": RESPONSE_X_Powered_By), several values joined.
+			if (state.Outbound && name.StartsWith("RESPONSE_", StringComparison.OrdinalIgnoreCase))
+			{
+				if (string.Equals(name, "RESPONSE_STATUS", StringComparison.OrdinalIgnoreCase)) return context.Response.StatusCode.ToString(CultureInfo.InvariantCulture);
+				var header = name.Substring(9).Replace('_', '-');
+				if (state.ErrorPage && Outbound.IsErrorPageHeader(header)) return "";
+				var present = context.Response.Headers[header].ToString();
+				// (IIS's custom headers are on the response before the rules of the body run: X-Powered-By)
+				return present.Length == 0 && state.CustomHeader != null ? state.CustomHeader(context, header) ?? "" : present;
+			}
 			var request = context.Request;
 			var connection = context.Connection;
 			switch (name.ToUpperInvariant())

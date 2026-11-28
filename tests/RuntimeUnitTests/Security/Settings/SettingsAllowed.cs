@@ -58,6 +58,13 @@ static class SettingsAllowed
             if (variant.Setting == "@runAllManagedModulesForAllRequests" && probe == "FOO a.txt" && iis.StartsWith("401 ", StringComparison.Ordinal))
                 return "ASP.NET's FileAuthorizationModule run for a verb of no handler (its Windows account's access): the port has no Windows accounts";
         }
+        // URL Rewrite's rewriteBeforeCache: IIS 10 did not run the rule (X-Powered-By "foc" before IIS's own) on some of its
+        // answers of errors (404.0, the request filtering's, OPTIONS's, an exception's page; it did on 403.14, 404.3, 405 and
+        // the page's own 404 and 500): observed, not known why; the port runs it on every answer the handler completes.
+        if (variant.Section == "rewrite/outboundRules" && variant.Setting == "@rewriteBeforeCache" &&
+            iis.Contains("X-Powered-By: ASP.NET |", StringComparison.Ordinal) && port.Contains("X-Powered-By: foc, ASP.NET |", StringComparison.Ordinal) &&
+            iis.Replace("X-Powered-By: ASP.NET |", "") == port.Replace("X-Powered-By: foc, ASP.NET |", ""))
+            return "rewriteBeforeCache's rules on IIS's own answers of some errors (IIS 10 did not run them: observed, not known why)";
         // A double-escaped URL in a folder of sslFlags: IIS 10 answered System.Web's 400 (not its request filtering's 404.11, as
         // without sslFlags, nor its 403.4): observed, its cause not known; the port answers the folder's 403.
         if (variant.Section == "security/access" && probe == "double escaped" && iis.StartsWith("400 ", StringComparison.Ordinal) && port.StartsWith("403 ", StringComparison.Ordinal))
@@ -92,7 +99,6 @@ static class SettingsAllowed
     static readonly Dictionary<string, string> Unsupported = new()
     {
         ["security/authentication/anonymousAuthentication@userName"] = "the anonymous user's account: the port has no Windows accounts to log on (IIS's 401.2 for one that is not there)" + Reported,
-        ["rewrite/outboundRules"] = "URL Rewrite's outbound rules: the responses are not rewritten" + Reported,
         ["serverRuntime"] = "serverRuntime's settings are not applied" + Reported,
         ["httpProtocol@allowKeepAlive"] = "keep-alive off is not applied: connections are kept alive" + Reported,
         ["staticContent@defaultDocFooter"] = "the document footer is not added to the static files" + Reported,

@@ -39,14 +39,14 @@ public class IisFeaturesTests : IDisposable
         Assert.Contains("2 rules", finding.Text);
     }
 
-    [Fact] // the responses' rewriting, the providers, a rewrite to another server (ARR): not done
-    public void Outbound_rules_providers_and_a_proxy_are_not_done()
+    [Fact] // the responses' rewriting done (IisUrlRewrite.Outbound); the providers, a rewrite to another server (ARR): not done
+    public void Outbound_rules_are_done_providers_and_a_proxy_are_not()
     {
         var findings = Analyze("<configuration><system.webServer><rewrite>" +
             "<rules><rule name=\"proxy\"><match url=\"api/(.*)\" /><action type=\"Rewrite\" url=\"http://backend/{R:1}\" /></rule></rules>" +
             "<outboundRules><rule name=\"o\"><match filterByTags=\"A\" pattern=\"x\" /><action type=\"Rewrite\" value=\"y\" /></rule></outboundRules>" +
             "<providers><provider name=\"DB\" type=\"T\" /></providers></rewrite></system.webServer></configuration>");
-        Assert.Equal(IisFeatures.Status.Unsupported, Single(findings, "URL Rewrite outbound").Status);
+        Assert.Equal(IisFeatures.Status.Supported, Single(findings, "URL Rewrite outbound").Status);
         Assert.Contains("DB", Single(findings, "URL Rewrite providers").Text);
         Assert.Contains("proxy", Single(findings, "URL Rewrite to another server").Text);
     }

@@ -1,5 +1,1908 @@
-//----------------------------------------------------------
+//-----------------------------------------------------------------------
 // Copyright (C) Microsoft Corporation. All rights reserved.
-//----------------------------------------------------------
+//-----------------------------------------------------------------------
 // MicrosoftAjaxComponentModel.js
-Type._registerScript("MicrosoftAjaxComponentModel.js",["MicrosoftAjaxCore.js"]);Type.registerNamespace("Sys.UI");Sys.CommandEventArgs=function(c,a,b){Sys.CommandEventArgs.initializeBase(this);this._commandName=c;this._commandArgument=a;this._commandSource=b};Sys.CommandEventArgs.prototype={_commandName:null,_commandArgument:null,_commandSource:null,get_commandName:function(){return this._commandName},get_commandArgument:function(){return this._commandArgument},get_commandSource:function(){return this._commandSource}};Sys.CommandEventArgs.registerClass("Sys.CommandEventArgs",Sys.CancelEventArgs);Sys.INotifyDisposing=function(){};Sys.INotifyDisposing.prototype={};Sys.INotifyDisposing.registerInterface("Sys.INotifyDisposing");Sys.Component=function(){if(Sys.Application)Sys.Application.registerDisposableObject(this)};Sys.Component.prototype={_id:null,_initialized:false,_updating:false,get_events:function(){if(!this._events)this._events=new Sys.EventHandlerList;return this._events},get_id:function(){return this._id},set_id:function(a){this._id=a},get_isInitialized:function(){return this._initialized},get_isUpdating:function(){return this._updating},add_disposing:function(a){this.get_events().addHandler("disposing",a)},remove_disposing:function(a){this.get_events().removeHandler("disposing",a)},add_propertyChanged:function(a){this.get_events().addHandler("propertyChanged",a)},remove_propertyChanged:function(a){this.get_events().removeHandler("propertyChanged",a)},beginUpdate:function(){this._updating=true},dispose:function(){if(this._events){var a=this._events.getHandler("disposing");if(a)a(this,Sys.EventArgs.Empty)}delete this._events;Sys.Application.unregisterDisposableObject(this);Sys.Application.removeComponent(this)},endUpdate:function(){this._updating=false;if(!this._initialized)this.initialize();this.updated()},initialize:function(){this._initialized=true},raisePropertyChanged:function(b){if(!this._events)return;var a=this._events.getHandler("propertyChanged");if(a)a(this,new Sys.PropertyChangedEventArgs(b))},updated:function(){}};Sys.Component.registerClass("Sys.Component",null,Sys.IDisposable,Sys.INotifyPropertyChange,Sys.INotifyDisposing);function Sys$Component$_setProperties(a,i){var d,j=Object.getType(a),e=j===Object||j===Sys.UI.DomElement,h=Sys.Component.isInstanceOfType(a)&&!a.get_isUpdating();if(h)a.beginUpdate();for(var c in i){var b=i[c],f=e?null:a["get_"+c];if(e||typeof f!=="function"){var k=a[c];if(!b||typeof b!=="object"||e&&!k)a[c]=b;else Sys$Component$_setProperties(k,b)}else{var l=a["set_"+c];if(typeof l==="function")l.apply(a,[b]);else if(b instanceof Array){d=f.apply(a);for(var g=0,m=d.length,n=b.length;g<n;g++,m++)d[m]=b[g]}else if(typeof b==="object"&&Object.getType(b)===Object){d=f.apply(a);Sys$Component$_setProperties(d,b)}}}if(h)a.endUpdate()}function Sys$Component$_setReferences(c,b){for(var a in b){var e=c["set_"+a],d=$find(b[a]);e.apply(c,[d])}}var $create=Sys.Component.create=function(h,f,d,c,g){var a=g?new h(g):new h,b=Sys.Application,i=b.get_isCreatingComponents();a.beginUpdate();if(f)Sys$Component$_setProperties(a,f);if(d)for(var e in d)a["add_"+e](d[e]);if(a.get_id())b.addComponent(a);if(i){b._createdComponents[b._createdComponents.length]=a;if(c)b._addComponentToSecondPass(a,c);else a.endUpdate()}else{if(c)Sys$Component$_setReferences(a,c);a.endUpdate()}return a};Sys.UI.MouseButton=function(){throw Error.notImplemented()};Sys.UI.MouseButton.prototype={leftButton:0,middleButton:1,rightButton:2};Sys.UI.MouseButton.registerEnum("Sys.UI.MouseButton");Sys.UI.Key=function(){throw Error.notImplemented()};Sys.UI.Key.prototype={backspace:8,tab:9,enter:13,esc:27,space:32,pageUp:33,pageDown:34,end:35,home:36,left:37,up:38,right:39,down:40,del:127};Sys.UI.Key.registerEnum("Sys.UI.Key");Sys.UI.Point=function(a,b){this.rawX=a;this.rawY=b;this.x=Math.round(a);this.y=Math.round(b)};Sys.UI.Point.registerClass("Sys.UI.Point");Sys.UI.Bounds=function(c,d,b,a){this.x=c;this.y=d;this.height=a;this.width=b};Sys.UI.Bounds.registerClass("Sys.UI.Bounds");Sys.UI.DomEvent=function(e){var a=e,b=this.type=a.type.toLowerCase();this.rawEvent=a;this.altKey=a.altKey;if(typeof a.button!=="undefined")this.button=typeof a.which!=="undefined"?a.button:a.button===4?Sys.UI.MouseButton.middleButton:a.button===2?Sys.UI.MouseButton.rightButton:Sys.UI.MouseButton.leftButton;if(b==="keypress")this.charCode=a.charCode||a.keyCode;else if(a.keyCode&&a.keyCode===46)this.keyCode=127;else this.keyCode=a.keyCode;this.clientX=a.clientX;this.clientY=a.clientY;this.ctrlKey=a.ctrlKey;this.target=a.target?a.target:a.srcElement;if(!b.startsWith("key"))if(typeof a.offsetX!=="undefined"&&typeof a.offsetY!=="undefined"){this.offsetX=a.offsetX;this.offsetY=a.offsetY}else if(this.target&&this.target.nodeType!==3&&typeof a.clientX==="number"){var c=Sys.UI.DomElement.getLocation(this.target),d=Sys.UI.DomElement._getWindow(this.target);this.offsetX=(d.pageXOffset||0)+a.clientX-c.x;this.offsetY=(d.pageYOffset||0)+a.clientY-c.y}this.screenX=a.screenX;this.screenY=a.screenY;this.shiftKey=a.shiftKey};Sys.UI.DomEvent.prototype={preventDefault:function(){if(this.rawEvent.preventDefault)this.rawEvent.preventDefault();else if(window.event)this.rawEvent.returnValue=false},stopPropagation:function(){if(this.rawEvent.stopPropagation)this.rawEvent.stopPropagation();else if(window.event)this.rawEvent.cancelBubble=true}};Sys.UI.DomEvent.registerClass("Sys.UI.DomEvent");var $addHandler=Sys.UI.DomEvent.addHandler=function(a,d,e,g){if(!a._events)a._events={};var c=a._events[d];if(!c)a._events[d]=c=[];var b;if(a.addEventListener){b=function(b){return e.call(a,new Sys.UI.DomEvent(b))};a.addEventListener(d,b,false)}else if(a.attachEvent){b=function(){var b={};try{b=Sys.UI.DomElement._getWindow(a).event}catch(c){}return e.call(a,new Sys.UI.DomEvent(b))};a.attachEvent("on"+d,b)}c[c.length]={handler:e,browserHandler:b,autoRemove:g};if(g){var f=a.dispose;if(f!==Sys.UI.DomEvent._disposeHandlers){a.dispose=Sys.UI.DomEvent._disposeHandlers;if(typeof f!=="undefined")a._chainDispose=f}}},$addHandlers=Sys.UI.DomEvent.addHandlers=function(f,d,c,e){for(var b in d){var a=d[b];if(c)a=Function.createDelegate(c,a);$addHandler(f,b,a,e||false)}},$clearHandlers=Sys.UI.DomEvent.clearHandlers=function(a){Sys.UI.DomEvent._clearHandlers(a,false)};Sys.UI.DomEvent._clearHandlers=function(a,g){if(a._events){var e=a._events;for(var b in e){var d=e[b];for(var c=d.length-1;c>=0;c--){var f=d[c];if(!g||f.autoRemove)$removeHandler(a,b,f.handler)}}a._events=null}};Sys.UI.DomEvent._disposeHandlers=function(){Sys.UI.DomEvent._clearHandlers(this,true);var b=this._chainDispose,a=typeof b;if(a!=="undefined"){this.dispose=b;this._chainDispose=null;if(a==="function")this.dispose()}};var $removeHandler=Sys.UI.DomEvent.removeHandler=function(b,a,c){Sys.UI.DomEvent._removeHandler(b,a,c)};Sys.UI.DomEvent._removeHandler=function(a,e,f){var d=null,c=a._events[e];for(var b=0,g=c.length;b<g;b++)if(c[b].handler===f){d=c[b].browserHandler;break}if(a.removeEventListener)a.removeEventListener(e,d,false);else if(a.detachEvent)a.detachEvent("on"+e,d);c.splice(b,1)};Sys.UI.DomElement=function(){};Sys.UI.DomElement.registerClass("Sys.UI.DomElement");Sys.UI.DomElement.addCssClass=function(a,b){if(!Sys.UI.DomElement.containsCssClass(a,b))if(a.className==="")a.className=b;else a.className+=" "+b};Sys.UI.DomElement.containsCssClass=function(b,a){return Array.contains(b.className.split(" "),a)};Sys.UI.DomElement.getBounds=function(a){var b=Sys.UI.DomElement.getLocation(a);return new Sys.UI.Bounds(b.x,b.y,a.offsetWidth||0,a.offsetHeight||0)};var $get=Sys.UI.DomElement.getElementById=function(f,e){if(!e)return document.getElementById(f);if(e.getElementById)return e.getElementById(f);var c=[],d=e.childNodes;for(var b=0;b<d.length;b++){var a=d[b];if(a.nodeType==1)c[c.length]=a}while(c.length){a=c.shift();if(a.id==f)return a;d=a.childNodes;for(b=0;b<d.length;b++){a=d[b];if(a.nodeType==1)c[c.length]=a}}return null};if(document.documentElement.getBoundingClientRect)Sys.UI.DomElement.getLocation=function(a){if(a.self||a.nodeType===9||a===document.documentElement||a.parentNode===a.ownerDocument.documentElement)return new Sys.UI.Point(0,0);var f=a.getBoundingClientRect();if(!f)return new Sys.UI.Point(0,0);var e=a.ownerDocument.documentElement,h=a.ownerDocument.body,l,c=Math.round(f.left)+(e.scrollLeft||h.scrollLeft),d=Math.round(f.top)+(e.scrollTop||h.scrollTop);if(Sys.Browser.agent===Sys.Browser.InternetExplorer){try{var g=a.ownerDocument.parentWindow.frameElement||null;if(g){var i=g.frameBorder==="0"||g.frameBorder==="no"?2:0;c+=i;d+=i}}catch(m){}if(Sys.Browser.version===7&&!document.documentMode){var j=document.body,k=j.getBoundingClientRect(),b=(k.right-k.left)/j.clientWidth;b=Math.round(b*100);b=(b-b%5)/100;if(!isNaN(b)&&b!==1){c=Math.round(c/b);d=Math.round(d/b)}}if((document.documentMode||0)<8){c-=e.clientLeft;d-=e.clientTop}}return new Sys.UI.Point(c,d)};else if(Sys.Browser.agent===Sys.Browser.Safari)Sys.UI.DomElement.getLocation=function(c){if(c.window&&c.window===c||c.nodeType===9)return new Sys.UI.Point(0,0);var d=0,e=0,a,j=null,g=null,b;for(a=c;a;j=a,(g=b,a=a.offsetParent)){b=Sys.UI.DomElement._getCurrentStyle(a);var f=a.tagName?a.tagName.toUpperCase():null;if((a.offsetLeft||a.offsetTop)&&(f!=="BODY"||(!g||g.position!=="absolute"))){d+=a.offsetLeft;e+=a.offsetTop}if(j&&Sys.Browser.version>=3){d+=parseInt(b.borderLeftWidth);e+=parseInt(b.borderTopWidth)}}b=Sys.UI.DomElement._getCurrentStyle(c);var h=b?b.position:null;if(!h||h!=="absolute")for(a=c.parentNode;a;a=a.parentNode){f=a.tagName?a.tagName.toUpperCase():null;if(f!=="BODY"&&f!=="HTML"&&(a.scrollLeft||a.scrollTop)){d-=a.scrollLeft||0;e-=a.scrollTop||0}b=Sys.UI.DomElement._getCurrentStyle(a);var i=b?b.position:null;if(i&&i==="absolute")break}return new Sys.UI.Point(d,e)};else Sys.UI.DomElement.getLocation=function(d){if(d.window&&d.window===d||d.nodeType===9)return new Sys.UI.Point(0,0);var e=0,f=0,a,i=null,g=null,b=null;for(a=d;a;i=a,(g=b,a=a.offsetParent)){var c=a.tagName?a.tagName.toUpperCase():null;b=Sys.UI.DomElement._getCurrentStyle(a);if((a.offsetLeft||a.offsetTop)&&!(c==="BODY"&&(!g||g.position!=="absolute"))){e+=a.offsetLeft;f+=a.offsetTop}if(i!==null&&b){if(c!=="TABLE"&&c!=="TD"&&c!=="HTML"){e+=parseInt(b.borderLeftWidth)||0;f+=parseInt(b.borderTopWidth)||0}if(c==="TABLE"&&(b.position==="relative"||b.position==="absolute")){e+=parseInt(b.marginLeft)||0;f+=parseInt(b.marginTop)||0}}}b=Sys.UI.DomElement._getCurrentStyle(d);var h=b?b.position:null;if(!h||h!=="absolute")for(a=d.parentNode;a;a=a.parentNode){c=a.tagName?a.tagName.toUpperCase():null;if(c!=="BODY"&&c!=="HTML"&&(a.scrollLeft||a.scrollTop)){e-=a.scrollLeft||0;f-=a.scrollTop||0;b=Sys.UI.DomElement._getCurrentStyle(a);if(b){e+=parseInt(b.borderLeftWidth)||0;f+=parseInt(b.borderTopWidth)||0}}}return new Sys.UI.Point(e,f)};Sys.UI.DomElement.isDomElement=function(a){return Sys._isDomElement(a)};Sys.UI.DomElement.removeCssClass=function(d,c){var a=" "+d.className+" ",b=a.indexOf(" "+c+" ");if(b>=0)d.className=(a.substr(0,b)+" "+a.substring(b+c.length+1,a.length)).trim()};Sys.UI.DomElement.resolveElement=function(b,c){var a=b;if(!a)return null;if(typeof a==="string")a=Sys.UI.DomElement.getElementById(a,c);return a};Sys.UI.DomElement.raiseBubbleEvent=function(c,d){var b=c;while(b){var a=b.control;if(a&&a.onBubbleEvent&&a.raiseBubbleEvent){Sys.UI.DomElement._raiseBubbleEventFromControl(a,c,d);return}b=b.parentNode}};Sys.UI.DomElement._raiseBubbleEventFromControl=function(a,b,c){if(!a.onBubbleEvent(b,c))a._raiseBubbleEvent(b,c)};Sys.UI.DomElement.setLocation=function(b,c,d){var a=b.style;a.position="absolute";a.left=c+"px";a.top=d+"px"};Sys.UI.DomElement.toggleCssClass=function(b,a){if(Sys.UI.DomElement.containsCssClass(b,a))Sys.UI.DomElement.removeCssClass(b,a);else Sys.UI.DomElement.addCssClass(b,a)};Sys.UI.DomElement.getVisibilityMode=function(a){return a._visibilityMode===Sys.UI.VisibilityMode.hide?Sys.UI.VisibilityMode.hide:Sys.UI.VisibilityMode.collapse};Sys.UI.DomElement.setVisibilityMode=function(a,b){Sys.UI.DomElement._ensureOldDisplayMode(a);if(a._visibilityMode!==b){a._visibilityMode=b;if(Sys.UI.DomElement.getVisible(a)===false)if(a._visibilityMode===Sys.UI.VisibilityMode.hide)a.style.display=a._oldDisplayMode;else a.style.display="none";a._visibilityMode=b}};Sys.UI.DomElement.getVisible=function(b){var a=b.currentStyle||Sys.UI.DomElement._getCurrentStyle(b);if(!a)return true;return a.visibility!=="hidden"&&a.display!=="none"};Sys.UI.DomElement.setVisible=function(a,b){if(b!==Sys.UI.DomElement.getVisible(a)){Sys.UI.DomElement._ensureOldDisplayMode(a);a.style.visibility=b?"visible":"hidden";if(b||a._visibilityMode===Sys.UI.VisibilityMode.hide)a.style.display=a._oldDisplayMode;else a.style.display="none"}};Sys.UI.DomElement._ensureOldDisplayMode=function(a){if(!a._oldDisplayMode){var b=a.currentStyle||Sys.UI.DomElement._getCurrentStyle(a);a._oldDisplayMode=b?b.display:null;if(!a._oldDisplayMode||a._oldDisplayMode==="none")switch(a.tagName.toUpperCase()){case "DIV":case "P":case "ADDRESS":case "BLOCKQUOTE":case "BODY":case "COL":case "COLGROUP":case "DD":case "DL":case "DT":case "FIELDSET":case "FORM":case "H1":case "H2":case "H3":case "H4":case "H5":case "H6":case "HR":case "IFRAME":case "LEGEND":case "OL":case "PRE":case "TABLE":case "TD":case "TH":case "TR":case "UL":a._oldDisplayMode="block";break;case "LI":a._oldDisplayMode="list-item";break;default:a._oldDisplayMode="inline"}}};Sys.UI.DomElement._getWindow=function(a){var b=a.ownerDocument||a.document||a;return b.defaultView||b.parentWindow};Sys.UI.DomElement._getCurrentStyle=function(a){if(a.nodeType===3)return null;var c=Sys.UI.DomElement._getWindow(a);if(a.documentElement)a=a.documentElement;var b=c&&a!==c&&c.getComputedStyle?c.getComputedStyle(a,null):a.currentStyle||a.style;if(!b&&Sys.Browser.agent===Sys.Browser.Safari&&a.style){var g=a.style.display,f=a.style.position;a.style.position="absolute";a.style.display="block";var e=c.getComputedStyle(a,null);a.style.display=g;a.style.position=f;b={};for(var d in e)b[d]=e[d];b.display="none"}return b};Sys.IContainer=function(){};Sys.IContainer.prototype={};Sys.IContainer.registerInterface("Sys.IContainer");Sys.ApplicationLoadEventArgs=function(b,a){Sys.ApplicationLoadEventArgs.initializeBase(this);this._components=b;this._isPartialLoad=a};Sys.ApplicationLoadEventArgs.prototype={get_components:function(){return this._components},get_isPartialLoad:function(){return this._isPartialLoad}};Sys.ApplicationLoadEventArgs.registerClass("Sys.ApplicationLoadEventArgs",Sys.EventArgs);Sys._Application=function(){Sys._Application.initializeBase(this);this._disposableObjects=[];this._components={};this._createdComponents=[];this._secondPassComponents=[];this._unloadHandlerDelegate=Function.createDelegate(this,this._unloadHandler);Sys.UI.DomEvent.addHandler(window,"unload",this._unloadHandlerDelegate);this._domReady()};Sys._Application.prototype={_creatingComponents:false,_disposing:false,_deleteCount:0,get_isCreatingComponents:function(){return this._creatingComponents},get_isDisposing:function(){return this._disposing},add_init:function(a){if(this._initialized)a(this,Sys.EventArgs.Empty);else this.get_events().addHandler("init",a)},remove_init:function(a){this.get_events().removeHandler("init",a)},add_load:function(a){this.get_events().addHandler("load",a)},remove_load:function(a){this.get_events().removeHandler("load",a)},add_unload:function(a){this.get_events().addHandler("unload",a)},remove_unload:function(a){this.get_events().removeHandler("unload",a)},addComponent:function(a){this._components[a.get_id()]=a},beginCreateComponents:function(){this._creatingComponents=true},dispose:function(){if(!this._disposing){this._disposing=true;if(this._timerCookie){window.clearTimeout(this._timerCookie);delete this._timerCookie}if(this._endRequestHandler){Sys.WebForms.PageRequestManager.getInstance().remove_endRequest(this._endRequestHandler);delete this._endRequestHandler}if(this._beginRequestHandler){Sys.WebForms.PageRequestManager.getInstance().remove_beginRequest(this._beginRequestHandler);delete this._beginRequestHandler}if(window.pageUnload)window.pageUnload(this,Sys.EventArgs.Empty);var c=this.get_events().getHandler("unload");if(c)c(this,Sys.EventArgs.Empty);var b=Array.clone(this._disposableObjects);for(var a=0,f=b.length;a<f;a++){var d=b[a];if(typeof d!=="undefined")d.dispose()}Array.clear(this._disposableObjects);Sys.UI.DomEvent.removeHandler(window,"unload",this._unloadHandlerDelegate);if(Sys._ScriptLoader){var e=Sys._ScriptLoader.getInstance();if(e)e.dispose()}Sys._Application.callBaseMethod(this,"dispose")}},disposeElement:function(c,j){if(c.nodeType===1){var b,h=c.getElementsByTagName("*"),g=h.length,i=new Array(g);for(b=0;b<g;b++)i[b]=h[b];for(b=g-1;b>=0;b--){var d=i[b],f=d.dispose;if(f&&typeof f==="function")d.dispose();else{var e=d.control;if(e&&typeof e.dispose==="function")e.dispose()}var a=d._behaviors;if(a)this._disposeComponents(a);a=d._components;if(a){this._disposeComponents(a);d._components=null}}if(!j){var f=c.dispose;if(f&&typeof f==="function")c.dispose();else{var e=c.control;if(e&&typeof e.dispose==="function")e.dispose()}var a=c._behaviors;if(a)this._disposeComponents(a);a=c._components;if(a){this._disposeComponents(a);c._components=null}}}},endCreateComponents:function(){var b=this._secondPassComponents;for(var a=0,d=b.length;a<d;a++){var c=b[a].component;Sys$Component$_setReferences(c,b[a].references);c.endUpdate()}this._secondPassComponents=[];this._creatingComponents=false},findComponent:function(b,a){return a?Sys.IContainer.isInstanceOfType(a)?a.findComponent(b):a[b]||null:Sys.Application._components[b]||null},getComponents:function(){var a=[],b=this._components;for(var c in b)a[a.length]=b[c];return a},initialize:function(){if(!this.get_isInitialized()&&!this._disposing){Sys._Application.callBaseMethod(this,"initialize");this._raiseInit();if(this.get_stateString){if(Sys.WebForms&&Sys.WebForms.PageRequestManager){this._beginRequestHandler=Function.createDelegate(this,this._onPageRequestManagerBeginRequest);Sys.WebForms.PageRequestManager.getInstance().add_beginRequest(this._beginRequestHandler);this._endRequestHandler=Function.createDelegate(this,this._onPageRequestManagerEndRequest);Sys.WebForms.PageRequestManager.getInstance().add_endRequest(this._endRequestHandler)}var a=this.get_stateString();if(a!==this._currentEntry)this._navigate(a);else this._ensureHistory()}this.raiseLoad()}},notifyScriptLoaded:function(){},registerDisposableObject:function(b){if(!this._disposing){var a=this._disposableObjects,c=a.length;a[c]=b;b.__msdisposeindex=c}},raiseLoad:function(){var b=this.get_events().getHandler("load"),a=new Sys.ApplicationLoadEventArgs(Array.clone(this._createdComponents),!!this._loaded);this._loaded=true;if(b)b(this,a);if(window.pageLoad)window.pageLoad(this,a);this._createdComponents=[]},removeComponent:function(b){var a=b.get_id();if(a)delete this._components[a]},unregisterDisposableObject:function(a){if(!this._disposing){var e=a.__msdisposeindex;if(typeof e==="number"){var b=this._disposableObjects;delete b[e];delete a.__msdisposeindex;if(++this._deleteCount>1000){var c=[];for(var d=0,f=b.length;d<f;d++){a=b[d];if(typeof a!=="undefined"){a.__msdisposeindex=c.length;c.push(a)}}this._disposableObjects=c;this._deleteCount=0}}}},_addComponentToSecondPass:function(b,a){this._secondPassComponents[this._secondPassComponents.length]={component:b,references:a}},_disposeComponents:function(a){if(a)for(var b=a.length-1;b>=0;b--){var c=a[b];if(typeof c.dispose==="function")c.dispose()}},_domReady:function(){var a,g,f=this;function b(){f.initialize()}var c=function(){Sys.UI.DomEvent.removeHandler(window,"load",c);b()};Sys.UI.DomEvent.addHandler(window,"load",c);if(document.addEventListener)try{document.addEventListener("DOMContentLoaded",a=function(){document.removeEventListener("DOMContentLoaded",a,false);b()},false)}catch(h){}else if(document.attachEvent)if(window==window.top&&document.documentElement.doScroll){var e,d=document.createElement("div");a=function(){try{d.doScroll("left")}catch(c){e=window.setTimeout(a,0);return}d=null;b()};a()}else document.attachEvent("onreadystatechange",a=function(){if(document.readyState==="complete"){document.detachEvent("onreadystatechange",a);b()}})},_raiseInit:function(){var a=this.get_events().getHandler("init");if(a){this.beginCreateComponents();a(this,Sys.EventArgs.Empty);this.endCreateComponents()}},_unloadHandler:function(){this.dispose()}};Sys._Application.registerClass("Sys._Application",Sys.Component,Sys.IContainer);Sys.Application=new Sys._Application;var $find=Sys.Application.findComponent;Sys.UI.Behavior=function(b){Sys.UI.Behavior.initializeBase(this);this._element=b;var a=b._behaviors;if(!a)b._behaviors=[this];else a[a.length]=this};Sys.UI.Behavior.prototype={_name:null,get_element:function(){return this._element},get_id:function(){var a=Sys.UI.Behavior.callBaseMethod(this,"get_id");if(a)return a;if(!this._element||!this._element.id)return "";return this._element.id+"$"+this.get_name()},get_name:function(){if(this._name)return this._name;var a=Object.getTypeName(this),b=a.lastIndexOf(".");if(b!==-1)a=a.substr(b+1);if(!this.get_isInitialized())this._name=a;return a},set_name:function(a){this._name=a},initialize:function(){Sys.UI.Behavior.callBaseMethod(this,"initialize");var a=this.get_name();if(a)this._element[a]=this},dispose:function(){Sys.UI.Behavior.callBaseMethod(this,"dispose");var a=this._element;if(a){var c=this.get_name();if(c)a[c]=null;var b=a._behaviors;Array.remove(b,this);if(b.length===0)a._behaviors=null;delete this._element}}};Sys.UI.Behavior.registerClass("Sys.UI.Behavior",Sys.Component);Sys.UI.Behavior.getBehaviorByName=function(b,c){var a=b[c];return a&&Sys.UI.Behavior.isInstanceOfType(a)?a:null};Sys.UI.Behavior.getBehaviors=function(a){if(!a._behaviors)return [];return Array.clone(a._behaviors)};Sys.UI.Behavior.getBehaviorsByType=function(d,e){var a=d._behaviors,c=[];if(a)for(var b=0,f=a.length;b<f;b++)if(e.isInstanceOfType(a[b]))c[c.length]=a[b];return c};Sys.UI.VisibilityMode=function(){throw Error.notImplemented()};Sys.UI.VisibilityMode.prototype={hide:0,collapse:1};Sys.UI.VisibilityMode.registerEnum("Sys.UI.VisibilityMode");Sys.UI.Control=function(a){Sys.UI.Control.initializeBase(this);this._element=a;a.control=this;var b=this.get_role();if(b)a.setAttribute("role",b)};Sys.UI.Control.prototype={_parent:null,_visibilityMode:Sys.UI.VisibilityMode.hide,get_element:function(){return this._element},get_id:function(){if(!this._element)return "";return this._element.id},set_id:function(){throw Error.invalidOperation(Sys.Res.cantSetId)},get_parent:function(){if(this._parent)return this._parent;if(!this._element)return null;var a=this._element.parentNode;while(a){if(a.control)return a.control;a=a.parentNode}return null},set_parent:function(a){this._parent=a},get_role:function(){return null},get_visibilityMode:function(){return Sys.UI.DomElement.getVisibilityMode(this._element)},set_visibilityMode:function(a){Sys.UI.DomElement.setVisibilityMode(this._element,a)},get_visible:function(){return Sys.UI.DomElement.getVisible(this._element)},set_visible:function(a){Sys.UI.DomElement.setVisible(this._element,a)},addCssClass:function(a){Sys.UI.DomElement.addCssClass(this._element,a)},dispose:function(){Sys.UI.Control.callBaseMethod(this,"dispose");if(this._element){this._element.control=null;delete this._element}if(this._parent)delete this._parent},onBubbleEvent:function(){return false},raiseBubbleEvent:function(a,b){this._raiseBubbleEvent(a,b)},_raiseBubbleEvent:function(b,c){var a=this.get_parent();while(a){if(a.onBubbleEvent(b,c))return;a=a.get_parent()}},removeCssClass:function(a){Sys.UI.DomElement.removeCssClass(this._element,a)},toggleCssClass:function(a){Sys.UI.DomElement.toggleCssClass(this._element,a)}};Sys.UI.Control.registerClass("Sys.UI.Control",Sys.Component);
+// Microsoft AJAX Framework Component Model.
+/// <reference name="MicrosoftAjaxCore.js" />
+Type._registerScript("MicrosoftAjaxComponentModel.js", ["MicrosoftAjaxCore.js"]);
+Type.registerNamespace('Sys.UI');
+Sys.CommandEventArgs = function Sys$CommandEventArgs(commandName, commandArgument, commandSource) {
+    /// <summary locid="M:J#Sys.CommandEventArgs.#ctor" />
+    /// <param name="commandName" type="String"></param>
+    /// <param name="commandArgument" mayBeNull="true"></param>
+    /// <param name="commandSource" mayBeNull="true"></param>
+    var e = Function._validateParams(arguments, [
+        {name: "commandName", type: String},
+        {name: "commandArgument", mayBeNull: true},
+        {name: "commandSource", mayBeNull: true}
+    ]);
+    if (e) throw e;
+    Sys.CommandEventArgs.initializeBase(this);
+    this._commandName = commandName;
+    this._commandArgument = commandArgument;
+    this._commandSource = commandSource;
+}
+    function Sys$CommandEventArgs$get_commandName() {
+        /// <value type="String" locid="P:J#Sys.CommandEventArgs.commandName"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        return this._commandName;
+    }
+    function Sys$CommandEventArgs$get_commandArgument() {
+        /// <value mayBeNull="true" locid="P:J#Sys.CommandEventArgs.commandArgument"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        return this._commandArgument;
+    }
+    function Sys$CommandEventArgs$get_commandSource() {
+        /// <value mayBeNull="true" locid="P:J#Sys.CommandEventArgs.commandSource"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        return this._commandSource;
+    }
+Sys.CommandEventArgs.prototype = {
+    _commandName: null,
+    _commandArgument: null,
+    _commandSource: null,
+    get_commandName: Sys$CommandEventArgs$get_commandName,
+    get_commandArgument: Sys$CommandEventArgs$get_commandArgument,
+    get_commandSource: Sys$CommandEventArgs$get_commandSource
+}
+Sys.CommandEventArgs.registerClass("Sys.CommandEventArgs", Sys.CancelEventArgs);
+ 
+Sys.INotifyDisposing = function Sys$INotifyDisposing() {
+    /// <summary locid="M:J#Sys.INotifyDisposing.#ctor" />
+    if (arguments.length !== 0) throw Error.parameterCount();
+    throw Error.notImplemented();
+}
+    function Sys$INotifyDisposing$add_disposing(handler) {
+    /// <summary locid="E:J#Sys.INotifyDisposing.disposing" />
+    var e = Function._validateParams(arguments, [{name: "handler", type: Function}]);
+    if (e) throw e;
+        throw Error.notImplemented();
+    }
+    function Sys$INotifyDisposing$remove_disposing(handler) {
+    var e = Function._validateParams(arguments, [{name: "handler", type: Function}]);
+    if (e) throw e;
+        throw Error.notImplemented();
+    }
+Sys.INotifyDisposing.prototype = {
+    add_disposing: Sys$INotifyDisposing$add_disposing,
+    remove_disposing: Sys$INotifyDisposing$remove_disposing
+}
+Sys.INotifyDisposing.registerInterface("Sys.INotifyDisposing");
+ 
+Sys.Component = function Sys$Component() {
+    /// <summary locid="M:J#Sys.Component.#ctor" />
+    if (arguments.length !== 0) throw Error.parameterCount();
+    if (Sys.Application) Sys.Application.registerDisposableObject(this);
+}
+    function Sys$Component$get_events() {
+        /// <value type="Sys.EventHandlerList" locid="P:J#Sys.Component.events"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        if (!this._events) {
+            this._events = new Sys.EventHandlerList();
+        }
+        return this._events;
+    }
+    function Sys$Component$get_id() {
+        /// <value type="String" locid="P:J#Sys.Component.id"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        return this._id;
+    }
+    function Sys$Component$set_id(value) {
+        var e = Function._validateParams(arguments, [{name: "value", type: String}]);
+        if (e) throw e;
+        if (this._idSet) throw Error.invalidOperation(Sys.Res.componentCantSetIdTwice);
+        this._idSet = true;
+        var oldId = this.get_id();
+        if (oldId && Sys.Application.findComponent(oldId)) throw Error.invalidOperation(Sys.Res.componentCantSetIdAfterAddedToApp);
+        this._id = value;
+    }
+    function Sys$Component$get_isInitialized() {
+        /// <value type="Boolean" locid="P:J#Sys.Component.isInitialized"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        return this._initialized;
+    }
+    function Sys$Component$get_isUpdating() {
+        /// <value type="Boolean" locid="P:J#Sys.Component.isUpdating"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        return this._updating;
+    }
+    function Sys$Component$add_disposing(handler) {
+        /// <summary locid="E:J#Sys.Component.disposing" />
+        var e = Function._validateParams(arguments, [{name: "handler", type: Function}]);
+        if (e) throw e;
+        this.get_events().addHandler("disposing", handler);
+    }
+    function Sys$Component$remove_disposing(handler) {
+        var e = Function._validateParams(arguments, [{name: "handler", type: Function}]);
+        if (e) throw e;
+        this.get_events().removeHandler("disposing", handler);
+    }
+    function Sys$Component$add_propertyChanged(handler) {
+        /// <summary locid="E:J#Sys.Component.propertyChanged" />
+        var e = Function._validateParams(arguments, [{name: "handler", type: Function}]);
+        if (e) throw e;
+        this.get_events().addHandler("propertyChanged", handler);
+    }
+    function Sys$Component$remove_propertyChanged(handler) {
+        var e = Function._validateParams(arguments, [{name: "handler", type: Function}]);
+        if (e) throw e;
+        this.get_events().removeHandler("propertyChanged", handler);
+    }
+    function Sys$Component$beginUpdate() {
+        this._updating = true;
+    }
+    function Sys$Component$dispose() {
+        if (this._events) {
+            var handler = this._events.getHandler("disposing");
+            if (handler) {
+                handler(this, Sys.EventArgs.Empty);
+            }
+        }
+        delete this._events;
+        Sys.Application.unregisterDisposableObject(this);
+        Sys.Application.removeComponent(this);
+    }
+    function Sys$Component$endUpdate() {
+        this._updating = false;
+        if (!this._initialized) this.initialize();
+        this.updated();
+    }
+    function Sys$Component$initialize() {
+        this._initialized = true;
+    }
+    function Sys$Component$raisePropertyChanged(propertyName) {
+        /// <summary locid="M:J#Sys.Component.raisePropertyChanged" />
+        /// <param name="propertyName" type="String"></param>
+        var e = Function._validateParams(arguments, [
+            {name: "propertyName", type: String}
+        ]);
+        if (e) throw e;
+        if (!this._events) return;
+        var handler = this._events.getHandler("propertyChanged");
+        if (handler) {
+            handler(this, new Sys.PropertyChangedEventArgs(propertyName));
+        }
+    }
+    function Sys$Component$updated() {
+    }
+Sys.Component.prototype = {
+    _id: null,
+    _idSet: false,
+    _initialized: false,
+    _updating: false,
+    get_events: Sys$Component$get_events,
+    get_id: Sys$Component$get_id,
+    set_id: Sys$Component$set_id,
+    get_isInitialized: Sys$Component$get_isInitialized,
+    get_isUpdating: Sys$Component$get_isUpdating,
+    add_disposing: Sys$Component$add_disposing,
+    remove_disposing: Sys$Component$remove_disposing,
+    add_propertyChanged: Sys$Component$add_propertyChanged,
+    remove_propertyChanged: Sys$Component$remove_propertyChanged,
+    beginUpdate: Sys$Component$beginUpdate,
+    dispose: Sys$Component$dispose,
+    endUpdate: Sys$Component$endUpdate,
+    initialize: Sys$Component$initialize,
+    raisePropertyChanged: Sys$Component$raisePropertyChanged,
+    updated: Sys$Component$updated
+}
+Sys.Component.registerClass('Sys.Component', null, Sys.IDisposable, Sys.INotifyPropertyChange, Sys.INotifyDisposing);
+function Sys$Component$_setProperties(target, properties) {
+    /// <summary locid="M:J#Sys.Component._setProperties" />
+    /// <param name="target"></param>
+    /// <param name="properties"></param>
+    var e = Function._validateParams(arguments, [
+        {name: "target"},
+        {name: "properties"}
+    ]);
+    if (e) throw e;
+    var current;
+    var targetType = Object.getType(target);
+    var isObject = (targetType === Object) || (targetType === Sys.UI.DomElement);
+    var isComponent = Sys.Component.isInstanceOfType(target) && !target.get_isUpdating();
+    if (isComponent) target.beginUpdate();
+    for (var name in properties) {
+        var val = properties[name];
+        var getter = isObject ? null : target["get_" + name];
+        if (isObject || typeof(getter) !== 'function') {
+            var targetVal = target[name];
+            if (!isObject && typeof(targetVal) === 'undefined') throw Error.invalidOperation(String.format(Sys.Res.propertyUndefined, name));
+            if (!val || (typeof(val) !== 'object') || (isObject && !targetVal)) {
+                target[name] = val;
+            }
+            else {
+                Sys$Component$_setProperties(targetVal, val);
+            }
+        }
+        else {
+            var setter = target["set_" + name];
+            if (typeof(setter) === 'function') {
+                setter.apply(target, [val]);
+            }
+            else if (val instanceof Array) {
+                current = getter.apply(target);
+                if (!(current instanceof Array)) throw new Error.invalidOperation(String.format(Sys.Res.propertyNotAnArray, name));
+                for (var i = 0, j = current.length, l= val.length; i < l; i++, j++) {
+                    current[j] = val[i];
+                }
+            }
+            else if ((typeof(val) === 'object') && (Object.getType(val) === Object)) {
+                current = getter.apply(target);
+                if ((typeof(current) === 'undefined') || (current === null)) throw new Error.invalidOperation(String.format(Sys.Res.propertyNullOrUndefined, name));
+                Sys$Component$_setProperties(current, val);
+            }
+            else {
+                throw new Error.invalidOperation(String.format(Sys.Res.propertyNotWritable, name));
+            }
+        }
+    }
+    if (isComponent) target.endUpdate();
+}
+function Sys$Component$_setReferences(component, references) {
+    for (var name in references) {
+        var setter = component["set_" + name];
+        var reference = $find(references[name]);
+        if (typeof(setter) !== 'function') throw new Error.invalidOperation(String.format(Sys.Res.propertyNotWritable, name));
+        if (!reference) throw Error.invalidOperation(String.format(Sys.Res.referenceNotFound, references[name]));
+        setter.apply(component, [reference]);
+    }
+}
+var $create = Sys.Component.create = function Sys$Component$create(type, properties, events, references, element) {
+    /// <summary locid="M:J#Sys.Component.create" />
+    /// <param name="type" type="Type"></param>
+    /// <param name="properties" optional="true" mayBeNull="true"></param>
+    /// <param name="events" optional="true" mayBeNull="true"></param>
+    /// <param name="references" optional="true" mayBeNull="true"></param>
+    /// <param name="element" domElement="true" optional="true" mayBeNull="true"></param>
+    /// <returns type="Sys.UI.Component"></returns>
+    var e = Function._validateParams(arguments, [
+        {name: "type", type: Type},
+        {name: "properties", mayBeNull: true, optional: true},
+        {name: "events", mayBeNull: true, optional: true},
+        {name: "references", mayBeNull: true, optional: true},
+        {name: "element", mayBeNull: true, domElement: true, optional: true}
+    ]);
+    if (e) throw e;
+    if (!type.inheritsFrom(Sys.Component)) {
+        throw Error.argument('type', String.format(Sys.Res.createNotComponent, type.getName()));
+    }
+    if (type.inheritsFrom(Sys.UI.Behavior) || type.inheritsFrom(Sys.UI.Control)) {
+        if (!element) throw Error.argument('element', Sys.Res.createNoDom);
+    }
+    else if (element) throw Error.argument('element', Sys.Res.createComponentOnDom);
+    var component = (element ? new type(element): new type());
+    var app = Sys.Application;
+    var creatingComponents = app.get_isCreatingComponents();
+    component.beginUpdate();
+    if (properties) {
+        Sys$Component$_setProperties(component, properties);
+    }
+    if (events) {
+        for (var name in events) {
+            if (!(component["add_" + name] instanceof Function)) throw new Error.invalidOperation(String.format(Sys.Res.undefinedEvent, name));
+            if (!(events[name] instanceof Function)) throw new Error.invalidOperation(Sys.Res.eventHandlerNotFunction);
+            component["add_" + name](events[name]);
+        }
+    }
+    if (component.get_id()) {
+        app.addComponent(component);
+    }
+    if (creatingComponents) {
+        app._createdComponents[app._createdComponents.length] = component;
+        if (references) {
+            app._addComponentToSecondPass(component, references);
+        }
+        else {
+            component.endUpdate();
+        }
+    }
+    else {
+        if (references) {
+            Sys$Component$_setReferences(component, references);
+        }
+        component.endUpdate();
+    }
+    return component;
+}
+ 
+Sys.UI.MouseButton = function Sys$UI$MouseButton() {
+    /// <summary locid="M:J#Sys.UI.MouseButton.#ctor" />
+    /// <field name="leftButton" type="Number" integer="true" static="true" locid="F:J#Sys.UI.MouseButton.leftButton"></field>
+    /// <field name="middleButton" type="Number" integer="true" static="true" locid="F:J#Sys.UI.MouseButton.middleButton"></field>
+    /// <field name="rightButton" type="Number" integer="true" static="true" locid="F:J#Sys.UI.MouseButton.rightButton"></field>
+    if (arguments.length !== 0) throw Error.parameterCount();
+    throw Error.notImplemented();
+}
+Sys.UI.MouseButton.prototype = {
+    leftButton: 0,
+    middleButton: 1,
+    rightButton: 2
+}
+Sys.UI.MouseButton.registerEnum("Sys.UI.MouseButton");
+ 
+Sys.UI.Key = function Sys$UI$Key() {
+    /// <summary locid="M:J#Sys.UI.Key.#ctor" />
+    /// <field name="backspace" type="Number" integer="true" static="true" locid="F:J#Sys.UI.Key.backspace"></field>
+    /// <field name="tab" type="Number" integer="true" static="true" locid="F:J#Sys.UI.Key.tab"></field>
+    /// <field name="enter" type="Number" integer="true" static="true" locid="F:J#Sys.UI.Key.enter"></field>
+    /// <field name="esc" type="Number" integer="true" static="true" locid="F:J#Sys.UI.Key.esc"></field>
+    /// <field name="space" type="Number" integer="true" static="true" locid="F:J#Sys.UI.Key.space"></field>
+    /// <field name="pageUp" type="Number" integer="true" static="true" locid="F:J#Sys.UI.Key.pageUp"></field>
+    /// <field name="pageDown" type="Number" integer="true" static="true" locid="F:J#Sys.UI.Key.pageDown"></field>
+    /// <field name="end" type="Number" integer="true" static="true" locid="F:J#Sys.UI.Key.end"></field>
+    /// <field name="home" type="Number" integer="true" static="true" locid="F:J#Sys.UI.Key.home"></field>
+    /// <field name="left" type="Number" integer="true" static="true" locid="F:J#Sys.UI.Key.left"></field>
+    /// <field name="up" type="Number" integer="true" static="true" locid="F:J#Sys.UI.Key.up"></field>
+    /// <field name="right" type="Number" integer="true" static="true" locid="F:J#Sys.UI.Key.right"></field>
+    /// <field name="down" type="Number" integer="true" static="true" locid="F:J#Sys.UI.Key.down"></field>
+    /// <field name="del" type="Number" integer="true" static="true" locid="F:J#Sys.UI.Key.del"></field>
+    if (arguments.length !== 0) throw Error.parameterCount();
+    throw Error.notImplemented();
+}
+Sys.UI.Key.prototype = {
+    backspace: 8,
+    tab: 9,
+    enter: 13,
+    esc: 27,
+    space: 32,
+    pageUp: 33,
+    pageDown: 34,
+    end: 35,
+    home: 36,
+    left: 37,
+    up: 38,
+    right: 39,
+    down: 40,
+    del: 127
+}
+Sys.UI.Key.registerEnum("Sys.UI.Key");
+ 
+Sys.UI.Point = function Sys$UI$Point(x, y) {
+    /// <summary locid="M:J#Sys.UI.Point.#ctor" />
+    /// <param name="x" type="Number"></param>
+    /// <param name="y" type="Number"></param>
+    /// <field name="x" type="Number" integer="true" locid="F:J#Sys.UI.Point.x"></field>
+    /// <field name="y" type="Number" integer="true" locid="F:J#Sys.UI.Point.y"></field>
+    /// <field name="rawX" type="Number" locid="F:J#Sys.UI.Point.rawX"></field>
+    /// <field name="rawY" type="Number" locid="F:J#Sys.UI.Point.rawY"></field>
+    var e = Function._validateParams(arguments, [
+        {name: "x", type: Number},
+        {name: "y", type: Number}
+    ]);
+    if (e) throw e;
+    this.rawX = x;
+    this.rawY = y;
+    this.x = Math.round(x);
+    this.y = Math.round(y);
+}
+Sys.UI.Point.registerClass('Sys.UI.Point');
+ 
+Sys.UI.Bounds = function Sys$UI$Bounds(x, y, width, height) {
+    /// <summary locid="M:J#Sys.UI.Bounds.#ctor" />
+    /// <param name="x" type="Number" integer="true"></param>
+    /// <param name="y" type="Number" integer="true"></param>
+    /// <param name="width" type="Number" integer="true"></param>
+    /// <param name="height" type="Number" integer="true"></param>
+    /// <field name="x" type="Number" integer="true" locid="F:J#Sys.UI.Bounds.x"></field>
+    /// <field name="y" type="Number" integer="true" locid="F:J#Sys.UI.Bounds.y"></field>
+    /// <field name="width" type="Number" integer="true" locid="F:J#Sys.UI.Bounds.width"></field>
+    /// <field name="height" type="Number" integer="true" locid="F:J#Sys.UI.Bounds.height"></field>
+    var e = Function._validateParams(arguments, [
+        {name: "x", type: Number, integer: true},
+        {name: "y", type: Number, integer: true},
+        {name: "width", type: Number, integer: true},
+        {name: "height", type: Number, integer: true}
+    ]);
+    if (e) throw e;
+    this.x = x;
+    this.y = y;
+    this.height = height;
+    this.width = width;
+}
+Sys.UI.Bounds.registerClass('Sys.UI.Bounds');
+ 
+Sys.UI.DomEvent = function Sys$UI$DomEvent(eventObject) {
+    /// <summary locid="M:J#Sys.UI.DomEvent.#ctor" />
+    /// <param name="eventObject"></param>
+    /// <field name="altKey" type="Boolean" locid="F:J#Sys.UI.DomEvent.altKey"></field>
+    /// <field name="button" type="Sys.UI.MouseButton" locid="F:J#Sys.UI.DomEvent.button"></field>
+    /// <field name="charCode" type="Number" integer="true" locid="F:J#Sys.UI.DomEvent.charCode"></field>
+    /// <field name="clientX" type="Number" integer="true" locid="F:J#Sys.UI.DomEvent.clientX"></field>
+    /// <field name="clientY" type="Number" integer="true" locid="F:J#Sys.UI.DomEvent.clientY"></field>
+    /// <field name="ctrlKey" type="Boolean" locid="F:J#Sys.UI.DomEvent.ctrlKey"></field>
+    /// <field name="keyCode" type="Number" integer="true" locid="F:J#Sys.UI.DomEvent.keyCode"></field>
+    /// <field name="offsetX" type="Number" integer="true" locid="F:J#Sys.UI.DomEvent.offsetX"></field>
+    /// <field name="offsetY" type="Number" integer="true" locid="F:J#Sys.UI.DomEvent.offsetY"></field>
+    /// <field name="screenX" type="Number" integer="true" locid="F:J#Sys.UI.DomEvent.screenX"></field>
+    /// <field name="screenY" type="Number" integer="true" locid="F:J#Sys.UI.DomEvent.screenY"></field>
+    /// <field name="shiftKey" type="Boolean" locid="F:J#Sys.UI.DomEvent.shiftKey"></field>
+    /// <field name="target" locid="F:J#Sys.UI.DomEvent.target"></field>
+    /// <field name="type" type="String" locid="F:J#Sys.UI.DomEvent.type"></field>
+    var e = Function._validateParams(arguments, [
+        {name: "eventObject"}
+    ]);
+    if (e) throw e;
+    var ev = eventObject;
+    var etype = this.type = ev.type.toLowerCase();
+    this.rawEvent = ev;
+    this.altKey = ev.altKey;
+    if (typeof(ev.button) !== 'undefined') {
+        this.button = (typeof(ev.which) !== 'undefined') ? ev.button :
+            (ev.button === 4) ? Sys.UI.MouseButton.middleButton :
+            (ev.button === 2) ? Sys.UI.MouseButton.rightButton :
+            Sys.UI.MouseButton.leftButton;
+    }
+    if (etype === 'keypress') {
+        this.charCode = ev.charCode || ev.keyCode;
+    }
+    else if (ev.keyCode && (ev.keyCode === 46)) {
+        this.keyCode = 127;
+    }
+    else {
+        this.keyCode = ev.keyCode;
+    }
+    this.clientX = ev.clientX;
+    this.clientY = ev.clientY;
+    this.ctrlKey = ev.ctrlKey;
+    this.target = ev.target ? ev.target : ev.srcElement;
+    if (!etype.startsWith('key')) {
+        if ((typeof(ev.offsetX) !== 'undefined') && (typeof(ev.offsetY) !== 'undefined')) {
+            this.offsetX = ev.offsetX;
+            this.offsetY = ev.offsetY;
+        }
+        else if (this.target && (this.target.nodeType !== 3) && (typeof(ev.clientX) === 'number')) {
+            var loc = Sys.UI.DomElement.getLocation(this.target);
+            var w = Sys.UI.DomElement._getWindow(this.target);
+            this.offsetX = (w.pageXOffset || 0) + ev.clientX - loc.x;
+            this.offsetY = (w.pageYOffset || 0) + ev.clientY - loc.y;
+        }
+    }
+    this.screenX = ev.screenX;
+    this.screenY = ev.screenY;
+    this.shiftKey = ev.shiftKey;
+}
+    function Sys$UI$DomEvent$preventDefault() {
+        /// <summary locid="M:J#Sys.UI.DomEvent.preventDefault" />
+        if (arguments.length !== 0) throw Error.parameterCount();
+        if (this.rawEvent.preventDefault) {
+            this.rawEvent.preventDefault();
+        }
+        else if (window.event) {
+            this.rawEvent.returnValue = false;
+        }
+    }
+    function Sys$UI$DomEvent$stopPropagation() {
+        /// <summary locid="M:J#Sys.UI.DomEvent.stopPropagation" />
+        if (arguments.length !== 0) throw Error.parameterCount();
+        if (this.rawEvent.stopPropagation) {
+            this.rawEvent.stopPropagation();
+        }
+        else if (window.event) {
+            this.rawEvent.cancelBubble = true;
+        }
+    }
+Sys.UI.DomEvent.prototype = {
+    preventDefault: Sys$UI$DomEvent$preventDefault,
+    stopPropagation: Sys$UI$DomEvent$stopPropagation
+}
+Sys.UI.DomEvent.registerClass('Sys.UI.DomEvent');
+var $addHandler = Sys.UI.DomEvent.addHandler = function Sys$UI$DomEvent$addHandler(element, eventName, handler, autoRemove) {
+    /// <summary locid="M:J#Sys.UI.DomEvent.addHandler" />
+    /// <param name="element"></param>
+    /// <param name="eventName" type="String"></param>
+    /// <param name="handler" type="Function"></param>
+    /// <param name="autoRemove" type="Boolean" optional="true"></param>
+    var e = Function._validateParams(arguments, [
+        {name: "element"},
+        {name: "eventName", type: String},
+        {name: "handler", type: Function},
+        {name: "autoRemove", type: Boolean, optional: true}
+    ]);
+    if (e) throw e;
+    Sys.UI.DomEvent._ensureDomNode(element);
+    if (eventName === "error") throw Error.invalidOperation(Sys.Res.addHandlerCantBeUsedForError);
+    if (!element._events) {
+        element._events = {};
+    }
+    var eventCache = element._events[eventName];
+    if (!eventCache) {
+        element._events[eventName] = eventCache = [];
+    }
+    var browserHandler;
+    if (element.addEventListener) {
+        browserHandler = function(e) {
+            return handler.call(element, new Sys.UI.DomEvent(e));
+        }
+        element.addEventListener(eventName, browserHandler, false);
+    }
+    else if (element.attachEvent) {
+        browserHandler = function() {
+            var e = {};
+            try {e = Sys.UI.DomElement._getWindow(element).event} catch(ex) {}
+            return handler.call(element, new Sys.UI.DomEvent(e));
+        }
+        element.attachEvent('on' + eventName, browserHandler);
+    }
+    eventCache[eventCache.length] = {handler: handler, browserHandler: browserHandler, autoRemove: autoRemove };
+    if (autoRemove) {
+        var d = element.dispose;
+        if (d !== Sys.UI.DomEvent._disposeHandlers) {
+            element.dispose = Sys.UI.DomEvent._disposeHandlers;
+            if (typeof(d) !== "undefined") {
+                element._chainDispose = d;
+            }
+        }
+    }
+}
+var $addHandlers = Sys.UI.DomEvent.addHandlers = function Sys$UI$DomEvent$addHandlers(element, events, handlerOwner, autoRemove) {
+    /// <summary locid="M:J#Sys.UI.DomEvent.addHandlers" />
+    /// <param name="element"></param>
+    /// <param name="events" type="Object"></param>
+    /// <param name="handlerOwner" optional="true"></param>
+    /// <param name="autoRemove" type="Boolean" optional="true"></param>
+    var e = Function._validateParams(arguments, [
+        {name: "element"},
+        {name: "events", type: Object},
+        {name: "handlerOwner", optional: true},
+        {name: "autoRemove", type: Boolean, optional: true}
+    ]);
+    if (e) throw e;
+    Sys.UI.DomEvent._ensureDomNode(element);
+    for (var name in events) {
+        var handler = events[name];
+        if (typeof(handler) !== 'function') throw Error.invalidOperation(Sys.Res.cantAddNonFunctionhandler);
+        if (handlerOwner) {
+            handler = Function.createDelegate(handlerOwner, handler);
+        }
+        $addHandler(element, name, handler, autoRemove || false);
+    }
+}
+var $clearHandlers = Sys.UI.DomEvent.clearHandlers = function Sys$UI$DomEvent$clearHandlers(element) {
+    /// <summary locid="M:J#Sys.UI.DomEvent.clearHandlers" />
+    /// <param name="element"></param>
+    var e = Function._validateParams(arguments, [
+        {name: "element"}
+    ]);
+    if (e) throw e;
+    Sys.UI.DomEvent._ensureDomNode(element);
+    Sys.UI.DomEvent._clearHandlers(element, false);
+}
+Sys.UI.DomEvent._clearHandlers = function Sys$UI$DomEvent$_clearHandlers(element, autoRemoving) {
+    if (element._events) {
+        var cache = element._events;
+        for (var name in cache) {
+            var handlers = cache[name];
+            for (var i = handlers.length - 1; i >= 0; i--) {
+                var entry = handlers[i];
+                if (!autoRemoving || entry.autoRemove) {
+                    $removeHandler(element, name, entry.handler);
+                }
+            }
+        }
+        element._events = null;
+    }
+}
+Sys.UI.DomEvent._disposeHandlers = function Sys$UI$DomEvent$_disposeHandlers() {
+    Sys.UI.DomEvent._clearHandlers(this, true);
+    var d = this._chainDispose, type = typeof(d);
+    if (type !== "undefined") {
+        this.dispose = d;
+        this._chainDispose = null;
+        if (type === "function") {
+            this.dispose();
+        }
+    }
+}
+var $removeHandler = Sys.UI.DomEvent.removeHandler = function Sys$UI$DomEvent$removeHandler(element, eventName, handler) {
+    /// <summary locid="M:J#Sys.UI.DomEvent.removeHandler" />
+    /// <param name="element"></param>
+    /// <param name="eventName" type="String"></param>
+    /// <param name="handler" type="Function"></param>
+    var e = Function._validateParams(arguments, [
+        {name: "element"},
+        {name: "eventName", type: String},
+        {name: "handler", type: Function}
+    ]);
+    if (e) throw e;
+    Sys.UI.DomEvent._removeHandler(element, eventName, handler);
+}
+Sys.UI.DomEvent._removeHandler = function Sys$UI$DomEvent$_removeHandler(element, eventName, handler) {
+    Sys.UI.DomEvent._ensureDomNode(element);
+    var browserHandler = null;
+    if ((typeof(element._events) !== 'object') || !element._events) throw Error.invalidOperation(Sys.Res.eventHandlerInvalid);
+    var cache = element._events[eventName];
+    if (!(cache instanceof Array)) throw Error.invalidOperation(Sys.Res.eventHandlerInvalid);
+    for (var i = 0, l = cache.length; i < l; i++) {
+        if (cache[i].handler === handler) {
+            browserHandler = cache[i].browserHandler;
+            break;
+        }
+    }
+    if (typeof(browserHandler) !== 'function') throw Error.invalidOperation(Sys.Res.eventHandlerInvalid);
+    if (element.removeEventListener) {
+        element.removeEventListener(eventName, browserHandler, false);
+    }
+    else if (element.detachEvent) {
+        element.detachEvent('on' + eventName, browserHandler);
+    }
+    cache.splice(i, 1);
+}
+Sys.UI.DomEvent._ensureDomNode = function Sys$UI$DomEvent$_ensureDomNode(element) {
+    if (element.tagName && (element.tagName.toUpperCase() === "SCRIPT")) return;
+    
+    var doc = element.ownerDocument || element.document || element;
+    if ((typeof(element.document) !== 'object') && (element != doc) && (typeof(element.nodeType) !== 'number')) {
+        throw Error.argument("element", Sys.Res.argumentDomNode);
+    }
+}
+ 
+Sys.UI.DomElement = function Sys$UI$DomElement() {
+    /// <summary locid="M:J#Sys.UI.DomElement.#ctor" />
+    if (arguments.length !== 0) throw Error.parameterCount();
+    throw Error.notImplemented();
+}
+Sys.UI.DomElement.registerClass('Sys.UI.DomElement');
+Sys.UI.DomElement.addCssClass = function Sys$UI$DomElement$addCssClass(element, className) {
+    /// <summary locid="M:J#Sys.UI.DomElement.addCssClass" />
+    /// <param name="element" domElement="true"></param>
+    /// <param name="className" type="String"></param>
+    var e = Function._validateParams(arguments, [
+        {name: "element", domElement: true},
+        {name: "className", type: String}
+    ]);
+    if (e) throw e;
+    if (!Sys.UI.DomElement.containsCssClass(element, className)) {
+        if (element.className === '') {
+            element.className = className;
+        }
+        else {
+            element.className += ' ' + className;
+        }
+    }
+}
+Sys.UI.DomElement.containsCssClass = function Sys$UI$DomElement$containsCssClass(element, className) {
+    /// <summary locid="M:J#Sys.UI.DomElement.containsCssClass" />
+    /// <param name="element" domElement="true"></param>
+    /// <param name="className" type="String"></param>
+    /// <returns type="Boolean"></returns>
+    var e = Function._validateParams(arguments, [
+        {name: "element", domElement: true},
+        {name: "className", type: String}
+    ]);
+    if (e) throw e;
+    return Array.contains(element.className.split(' '), className);
+}
+Sys.UI.DomElement.getBounds = function Sys$UI$DomElement$getBounds(element) {
+    /// <summary locid="M:J#Sys.UI.DomElement.getBounds" />
+    /// <param name="element" domElement="true"></param>
+    /// <returns type="Sys.UI.Bounds"></returns>
+    var e = Function._validateParams(arguments, [
+        {name: "element", domElement: true}
+    ]);
+    if (e) throw e;
+    var offset = Sys.UI.DomElement.getLocation(element);
+    return new Sys.UI.Bounds(offset.x, offset.y, element.offsetWidth || 0, element.offsetHeight || 0);
+}
+var $get = Sys.UI.DomElement.getElementById = function Sys$UI$DomElement$getElementById(id, element) {
+    /// <summary locid="M:J#Sys.UI.DomElement.getElementById" />
+    /// <param name="id" type="String"></param>
+    /// <param name="element" domElement="true" optional="true" mayBeNull="true"></param>
+    /// <returns domElement="true" mayBeNull="true"></returns>
+    var e = Function._validateParams(arguments, [
+        {name: "id", type: String},
+        {name: "element", mayBeNull: true, domElement: true, optional: true}
+    ]);
+    if (e) throw e;
+    if (!element) return document.getElementById(id);
+    if (element.getElementById) return element.getElementById(id);
+    var nodeQueue = [];
+    var childNodes = element.childNodes;
+    for (var i = 0; i < childNodes.length; i++) {
+        var node = childNodes[i];
+        if (node.nodeType == 1) {
+            nodeQueue[nodeQueue.length] = node;
+        }
+    }
+    while (nodeQueue.length) {
+        node = nodeQueue.shift();
+        if (node.id == id) {
+            return node;
+        }
+        childNodes = node.childNodes;
+        for (i = 0; i < childNodes.length; i++) {
+            node = childNodes[i];
+            if (node.nodeType == 1) {
+                nodeQueue[nodeQueue.length] = node;
+            }
+        }
+    }
+    return null;
+}
+if (document.documentElement.getBoundingClientRect) {
+    Sys.UI.DomElement.getLocation = function Sys$UI$DomElement$getLocation(element) {
+        /// <summary locid="M:J#Sys.UI.DomElement.getLocation" />
+        /// <param name="element" domElement="true"></param>
+        /// <returns type="Sys.UI.Point"></returns>
+        var e = Function._validateParams(arguments, [
+            {name: "element", domElement: true}
+        ]);
+        if (e) throw e;
+        if (element.self || element.nodeType === 9 || 
+            (element === document.documentElement) || 
+            (element.parentNode === element.ownerDocument.documentElement)) { 
+            return new Sys.UI.Point(0, 0);
+        }        
+        
+        var clientRect = element.getBoundingClientRect();
+        if (!clientRect) {
+            return new Sys.UI.Point(0,0);
+        }
+        var documentElement = element.ownerDocument.documentElement;
+        var bodyElement = element.ownerDocument.body;
+        var ex,
+            offsetX = Math.round(clientRect.left) + (documentElement.scrollLeft || bodyElement.scrollLeft),
+            offsetY = Math.round(clientRect.top) + (documentElement.scrollTop || bodyElement.scrollTop);
+        if (Sys.Browser.agent === Sys.Browser.InternetExplorer) {
+            try {
+                var f = element.ownerDocument.parentWindow.frameElement || null;
+                if (f) {
+                    var offset = (f.frameBorder === "0" || f.frameBorder === "no") ? 2 : 0;
+                    offsetX += offset;
+                    offsetY += offset;
+                }
+            }
+            catch(ex) {
+            }
+            if (Sys.Browser.version === 7 && !document.documentMode) {
+                var body = document.body,
+                    rect = body.getBoundingClientRect(),
+                    zoom = (rect.right-rect.left) / body.clientWidth;
+                zoom = Math.round(zoom * 100);
+                zoom = (zoom - zoom % 5) / 100;
+                if (!isNaN(zoom) && (zoom !== 1)) {
+                    offsetX = Math.round(offsetX / zoom);
+                    offsetY = Math.round(offsetY / zoom);
+                }
+            }        
+            if ((document.documentMode || 0) < 8) {
+                offsetX -= documentElement.clientLeft;
+                offsetY -= documentElement.clientTop;
+            }
+        }
+        return new Sys.UI.Point(offsetX, offsetY);
+    }
+}
+else if (Sys.Browser.agent === Sys.Browser.Safari) {
+    Sys.UI.DomElement.getLocation = function Sys$UI$DomElement$getLocation(element) {
+        /// <summary locid="M:J#Sys.UI.DomElement.getLocation" />
+        /// <param name="element" domElement="true"></param>
+        /// <returns type="Sys.UI.Point"></returns>
+        var e = Function._validateParams(arguments, [
+            {name: "element", domElement: true}
+        ]);
+        if (e) throw e;
+        if ((element.window && (element.window === element)) || element.nodeType === 9) return new Sys.UI.Point(0,0);
+        var offsetX = 0, offsetY = 0,
+            parent,
+            previous = null,
+            previousStyle = null,
+            currentStyle;
+        for (parent = element; parent; previous = parent, previousStyle = currentStyle, parent = parent.offsetParent) {
+            currentStyle = Sys.UI.DomElement._getCurrentStyle(parent);
+            var tagName = parent.tagName ? parent.tagName.toUpperCase() : null;
+            if ((parent.offsetLeft || parent.offsetTop) &&
+                ((tagName !== "BODY") || (!previousStyle || previousStyle.position !== "absolute"))) {
+                offsetX += parent.offsetLeft;
+                offsetY += parent.offsetTop;
+            }
+            if (previous && Sys.Browser.version >= 3) {
+                offsetX += parseInt(currentStyle.borderLeftWidth);
+                offsetY += parseInt(currentStyle.borderTopWidth);
+            }
+        }
+        currentStyle = Sys.UI.DomElement._getCurrentStyle(element);
+        var elementPosition = currentStyle ? currentStyle.position : null;
+        if (!elementPosition || (elementPosition !== "absolute")) {
+            for (parent = element.parentNode; parent; parent = parent.parentNode) {
+                tagName = parent.tagName ? parent.tagName.toUpperCase() : null;
+                if ((tagName !== "BODY") && (tagName !== "HTML") && (parent.scrollLeft || parent.scrollTop)) {
+                    offsetX -= (parent.scrollLeft || 0);
+                    offsetY -= (parent.scrollTop || 0);
+                }
+                currentStyle = Sys.UI.DomElement._getCurrentStyle(parent);
+                var parentPosition = currentStyle ? currentStyle.position : null;
+                if (parentPosition && (parentPosition === "absolute")) break;
+            }
+        }
+        return new Sys.UI.Point(offsetX, offsetY);
+    }
+}
+else {
+    Sys.UI.DomElement.getLocation = function Sys$UI$DomElement$getLocation(element) {
+        /// <summary locid="M:J#Sys.UI.DomElement.getLocation" />
+        /// <param name="element" domElement="true"></param>
+        /// <returns type="Sys.UI.Point"></returns>
+        var e = Function._validateParams(arguments, [
+            {name: "element", domElement: true}
+        ]);
+        if (e) throw e;
+        if ((element.window && (element.window === element)) || element.nodeType === 9) return new Sys.UI.Point(0,0);
+        var offsetX = 0, offsetY = 0,
+            parent,
+            previous = null,
+            previousStyle = null,
+            currentStyle = null;
+        for (parent = element; parent; previous = parent, previousStyle = currentStyle, parent = parent.offsetParent) {
+            var tagName = parent.tagName ? parent.tagName.toUpperCase() : null;
+            currentStyle = Sys.UI.DomElement._getCurrentStyle(parent);
+            if ((parent.offsetLeft || parent.offsetTop) &&
+                !((tagName === "BODY") &&
+                (!previousStyle || previousStyle.position !== "absolute"))) {
+                offsetX += parent.offsetLeft;
+                offsetY += parent.offsetTop;
+            }
+            if (previous !== null && currentStyle) {
+                if ((tagName !== "TABLE") && (tagName !== "TD") && (tagName !== "HTML")) {
+                    offsetX += parseInt(currentStyle.borderLeftWidth) || 0;
+                    offsetY += parseInt(currentStyle.borderTopWidth) || 0;
+                }
+                if (tagName === "TABLE" &&
+                    (currentStyle.position === "relative" || currentStyle.position === "absolute")) {
+                    offsetX += parseInt(currentStyle.marginLeft) || 0;
+                    offsetY += parseInt(currentStyle.marginTop) || 0;
+                }
+            }
+        }
+        currentStyle = Sys.UI.DomElement._getCurrentStyle(element);
+        var elementPosition = currentStyle ? currentStyle.position : null;
+        if (!elementPosition || (elementPosition !== "absolute")) {
+            for (parent = element.parentNode; parent; parent = parent.parentNode) {
+                tagName = parent.tagName ? parent.tagName.toUpperCase() : null;
+                if ((tagName !== "BODY") && (tagName !== "HTML") && (parent.scrollLeft || parent.scrollTop)) {
+                    offsetX -= (parent.scrollLeft || 0);
+                    offsetY -= (parent.scrollTop || 0);
+                    currentStyle = Sys.UI.DomElement._getCurrentStyle(parent);
+                    if (currentStyle) {
+                        offsetX += parseInt(currentStyle.borderLeftWidth) || 0;
+                        offsetY += parseInt(currentStyle.borderTopWidth) || 0;
+                    }
+                }
+            }
+        }
+        return new Sys.UI.Point(offsetX, offsetY);
+    }
+}
+Sys.UI.DomElement.isDomElement = function Sys$UI$DomElement$isDomElement(obj) {
+    /// <summary locid="M:J#Sys.UI.DomElement.isDomElement" />
+    /// <param name="obj"></param>
+    /// <returns type="Boolean"></returns>
+    var e = Function._validateParams(arguments, [
+        {name: "obj"}
+    ]);
+    if (e) throw e;
+    return Sys._isDomElement(obj);
+}
+Sys.UI.DomElement.removeCssClass = function Sys$UI$DomElement$removeCssClass(element, className) {
+    /// <summary locid="M:J#Sys.UI.DomElement.removeCssClass" />
+    /// <param name="element" domElement="true"></param>
+    /// <param name="className" type="String"></param>
+    var e = Function._validateParams(arguments, [
+        {name: "element", domElement: true},
+        {name: "className", type: String}
+    ]);
+    if (e) throw e;
+    var currentClassName = ' ' + element.className + ' ';
+    var index = currentClassName.indexOf(' ' + className + ' ');
+    if (index >= 0) {
+        element.className = (currentClassName.substr(0, index) + ' ' +
+            currentClassName.substring(index + className.length + 1, currentClassName.length)).trim();
+    }
+}
+Sys.UI.DomElement.resolveElement = function Sys$UI$DomElement$resolveElement(elementOrElementId, containerElement) {
+    /// <summary locid="M:J#Sys.UI.DomElement.resolveElement" />
+    /// <param name="elementOrElementId" mayBeNull="true"></param>
+    /// <param name="containerElement" domElement="true" optional="true" mayBeNull="true"></param>
+    /// <returns domElement="true"></returns>
+    var e = Function._validateParams(arguments, [
+        {name: "elementOrElementId", mayBeNull: true},
+        {name: "containerElement", mayBeNull: true, domElement: true, optional: true}
+    ]);
+    if (e) throw e;
+    var el = elementOrElementId;
+    if (!el) return null;
+    if (typeof(el) === "string") {
+        el = Sys.UI.DomElement.getElementById(el, containerElement);
+        if (!el) {
+            throw Error.argument("elementOrElementId", String.format(Sys.Res.elementNotFound, elementOrElementId));
+        }
+    }
+    else if(!Sys.UI.DomElement.isDomElement(el)) {
+        throw Error.argument("elementOrElementId", Sys.Res.expectedElementOrId);
+    }
+    return el;
+}
+Sys.UI.DomElement.raiseBubbleEvent = function Sys$UI$DomElement$raiseBubbleEvent(source, args) {
+    /// <summary locid="M:J#Sys.UI.DomElement.raiseBubbleEvent" />
+    /// <param name="source" domElement="true"></param>
+    /// <param name="args" type="Sys.EventArgs"></param>
+    var e = Function._validateParams(arguments, [
+        {name: "source", domElement: true},
+        {name: "args", type: Sys.EventArgs}
+    ]);
+    if (e) throw e;
+    var target = source;
+    while (target) {
+        var control = target.control;
+        if (control && control.onBubbleEvent && control.raiseBubbleEvent) {
+            Sys.UI.DomElement._raiseBubbleEventFromControl(control, source, args);
+            return;
+        }
+        target = target.parentNode;
+    }
+}
+Sys.UI.DomElement._raiseBubbleEventFromControl = function Sys$UI$DomElement$_raiseBubbleEventFromControl(control, source, args) {
+    if (!control.onBubbleEvent(source, args)) {
+        control._raiseBubbleEvent(source, args);
+    }
+}
+Sys.UI.DomElement.setLocation = function Sys$UI$DomElement$setLocation(element, x, y) {
+    /// <summary locid="M:J#Sys.UI.DomElement.setLocation" />
+    /// <param name="element" domElement="true"></param>
+    /// <param name="x" type="Number" integer="true"></param>
+    /// <param name="y" type="Number" integer="true"></param>
+    var e = Function._validateParams(arguments, [
+        {name: "element", domElement: true},
+        {name: "x", type: Number, integer: true},
+        {name: "y", type: Number, integer: true}
+    ]);
+    if (e) throw e;
+    var style = element.style;
+    style.position = 'absolute';
+    style.left = x + "px";
+    style.top = y + "px";
+}
+Sys.UI.DomElement.toggleCssClass = function Sys$UI$DomElement$toggleCssClass(element, className) {
+    /// <summary locid="M:J#Sys.UI.DomElement.toggleCssClass" />
+    /// <param name="element" domElement="true"></param>
+    /// <param name="className" type="String"></param>
+    var e = Function._validateParams(arguments, [
+        {name: "element", domElement: true},
+        {name: "className", type: String}
+    ]);
+    if (e) throw e;
+    if (Sys.UI.DomElement.containsCssClass(element, className)) {
+        Sys.UI.DomElement.removeCssClass(element, className);
+    }
+    else {
+        Sys.UI.DomElement.addCssClass(element, className);
+    }
+}
+Sys.UI.DomElement.getVisibilityMode = function Sys$UI$DomElement$getVisibilityMode(element) {
+    /// <summary locid="M:J#Sys.UI.DomElement.getVisibilityMode" />
+    /// <param name="element" domElement="true"></param>
+    /// <returns type="Sys.UI.VisibilityMode"></returns>
+    var e = Function._validateParams(arguments, [
+        {name: "element", domElement: true}
+    ]);
+    if (e) throw e;
+    return (element._visibilityMode === Sys.UI.VisibilityMode.hide) ?
+        Sys.UI.VisibilityMode.hide :
+        Sys.UI.VisibilityMode.collapse;
+}
+Sys.UI.DomElement.setVisibilityMode = function Sys$UI$DomElement$setVisibilityMode(element, value) {
+    /// <summary locid="M:J#Sys.UI.DomElement.setVisibilityMode" />
+    /// <param name="element" domElement="true"></param>
+    /// <param name="value" type="Sys.UI.VisibilityMode"></param>
+    var e = Function._validateParams(arguments, [
+        {name: "element", domElement: true},
+        {name: "value", type: Sys.UI.VisibilityMode}
+    ]);
+    if (e) throw e;
+    Sys.UI.DomElement._ensureOldDisplayMode(element);
+    if (element._visibilityMode !== value) {
+        element._visibilityMode = value;
+        if (Sys.UI.DomElement.getVisible(element) === false) {
+            if (element._visibilityMode === Sys.UI.VisibilityMode.hide) {
+                element.style.display = element._oldDisplayMode;
+            }
+            else {
+                element.style.display = 'none';
+            }
+        }
+        element._visibilityMode = value;
+    }
+}
+Sys.UI.DomElement.getVisible = function Sys$UI$DomElement$getVisible(element) {
+    /// <summary locid="M:J#Sys.UI.DomElement.getVisible" />
+    /// <param name="element" domElement="true"></param>
+    /// <returns type="Boolean"></returns>
+    var e = Function._validateParams(arguments, [
+        {name: "element", domElement: true}
+    ]);
+    if (e) throw e;
+    var style = element.currentStyle || Sys.UI.DomElement._getCurrentStyle(element);
+    if (!style) return true;
+    return (style.visibility !== 'hidden') && (style.display !== 'none');
+}
+Sys.UI.DomElement.setVisible = function Sys$UI$DomElement$setVisible(element, value) {
+    /// <summary locid="M:J#Sys.UI.DomElement.setVisible" />
+    /// <param name="element" domElement="true"></param>
+    /// <param name="value" type="Boolean"></param>
+    var e = Function._validateParams(arguments, [
+        {name: "element", domElement: true},
+        {name: "value", type: Boolean}
+    ]);
+    if (e) throw e;
+    if (value !== Sys.UI.DomElement.getVisible(element)) {
+        Sys.UI.DomElement._ensureOldDisplayMode(element);
+        element.style.visibility = value ? 'visible' : 'hidden';
+        if (value || (element._visibilityMode === Sys.UI.VisibilityMode.hide)) {
+            element.style.display = element._oldDisplayMode;
+        }
+        else {
+            element.style.display = 'none';
+        }
+    }
+}
+Sys.UI.DomElement._ensureOldDisplayMode = function Sys$UI$DomElement$_ensureOldDisplayMode(element) {
+    if (!element._oldDisplayMode) {
+        var style = element.currentStyle || Sys.UI.DomElement._getCurrentStyle(element);
+        element._oldDisplayMode = style ? style.display : null;
+        if (!element._oldDisplayMode || element._oldDisplayMode === 'none') {
+            switch(element.tagName.toUpperCase()) {
+                case 'DIV': case 'P': case 'ADDRESS': case 'BLOCKQUOTE': case 'BODY': case 'COL':
+                case 'COLGROUP': case 'DD': case 'DL': case 'DT': case 'FIELDSET': case 'FORM':
+                case 'H1': case 'H2': case 'H3': case 'H4': case 'H5': case 'H6': case 'HR':
+                case 'IFRAME': case 'LEGEND': case 'OL': case 'PRE': case 'TABLE': case 'TD':
+                case 'TH': case 'TR': case 'UL':
+                    element._oldDisplayMode = 'block';
+                    break;
+                case 'LI':
+                    element._oldDisplayMode = 'list-item';
+                    break;
+                default:
+                    element._oldDisplayMode = 'inline';
+            }
+        }
+    }
+}
+Sys.UI.DomElement._getWindow = function Sys$UI$DomElement$_getWindow(element) {
+    var doc = element.ownerDocument || element.document || element;
+    return doc.defaultView || doc.parentWindow;
+}
+Sys.UI.DomElement._getCurrentStyle = function Sys$UI$DomElement$_getCurrentStyle(element) {
+    if (element.nodeType === 3) return null;
+    var w = Sys.UI.DomElement._getWindow(element);
+    if (element.documentElement) element = element.documentElement;
+    var computedStyle = (w && (element !== w) && w.getComputedStyle) ?
+        w.getComputedStyle(element, null) :
+        element.currentStyle || element.style;
+    if (!computedStyle && (Sys.Browser.agent === Sys.Browser.Safari) && element.style) {
+        var oldDisplay = element.style.display;
+        var oldPosition = element.style.position;
+        element.style.position = 'absolute';
+        element.style.display = 'block';
+        var style = w.getComputedStyle(element, null);
+        element.style.display = oldDisplay;
+        element.style.position = oldPosition;
+        computedStyle = {};
+        for (var n in style) {
+            computedStyle[n] = style[n];
+        }
+        computedStyle.display = 'none';
+    }
+    return computedStyle;
+}
+ 
+Sys.IContainer = function Sys$IContainer() {
+    throw Error.notImplemented();
+}
+    function Sys$IContainer$addComponent(component) {
+        /// <summary locid="M:J#Sys.IContainer.addComponent" />
+        /// <param name="component" type="Sys.Component"></param>
+        var e = Function._validateParams(arguments, [
+            {name: "component", type: Sys.Component}
+        ]);
+        if (e) throw e;
+        throw Error.notImplemented();
+    }
+    function Sys$IContainer$removeComponent(component) {
+        /// <summary locid="M:J#Sys.IContainer.removeComponent" />
+        /// <param name="component" type="Sys.Component"></param>
+        var e = Function._validateParams(arguments, [
+            {name: "component", type: Sys.Component}
+        ]);
+        if (e) throw e;
+        throw Error.notImplemented();
+    }
+    function Sys$IContainer$findComponent(id) {
+        /// <summary locid="M:J#Sys.IContainer.findComponent" />
+        /// <param name="id" type="String"></param>
+        /// <returns type="Sys.Component"></returns>
+        var e = Function._validateParams(arguments, [
+            {name: "id", type: String}
+        ]);
+        if (e) throw e;
+        throw Error.notImplemented();
+    }
+    function Sys$IContainer$getComponents() {
+        /// <summary locid="M:J#Sys.IContainer.getComponents" />
+        /// <returns type="Array" elementType="Sys.Component"></returns>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        throw Error.notImplemented();
+    }
+Sys.IContainer.prototype = {
+    addComponent: Sys$IContainer$addComponent,
+    removeComponent: Sys$IContainer$removeComponent,
+    findComponent: Sys$IContainer$findComponent,
+    getComponents: Sys$IContainer$getComponents
+}
+Sys.IContainer.registerInterface("Sys.IContainer");
+ 
+Sys.ApplicationLoadEventArgs = function Sys$ApplicationLoadEventArgs(components, isPartialLoad) {
+    /// <summary locid="M:J#Sys.ApplicationLoadEventArgs.#ctor" />
+    /// <param name="components" type="Array" elementType="Sys.Component"></param>
+    /// <param name="isPartialLoad" type="Boolean"></param>
+    var e = Function._validateParams(arguments, [
+        {name: "components", type: Array, elementType: Sys.Component},
+        {name: "isPartialLoad", type: Boolean}
+    ]);
+    if (e) throw e;
+    Sys.ApplicationLoadEventArgs.initializeBase(this);
+    this._components = components;
+    this._isPartialLoad = isPartialLoad;
+}
+ 
+    function Sys$ApplicationLoadEventArgs$get_components() {
+        /// <value type="Array" elementType="Sys.Component" locid="P:J#Sys.ApplicationLoadEventArgs.components"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        return this._components;
+    }
+    function Sys$ApplicationLoadEventArgs$get_isPartialLoad() {
+        /// <value type="Boolean" locid="P:J#Sys.ApplicationLoadEventArgs.isPartialLoad"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        return this._isPartialLoad;
+    }
+Sys.ApplicationLoadEventArgs.prototype = {
+    get_components: Sys$ApplicationLoadEventArgs$get_components,
+    get_isPartialLoad: Sys$ApplicationLoadEventArgs$get_isPartialLoad
+}
+Sys.ApplicationLoadEventArgs.registerClass('Sys.ApplicationLoadEventArgs', Sys.EventArgs);
+ 
+Sys._Application = function Sys$_Application() {
+    /// <summary locid="M:J#Sys.Application.#ctor" />
+    if (arguments.length !== 0) throw Error.parameterCount();
+    Sys._Application.initializeBase(this);
+    this._disposableObjects = [];
+    this._components = {};
+    this._createdComponents = [];
+    this._secondPassComponents = [];
+    this._unloadHandlerDelegate = Function.createDelegate(this, this._unloadHandler);
+    Sys.UI.DomEvent.addHandler(window, "unload", this._unloadHandlerDelegate);
+    this._domReady();
+}
+    function Sys$_Application$get_isCreatingComponents() {
+        /// <value type="Boolean" locid="P:J#Sys.Application.isCreatingComponents"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        return this._creatingComponents;
+    }
+    function Sys$_Application$get_isDisposing() {
+        /// <value type="Boolean" locid="P:J#Sys.Application.isDisposing"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        return this._disposing;
+    }
+    function Sys$_Application$add_init(handler) {
+        /// <summary locid="E:J#Sys.Application.init" />
+        var e = Function._validateParams(arguments, [{name: "handler", type: Function}]);
+        if (e) throw e;
+        if (this._initialized) {
+            handler(this, Sys.EventArgs.Empty);
+        }
+        else {
+            this.get_events().addHandler("init", handler);
+        }
+    }
+    function Sys$_Application$remove_init(handler) {
+        var e = Function._validateParams(arguments, [{name: "handler", type: Function}]);
+        if (e) throw e;
+        this.get_events().removeHandler("init", handler);
+    }
+    function Sys$_Application$add_load(handler) {
+        /// <summary locid="E:J#Sys.Application.load" />
+        var e = Function._validateParams(arguments, [{name: "handler", type: Function}]);
+        if (e) throw e;
+        this.get_events().addHandler("load", handler);
+    }
+    function Sys$_Application$remove_load(handler) {
+        var e = Function._validateParams(arguments, [{name: "handler", type: Function}]);
+        if (e) throw e;
+        this.get_events().removeHandler("load", handler);
+    }
+    function Sys$_Application$add_unload(handler) {
+        /// <summary locid="E:J#Sys.Application.unload" />
+        var e = Function._validateParams(arguments, [{name: "handler", type: Function}]);
+        if (e) throw e;
+        this.get_events().addHandler("unload", handler);
+    }
+    function Sys$_Application$remove_unload(handler) {
+        var e = Function._validateParams(arguments, [{name: "handler", type: Function}]);
+        if (e) throw e;
+        this.get_events().removeHandler("unload", handler);
+    }
+    function Sys$_Application$addComponent(component) {
+        /// <summary locid="M:J#Sys.Application.addComponent" />
+        /// <param name="component" type="Sys.Component"></param>
+        var e = Function._validateParams(arguments, [
+            {name: "component", type: Sys.Component}
+        ]);
+        if (e) throw e;
+        var id = component.get_id();
+        if (!id) throw Error.invalidOperation(Sys.Res.cantAddWithoutId);
+        if (typeof(this._components[id]) !== 'undefined') throw Error.invalidOperation(String.format(Sys.Res.appDuplicateComponent, id));
+        this._components[id] = component;
+    }
+    function Sys$_Application$beginCreateComponents() {
+        /// <summary locid="M:J#Sys.Application.beginCreateComponents" />
+        if (arguments.length !== 0) throw Error.parameterCount();
+        this._creatingComponents = true;
+    }
+    function Sys$_Application$dispose() {
+        /// <summary locid="M:J#Sys.Application.dispose" />
+        if (arguments.length !== 0) throw Error.parameterCount();
+        if (!this._disposing) {
+            this._disposing = true;
+            if (this._timerCookie) {
+                window.clearTimeout(this._timerCookie);
+                delete this._timerCookie;
+            }
+            if (this._endRequestHandler) {
+                Sys.WebForms.PageRequestManager.getInstance().remove_endRequest(this._endRequestHandler);
+                delete this._endRequestHandler;
+            }
+            if (this._beginRequestHandler) {
+                Sys.WebForms.PageRequestManager.getInstance().remove_beginRequest(this._beginRequestHandler);
+                delete this._beginRequestHandler;
+            }
+            if (window.pageUnload) {
+                window.pageUnload(this, Sys.EventArgs.Empty);
+            }
+            var unloadHandler = this.get_events().getHandler("unload");
+            if (unloadHandler) {
+                unloadHandler(this, Sys.EventArgs.Empty);
+            }
+            var disposableObjects = Array.clone(this._disposableObjects);
+            for (var i = 0, l = disposableObjects.length; i < l; i++) {
+                var object = disposableObjects[i];
+                if (typeof(object) !== "undefined") {
+                    object.dispose();
+                }
+            }
+            Array.clear(this._disposableObjects);
+            Sys.UI.DomEvent.removeHandler(window, "unload", this._unloadHandlerDelegate);
+            if (Sys._ScriptLoader) {
+                var sl = Sys._ScriptLoader.getInstance();
+                if(sl) {
+                    sl.dispose();
+                }
+            }
+            Sys._Application.callBaseMethod(this, 'dispose');
+        }
+    }
+    function Sys$_Application$disposeElement(element, childNodesOnly) {
+        /// <summary locid="M:J#Sys._Application.disposeElement" />
+        /// <param name="element"></param>
+        /// <param name="childNodesOnly" type="Boolean"></param>
+        var e = Function._validateParams(arguments, [
+            {name: "element"},
+            {name: "childNodesOnly", type: Boolean}
+        ]);
+        if (e) throw e;
+        if (element.nodeType === 1) {
+            var i, allElements = element.getElementsByTagName("*"),
+                length = allElements.length,
+                children = new Array(length);
+            for (i = 0; i < length; i++) {
+                children[i] = allElements[i];
+            }
+            for (i = length - 1; i >= 0; i--) {
+                var child = children[i];
+                var d = child.dispose;
+                if (d && typeof(d) === "function") {
+                    child.dispose();
+                }
+                else {
+                    var c = child.control;
+                    if (c && typeof(c.dispose) === "function") {
+                        c.dispose();
+                    }
+                }
+                var list = child._behaviors;
+                if (list) {
+                    this._disposeComponents(list);
+                }
+                list = child._components;
+                if (list) {
+                    this._disposeComponents(list);
+                    child._components = null;
+                }
+            }
+            if (!childNodesOnly) {
+                var d = element.dispose;
+                if (d && typeof(d) === "function") {
+                    element.dispose();
+                }
+                else {
+                    var c = element.control;
+                    if (c && typeof(c.dispose) === "function") {
+                        c.dispose();
+                    }
+                }
+                var list = element._behaviors;
+                if (list) {
+                    this._disposeComponents(list);
+                }
+                list = element._components;
+                if (list) {
+                    this._disposeComponents(list);
+                    element._components = null;
+                }
+            }
+        }
+    }
+    function Sys$_Application$endCreateComponents() {
+        /// <summary locid="M:J#Sys.Application.endCreateComponents" />
+        if (arguments.length !== 0) throw Error.parameterCount();
+        var components = this._secondPassComponents;
+        for (var i = 0, l = components.length; i < l; i++) {
+            var component = components[i].component;
+            Sys$Component$_setReferences(component, components[i].references);
+            component.endUpdate();
+        }
+        this._secondPassComponents = [];
+        this._creatingComponents = false;
+    }
+    function Sys$_Application$findComponent(id, parent) {
+        /// <summary locid="M:J#Sys.Application.findComponent" />
+        /// <param name="id" type="String"></param>
+        /// <param name="parent" optional="true" mayBeNull="true"></param>
+        /// <returns type="Sys.Component" mayBeNull="true"></returns>
+        var e = Function._validateParams(arguments, [
+            {name: "id", type: String},
+            {name: "parent", mayBeNull: true, optional: true}
+        ]);
+        if (e) throw e;
+        return (parent ?
+            ((Sys.IContainer.isInstanceOfType(parent)) ?
+                parent.findComponent(id) :
+                parent[id] || null) :
+            Sys.Application._components[id] || null);
+    }
+    function Sys$_Application$getComponents() {
+        /// <summary locid="M:J#Sys.Application.getComponents" />
+        /// <returns type="Array" elementType="Sys.Component"></returns>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        var res = [];
+        var components = this._components;
+        for (var name in components) {
+            res[res.length] = components[name];
+        }
+        return res;
+    }
+    function Sys$_Application$initialize() {
+        /// <summary locid="M:J#Sys.Application.initialize" />
+        if (arguments.length !== 0) throw Error.parameterCount();
+        if(!this.get_isInitialized() && !this._disposing) {
+            Sys._Application.callBaseMethod(this, 'initialize');
+            this._raiseInit();
+            if (this.get_stateString) {
+                if (Sys.WebForms && Sys.WebForms.PageRequestManager) {
+                    this._beginRequestHandler = Function.createDelegate(this, this._onPageRequestManagerBeginRequest);
+                    Sys.WebForms.PageRequestManager.getInstance().add_beginRequest(this._beginRequestHandler);
+                    this._endRequestHandler = Function.createDelegate(this, this._onPageRequestManagerEndRequest);
+                    Sys.WebForms.PageRequestManager.getInstance().add_endRequest(this._endRequestHandler);
+                }
+                var loadedEntry = this.get_stateString();
+                if (loadedEntry !== this._currentEntry) {
+                    this._navigate(loadedEntry);
+                }
+                else {
+                    this._ensureHistory();
+                }
+            }
+            this.raiseLoad();
+        }
+    }
+    function Sys$_Application$notifyScriptLoaded() {
+        /// <summary locid="M:J#Sys.Application.notifyScriptLoaded" />
+        if (arguments.length !== 0) throw Error.parameterCount();
+    }
+    function Sys$_Application$registerDisposableObject(object) {
+        /// <summary locid="M:J#Sys.Application.registerDisposableObject" />
+        /// <param name="object" type="Sys.IDisposable"></param>
+        var e = Function._validateParams(arguments, [
+            {name: "object", type: Sys.IDisposable}
+        ]);
+        if (e) throw e;
+        if (!this._disposing) {
+            var objects = this._disposableObjects,
+                i = objects.length;
+            objects[i] = object;
+            object.__msdisposeindex = i;
+        }
+    }
+    function Sys$_Application$raiseLoad() {
+        /// <summary locid="M:J#Sys.Application.raiseLoad" />
+        if (arguments.length !== 0) throw Error.parameterCount();
+        var h = this.get_events().getHandler("load");
+        var args = new Sys.ApplicationLoadEventArgs(Array.clone(this._createdComponents), !!this._loaded);
+        this._loaded = true;
+        if (h) {
+            h(this, args);
+        }
+        if (window.pageLoad) {
+            window.pageLoad(this, args);
+        }
+        this._createdComponents = [];
+    }
+    function Sys$_Application$removeComponent(component) {
+        /// <summary locid="M:J#Sys.Application.removeComponent" />
+        /// <param name="component" type="Sys.Component"></param>
+        var e = Function._validateParams(arguments, [
+            {name: "component", type: Sys.Component}
+        ]);
+        if (e) throw e;
+        var id = component.get_id();
+        if (id) delete this._components[id];
+    }
+    function Sys$_Application$unregisterDisposableObject(object) {
+        /// <summary locid="M:J#Sys.Application.unregisterDisposableObject" />
+        /// <param name="object" type="Sys.IDisposable"></param>
+        var e = Function._validateParams(arguments, [
+            {name: "object", type: Sys.IDisposable}
+        ]);
+        if (e) throw e;
+        if (!this._disposing) {
+            var i = object.__msdisposeindex;
+            if (typeof(i) === "number") {
+                var disposableObjects = this._disposableObjects;
+                delete disposableObjects[i];
+                delete object.__msdisposeindex;
+                if (++this._deleteCount > 1000) {
+                    var newArray = [];
+                    for (var j = 0, l = disposableObjects.length; j < l; j++) {
+                        object = disposableObjects[j];
+                        if (typeof(object) !== "undefined") {
+                            object.__msdisposeindex = newArray.length;
+                            newArray.push(object);
+                        }
+                    }
+                    this._disposableObjects = newArray;
+                    this._deleteCount = 0;
+                }
+            }
+        }
+    }
+    function Sys$_Application$_addComponentToSecondPass(component, references) {
+        this._secondPassComponents[this._secondPassComponents.length] = {component: component, references: references};
+    }
+    function Sys$_Application$_disposeComponents(list) {
+        if (list) {
+            for (var i = list.length - 1; i >= 0; i--) {
+                var item = list[i];
+                if (typeof(item.dispose) === "function") {
+                    item.dispose();
+                }
+            }
+        }
+    }
+    function Sys$_Application$_domReady() {
+        var check, er, app = this;
+        function init() { app.initialize(); }
+        var onload = function() {
+            Sys.UI.DomEvent.removeHandler(window, "load", onload);
+            init();
+        }
+        Sys.UI.DomEvent.addHandler(window, "load", onload);
+        
+        if (document.addEventListener) {
+            try {
+                document.addEventListener("DOMContentLoaded", check = function() {
+                    document.removeEventListener("DOMContentLoaded", check, false);
+                    init();
+                }, false);
+            }
+            catch (er) { }
+        }
+        else if (document.attachEvent) {
+            if ((window == window.top) && document.documentElement.doScroll) {
+                var timeout, el = document.createElement("div");
+                check = function() {
+                    try {
+                        el.doScroll("left");
+                    }
+                    catch (er) {
+                        timeout = window.setTimeout(check, 0);
+                        return;
+                    }
+                    el = null;
+                    init();
+                }
+                check();
+            }
+            else {
+		document.attachEvent("onreadystatechange", check = function() {
+                    if (document.readyState === "complete") {
+                        document.detachEvent("onreadystatechange", check);
+                        init();
+                    }
+                });
+            }
+        }
+    }
+    function Sys$_Application$_raiseInit() {
+        var handler = this.get_events().getHandler("init");
+        if (handler) {
+            this.beginCreateComponents();
+            handler(this, Sys.EventArgs.Empty);
+            this.endCreateComponents();
+        }
+    }
+    function Sys$_Application$_unloadHandler(event) {
+        this.dispose();
+    }
+Sys._Application.prototype = {
+    _creatingComponents: false,
+    _disposing: false,
+    _deleteCount: 0,
+    get_isCreatingComponents: Sys$_Application$get_isCreatingComponents,
+    get_isDisposing: Sys$_Application$get_isDisposing,
+    add_init: Sys$_Application$add_init,
+    remove_init: Sys$_Application$remove_init,
+    add_load: Sys$_Application$add_load,
+    remove_load: Sys$_Application$remove_load,
+    add_unload: Sys$_Application$add_unload,
+    remove_unload: Sys$_Application$remove_unload,
+    addComponent: Sys$_Application$addComponent,
+    beginCreateComponents: Sys$_Application$beginCreateComponents,
+    dispose: Sys$_Application$dispose,
+    disposeElement: Sys$_Application$disposeElement,
+    endCreateComponents: Sys$_Application$endCreateComponents,
+    findComponent: Sys$_Application$findComponent,
+    getComponents: Sys$_Application$getComponents,
+    initialize: Sys$_Application$initialize,
+    notifyScriptLoaded: Sys$_Application$notifyScriptLoaded,
+    registerDisposableObject: Sys$_Application$registerDisposableObject,
+    raiseLoad: Sys$_Application$raiseLoad,
+    removeComponent: Sys$_Application$removeComponent,
+    unregisterDisposableObject: Sys$_Application$unregisterDisposableObject,
+    _addComponentToSecondPass: Sys$_Application$_addComponentToSecondPass,
+    _disposeComponents: Sys$_Application$_disposeComponents,
+    _domReady: Sys$_Application$_domReady,
+    _raiseInit: Sys$_Application$_raiseInit,
+    _unloadHandler: Sys$_Application$_unloadHandler
+}
+Sys._Application.registerClass('Sys._Application', Sys.Component, Sys.IContainer);
+Sys.Application = new Sys._Application();
+var $find = Sys.Application.findComponent;
+ 
+Sys.UI.Behavior = function Sys$UI$Behavior(element) {
+    /// <summary locid="M:J#Sys.UI.Behavior.#ctor" />
+    /// <param name="element" domElement="true"></param>
+    var e = Function._validateParams(arguments, [
+        {name: "element", domElement: true}
+    ]);
+    if (e) throw e;
+    Sys.UI.Behavior.initializeBase(this);
+    this._element = element;
+    var behaviors = element._behaviors;
+    if (!behaviors) {
+        element._behaviors = [this];
+    }
+    else {
+        behaviors[behaviors.length] = this;
+    }
+}
+    function Sys$UI$Behavior$get_element() {
+        /// <value domElement="true" locid="P:J#Sys.UI.Behavior.element"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        return this._element;
+    }
+    function Sys$UI$Behavior$get_id() {
+        /// <value type="String" locid="P:J#Sys.UI.Behavior.id"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        var baseId = Sys.UI.Behavior.callBaseMethod(this, 'get_id');
+        if (baseId) return baseId;
+        if (!this._element || !this._element.id) return '';
+        return this._element.id + '$' + this.get_name();
+    }
+    function Sys$UI$Behavior$get_name() {
+        /// <value type="String" locid="P:J#Sys.UI.Behavior.name"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        if (this._name) return this._name;
+        var name = Object.getTypeName(this);
+        var i = name.lastIndexOf('.');
+        if (i !== -1) name = name.substr(i + 1);
+        if (!this.get_isInitialized()) this._name = name;
+        return name;
+    }
+    function Sys$UI$Behavior$set_name(value) {
+        var e = Function._validateParams(arguments, [{name: "value", type: String}]);
+        if (e) throw e;
+        if ((value === '') || (value.charAt(0) === ' ') || (value.charAt(value.length - 1) === ' '))
+            throw Error.argument('value', Sys.Res.invalidId);
+        if (typeof(this._element[value]) !== 'undefined')
+            throw Error.invalidOperation(String.format(Sys.Res.behaviorDuplicateName, value));
+        if (this.get_isInitialized()) throw Error.invalidOperation(Sys.Res.cantSetNameAfterInit);
+        this._name = value;
+    }
+    function Sys$UI$Behavior$initialize() {
+        Sys.UI.Behavior.callBaseMethod(this, 'initialize');
+        var name = this.get_name();
+        if (name) this._element[name] = this;
+    }
+    function Sys$UI$Behavior$dispose() {
+        Sys.UI.Behavior.callBaseMethod(this, 'dispose');
+        var e = this._element;
+        if (e) {
+            var name = this.get_name();
+            if (name) {
+                e[name] = null;
+            }
+            var behaviors = e._behaviors;
+            Array.remove(behaviors, this);
+            if (behaviors.length === 0) {
+                e._behaviors = null;
+            }
+            delete this._element;
+        }
+    }
+Sys.UI.Behavior.prototype = {
+    _name: null,
+    get_element: Sys$UI$Behavior$get_element,
+    get_id: Sys$UI$Behavior$get_id,
+    get_name: Sys$UI$Behavior$get_name,
+    set_name: Sys$UI$Behavior$set_name,
+    initialize: Sys$UI$Behavior$initialize,
+    dispose: Sys$UI$Behavior$dispose
+}
+Sys.UI.Behavior.registerClass('Sys.UI.Behavior', Sys.Component);
+Sys.UI.Behavior.getBehaviorByName = function Sys$UI$Behavior$getBehaviorByName(element, name) {
+    /// <summary locid="M:J#Sys.UI.Behavior.getBehaviorByName" />
+    /// <param name="element" domElement="true"></param>
+    /// <param name="name" type="String"></param>
+    /// <returns type="Sys.UI.Behavior" mayBeNull="true"></returns>
+    var e = Function._validateParams(arguments, [
+        {name: "element", domElement: true},
+        {name: "name", type: String}
+    ]);
+    if (e) throw e;
+    var b = element[name];
+    return (b && Sys.UI.Behavior.isInstanceOfType(b)) ? b : null;
+}
+Sys.UI.Behavior.getBehaviors = function Sys$UI$Behavior$getBehaviors(element) {
+    /// <summary locid="M:J#Sys.UI.Behavior.getBehaviors" />
+    /// <param name="element" domElement="true"></param>
+    /// <returns type="Array" elementType="Sys.UI.Behavior"></returns>
+    var e = Function._validateParams(arguments, [
+        {name: "element", domElement: true}
+    ]);
+    if (e) throw e;
+    if (!element._behaviors) return [];
+    return Array.clone(element._behaviors);
+}
+Sys.UI.Behavior.getBehaviorsByType = function Sys$UI$Behavior$getBehaviorsByType(element, type) {
+    /// <summary locid="M:J#Sys.UI.Behavior.getBehaviorsByType" />
+    /// <param name="element" domElement="true"></param>
+    /// <param name="type" type="Type"></param>
+    /// <returns type="Array" elementType="Sys.UI.Behavior"></returns>
+    var e = Function._validateParams(arguments, [
+        {name: "element", domElement: true},
+        {name: "type", type: Type}
+    ]);
+    if (e) throw e;
+    var behaviors = element._behaviors;
+    var results = [];
+    if (behaviors) {
+        for (var i = 0, l = behaviors.length; i < l; i++) {
+            if (type.isInstanceOfType(behaviors[i])) {
+                results[results.length] = behaviors[i];
+            }
+        }
+    }
+    return results;
+}
+ 
+Sys.UI.VisibilityMode = function Sys$UI$VisibilityMode() {
+    /// <summary locid="M:J#Sys.UI.VisibilityMode.#ctor" />
+    /// <field name="hide" type="Number" integer="true" static="true" locid="F:J#Sys.UI.VisibilityMode.hide"></field>
+    /// <field name="collapse" type="Number" integer="true" static="true" locid="F:J#Sys.UI.VisibilityMode.collapse"></field>
+    if (arguments.length !== 0) throw Error.parameterCount();
+    throw Error.notImplemented();
+}
+Sys.UI.VisibilityMode.prototype = {
+    hide: 0,
+    collapse: 1
+}
+Sys.UI.VisibilityMode.registerEnum("Sys.UI.VisibilityMode");
+ 
+Sys.UI.Control = function Sys$UI$Control(element) {
+    /// <summary locid="M:J#Sys.UI.Control.#ctor" />
+    /// <param name="element" domElement="true"></param>
+    var e = Function._validateParams(arguments, [
+        {name: "element", domElement: true}
+    ]);
+    if (e) throw e;
+    if (element.control !== null && typeof(element.control) !== 'undefined') throw Error.invalidOperation(Sys.Res.controlAlreadyDefined);
+    Sys.UI.Control.initializeBase(this);
+    this._element = element;
+    element.control = this;
+    var role = this.get_role();
+    if (role) {
+        element.setAttribute("role", role);
+    }
+}
+    function Sys$UI$Control$get_element() {
+        /// <value domElement="true" locid="P:J#Sys.UI.Control.element"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        return this._element;
+    }
+    function Sys$UI$Control$get_id() {
+        /// <value type="String" locid="P:J#Sys.UI.Control.id"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        if (!this._element) return '';
+        return this._element.id;
+    }
+    function Sys$UI$Control$set_id(value) {
+        var e = Function._validateParams(arguments, [{name: "value", type: String}]);
+        if (e) throw e;
+        throw Error.invalidOperation(Sys.Res.cantSetId);
+    }
+    function Sys$UI$Control$get_parent() {
+        /// <value type="Sys.UI.Control" locid="P:J#Sys.UI.Control.parent"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        if (this._parent) return this._parent;
+        if (!this._element) return null;
+        
+        var parentElement = this._element.parentNode;
+        while (parentElement) {
+            if (parentElement.control) {
+                return parentElement.control;
+            }
+            parentElement = parentElement.parentNode;
+        }
+        return null;
+    }
+    function Sys$UI$Control$set_parent(value) {
+        var e = Function._validateParams(arguments, [{name: "value", type: Sys.UI.Control}]);
+        if (e) throw e;
+        if (!this._element) throw Error.invalidOperation(Sys.Res.cantBeCalledAfterDispose);
+        var parents = [this];
+        var current = value;
+        while (current) {
+            if (Array.contains(parents, current)) throw Error.invalidOperation(Sys.Res.circularParentChain);
+            parents[parents.length] = current;
+            current = current.get_parent();
+        }
+        this._parent = value;
+    }
+    function Sys$UI$Control$get_role() {
+        /// <value type="String" locid="P:J#Sys.UI.Control.role"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        return null;
+    }
+    function Sys$UI$Control$get_visibilityMode() {
+        /// <value type="Sys.UI.VisibilityMode" locid="P:J#Sys.UI.Control.visibilityMode"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        if (!this._element) throw Error.invalidOperation(Sys.Res.cantBeCalledAfterDispose);
+        return Sys.UI.DomElement.getVisibilityMode(this._element);
+    }
+    function Sys$UI$Control$set_visibilityMode(value) {
+        var e = Function._validateParams(arguments, [{name: "value", type: Sys.UI.VisibilityMode}]);
+        if (e) throw e;
+        if (!this._element) throw Error.invalidOperation(Sys.Res.cantBeCalledAfterDispose);
+        Sys.UI.DomElement.setVisibilityMode(this._element, value);
+    }
+    function Sys$UI$Control$get_visible() {
+        /// <value type="Boolean" locid="P:J#Sys.UI.Control.visible"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        if (!this._element) throw Error.invalidOperation(Sys.Res.cantBeCalledAfterDispose);
+        return Sys.UI.DomElement.getVisible(this._element);
+    }
+    function Sys$UI$Control$set_visible(value) {
+        var e = Function._validateParams(arguments, [{name: "value", type: Boolean}]);
+        if (e) throw e;
+        if (!this._element) throw Error.invalidOperation(Sys.Res.cantBeCalledAfterDispose);
+        Sys.UI.DomElement.setVisible(this._element, value)
+    }
+    function Sys$UI$Control$addCssClass(className) {
+        /// <summary locid="M:J#Sys.UI.Control.addCssClass" />
+        /// <param name="className" type="String"></param>
+        var e = Function._validateParams(arguments, [
+            {name: "className", type: String}
+        ]);
+        if (e) throw e;
+        if (!this._element) throw Error.invalidOperation(Sys.Res.cantBeCalledAfterDispose);
+        Sys.UI.DomElement.addCssClass(this._element, className);
+    }
+    function Sys$UI$Control$dispose() {
+        Sys.UI.Control.callBaseMethod(this, 'dispose');
+        if (this._element) {
+            this._element.control = null;
+            delete this._element;
+        }
+        if (this._parent) delete this._parent;
+    }
+    function Sys$UI$Control$onBubbleEvent(source, args) {
+        /// <summary locid="M:J#Sys.UI.Control.onBubbleEvent" />
+        /// <param name="source"></param>
+        /// <param name="args" type="Sys.EventArgs"></param>
+        /// <returns type="Boolean"></returns>
+        var e = Function._validateParams(arguments, [
+            {name: "source"},
+            {name: "args", type: Sys.EventArgs}
+        ]);
+        if (e) throw e;
+        return false;
+    }
+    function Sys$UI$Control$raiseBubbleEvent(source, args) {
+        /// <summary locid="M:J#Sys.UI.Control.raiseBubbleEvent" />
+        /// <param name="source"></param>
+        /// <param name="args" type="Sys.EventArgs"></param>
+        var e = Function._validateParams(arguments, [
+            {name: "source"},
+            {name: "args", type: Sys.EventArgs}
+        ]);
+        if (e) throw e;
+        this._raiseBubbleEvent(source, args);
+    }
+    function Sys$UI$Control$_raiseBubbleEvent(source, args) {
+        var currentTarget = this.get_parent();
+        while (currentTarget) {
+            if (currentTarget.onBubbleEvent(source, args)) {
+                return;
+            }
+            currentTarget = currentTarget.get_parent();
+        }
+    }
+    function Sys$UI$Control$removeCssClass(className) {
+        /// <summary locid="M:J#Sys.UI.Control.removeCssClass" />
+        /// <param name="className" type="String"></param>
+        var e = Function._validateParams(arguments, [
+            {name: "className", type: String}
+        ]);
+        if (e) throw e;
+        if (!this._element) throw Error.invalidOperation(Sys.Res.cantBeCalledAfterDispose);
+        Sys.UI.DomElement.removeCssClass(this._element, className);
+    }
+    function Sys$UI$Control$toggleCssClass(className) {
+        /// <summary locid="M:J#Sys.UI.Control.toggleCssClass" />
+        /// <param name="className" type="String"></param>
+        var e = Function._validateParams(arguments, [
+            {name: "className", type: String}
+        ]);
+        if (e) throw e;
+        if (!this._element) throw Error.invalidOperation(Sys.Res.cantBeCalledAfterDispose);
+        Sys.UI.DomElement.toggleCssClass(this._element, className);
+    }
+Sys.UI.Control.prototype = {
+    _parent: null,
+    _visibilityMode: Sys.UI.VisibilityMode.hide,
+    get_element: Sys$UI$Control$get_element,
+    get_id: Sys$UI$Control$get_id,
+    set_id: Sys$UI$Control$set_id,
+    get_parent: Sys$UI$Control$get_parent,
+    set_parent: Sys$UI$Control$set_parent,
+    get_role: Sys$UI$Control$get_role,
+    get_visibilityMode: Sys$UI$Control$get_visibilityMode,
+    set_visibilityMode: Sys$UI$Control$set_visibilityMode,
+    get_visible: Sys$UI$Control$get_visible,
+    set_visible: Sys$UI$Control$set_visible,
+    addCssClass: Sys$UI$Control$addCssClass,
+    dispose: Sys$UI$Control$dispose,
+    onBubbleEvent: Sys$UI$Control$onBubbleEvent,
+    raiseBubbleEvent: Sys$UI$Control$raiseBubbleEvent,
+    _raiseBubbleEvent: Sys$UI$Control$_raiseBubbleEvent,
+    removeCssClass: Sys$UI$Control$removeCssClass,
+    toggleCssClass: Sys$UI$Control$toggleCssClass
+}
+Sys.UI.Control.registerClass('Sys.UI.Control', Sys.Component);

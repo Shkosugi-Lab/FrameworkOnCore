@@ -1,0 +1,9 @@
+# The tools' sources in the repository's line ends (LF) whatever core.autocrlf: their multi-line string literals are what
+# they write (the converted project, Program.cs, the build's targets), and a checkout with CRLF made the conversion's
+# output another (its decisions' snapshot differed, a test of the converted project failed).
+src/**/*.cs text eol=lf
+# Sites whose files IIS answered with recorded (golden data): their bytes as recorded, whatever core.autocrlf (a CRLF
+# checkout gave other bodies and lengths than IIS's).
+tests/RuntimeUnitTests/Security/Outbound/** text eol=lf
+# And the tests' (the sites, projects and files they write from their literals, compared with recorded answers).
+tests/**/*.cs text eol=lf

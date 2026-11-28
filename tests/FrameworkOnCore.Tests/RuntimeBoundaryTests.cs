@@ -30,6 +30,17 @@ public class RuntimeBoundaryTests
     // What FrameworkOnCore adds to .NET Framework's types on purpose (the host's ASP.NET Core context).
     static readonly string[] additions = ["Microsoft.AspNetCore.", "Microsoft.Extensions.", "FrameworkOnCore", "WebFormsForCore"];
 
+    // WCF's ServiceHost and its factories are CoreWCF's host underneath (FrameworkOnCore.ServiceModel): these members have
+    // CoreWCF's types, as the host they are. What an application's factory writes has .NET Framework's (.NET's WCF
+    // client's) types beside them: AddServiceEndpoint with System.ServiceModel's Binding, CreateServiceHost(Type, Uri[])
+    // giving a ServiceHost. A factory overriding these (CreateServiceHost(string, Uri[]), CreateDescription) does not
+    // compile (PORT-CANDIDATES.md: WCF のサーバー側の残り).
+    static readonly HashSet<string> coreWcfHost = new(StringComparer.Ordinal)
+    {
+        "System.ServiceModel.Activation.ServiceHostFactory.CreateServiceHost", "System.ServiceModel.Activation.ServiceHostFactoryBase.CreateServiceHost",
+        "System.ServiceModel.ServiceHost.AddServiceEndpoint", "System.ServiceModel.ServiceHost.CreateDescription", "System.ServiceModel.ServiceHost.InitializeDescription",
+    };
+
     static IEnumerable<(string Package, string File, byte[] Image)> Assemblies()
     {
         if (!Directory.Exists(feed)) yield break;
@@ -99,6 +110,7 @@ public class RuntimeBoundaryTests
                         var usedNamespace = used.Contains('.') ? used[..used.LastIndexOf('.')] : "";
                         if (index.Knows(usedNamespace) && index.IsFrameworkRoot(usedNamespace)) continue;
                         if (usedNamespace.StartsWith("System", StringComparison.Ordinal)) continue;
+                        if (used.StartsWith("CoreWCF.", StringComparison.Ordinal) && coreWcfHost.Contains($"{ns}.{typeName}.{reader.GetString(method.Name)}")) continue;
                         found.Add($"{ns}.{typeName}.{reader.GetString(method.Name)} uses {used} ({package})");
                     }
                 }

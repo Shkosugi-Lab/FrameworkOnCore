@@ -921,7 +921,8 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
         text.Append($"\n  <PropertyGroup>\n    <FocRetargetedAssemblies>{SecurityElement.Escape(Paths.FromProject(target, Path.Combine(outRoot, RetargetedFolder)))}\\</FocRetargetedAssemblies>\n  </PropertyGroup>\n");
         text.Append(RetargetTarget).Append('\n');
         text.Append("</Project>\n");
-        File.WriteAllText(targetPath, text.ToString(), new UTF8Encoding(false));
+        // (LF whatever the sources' checkout: the literals above are the source file's line ends; .gitattributes)
+        File.WriteAllText(targetPath, text.ToString().Replace("\r\n", "\n"), new UTF8Encoding(false));
 
         report.Add(Report.Kind.Project, name, $"{compile.Count} files, {packages.Count} packages, {binaryReferences.Count} DLLs -> {Path.GetRelativePath(outRoot, targetPath)}");
         return new ConvertedProject(name, projectPath, targetPath, isWeb, defines.Concat(ConfigurationSymbols(visualBasic)).Distinct().ToList(), assemblyName,

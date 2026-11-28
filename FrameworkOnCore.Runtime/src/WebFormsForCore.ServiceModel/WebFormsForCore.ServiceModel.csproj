@@ -39,6 +39,8 @@
         <PackageReference Include="CoreWCF.Primitives" Version="1.9.1" />
         <PackageReference Include="CoreWCF.Http" Version="1.9.1" />
         <PackageReference Include="CoreWCF.WebHttp" Version="1.9.1" />
+        <!-- netTcpBinding's endpoints (UseWebFormsNetTcp: CoreWCF's NetTcp on the host's own port). -->
+        <PackageReference Include="CoreWCF.NetTcp" Version="1.9.1" />
         <!-- The contracts' attributes and the FaultException the converted services are compiled against (.NET's WCF client:
              CoreWCF takes those contracts; their faults are made CoreWCF's here). -->
         <PackageReference Include="System.ServiceModel.Http" Version="10.0.652802" />

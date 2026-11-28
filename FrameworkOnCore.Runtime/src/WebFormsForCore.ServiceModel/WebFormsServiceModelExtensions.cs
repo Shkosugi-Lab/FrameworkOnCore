@@ -35,7 +35,15 @@ namespace Microsoft.AspNetCore.Builder
         public static IApplicationBuilder UseWebFormsServiceModel(this IApplicationBuilder app, string siteRoot = null)
         {
             siteRoot ??= app.ApplicationServices.GetService<IWebHostEnvironment>()?.ContentRootPath ?? Environment.CurrentDirectory;
-            ServicePlan plan = ServicePlan.Build(siteRoot, message => Console.WriteLine($"WebFormsForCore: WCF: {message}"));
+            ServicePlan plan = ServicePlan.Build(siteRoot, message => Console.WriteLine($"WebFormsForCore: WCF: {message}"), SiteAddresses(app));
+            ServiceModelHosting.ActivationErrors = plan.ActivationErrors;
+            ServiceModelHosting.Services = null;
+            // ASP.NET's handlers of .svc (AspNetCompatibilityHandler): the requests of compatibility mode, and the services
+            // whose activation fails (their error page is ASP.NET's), are Web Forms' to run.
+            if (plan.Addresses.Count > 0 || plan.ActivationErrors.Count > 0)
+            {
+                WebFormsPipeline.Of(app).AddHandleExtensions(".svc");
+            }
             if (plan.Services.Any(s => s.Endpoints.Count > 0))
             {
                 // enableWebScript's script proxies (Service.svc/js, /jsdebug), before CoreWCF's endpoint at that address takes them.
@@ -59,7 +67,10 @@ namespace Microsoft.AspNetCore.Builder
                         await next();
                     });
                 }
-                app.UseServiceModel(builder =>
+                // In compatibility mode CoreWCF answers in a branch of its own, which ASP.NET's handler of .svc runs
+                // (AspNetCompatibilityHandler) after the application's modules; else in front of Web Forms.
+                IApplicationBuilder services = plan.AspNetCompatibilityEnabled ? app.New() : app;
+                services.UseServiceModel(builder =>
                 {
                     foreach (ServicePlan.Service service in plan.Services.Where(s => s.Endpoints.Count > 0))
                     {
@@ -68,10 +79,34 @@ namespace Microsoft.AspNetCore.Builder
                             options.DebugBehavior.IncludeExceptionDetailInFaults = service.IncludeExceptionDetailInFaults;
                             options.DebugBehavior.HttpHelpPageEnabled = service.HttpHelpPageEnabled;
                         });
+                        if (service.Host != null)
+                        {
+                            System.ServiceModel.ServiceHost host = service.Host;
+                            builder.ConfigureServiceHostBase(service.Type, coreHost => FactoryHost.Apply(host, coreHost));
+                        }
                         foreach (ServicePlan.Endpoint endpoint in service.Endpoints)
                         {
                             var address = new Uri(endpoint.Address, UriKind.Relative);
-                            if (endpoint.WebScript)
+                            if (endpoint.Code != null)
+                            {
+                                ServiceEndpoint code = endpoint.Code;
+                                builder.AddServiceEndpoint(service.Type, endpoint.Contract, endpoint.Binding, address, null, serviceEndpoint =>
+                                {
+                                    // (the factory's in the place of CoreWCF's own of the same type: webHttpBinding's WebHttpBehavior)
+                                    foreach (IEndpointBehavior behavior in code.EndpointBehaviors)
+                                    {
+                                        // (CoreWCF's WebHttpBehavior, which it made with the application's services: the factory's settings onto it)
+                                        if (behavior is WebHttpBehavior web && serviceEndpoint.EndpointBehaviors.OfType<WebHttpBehavior>().FirstOrDefault() is { } made)
+                                        {
+                                            FactoryHost.CopySettings(web, made);
+                                            continue;
+                                        }
+                                        serviceEndpoint.EndpointBehaviors.Remove(behavior.GetType());
+                                        serviceEndpoint.EndpointBehaviors.Add(behavior);
+                                    }
+                                });
+                            }
+                            else if (endpoint.WebScript)
                             {
                                 builder.AddServiceEndpoint(service.Type, endpoint.Contract, endpoint.Binding, address, null,
                                     serviceEndpoint => serviceEndpoint.EndpointBehaviors.Add(new WebScriptEnablingBehavior(app.ApplicationServices)));
@@ -93,24 +128,76 @@ namespace Microsoft.AspNetCore.Builder
                             Console.WriteLine($"WebFormsForCore: WCF: {endpoint.Address} {service.Type.FullName} ({endpoint.Contract.FullName}, {endpoint.Binding.GetType().Name})");
                         }
                     }
-                    builder.ConfigureAllServiceHostBase(host => host.Description.Behaviors.Add(new FaultBridge()));
+                    builder.ConfigureAllServiceHostBase(host =>
+                    {
+                        host.Description.Behaviors.Add(new FaultBridge());
+                        host.Description.Behaviors.Add(new OperationContextBridge());
+                    });
                 });
                 // WCF published each service's metadata as its serviceMetadata behavior allowed; CoreWCF's is the services'.
                 ServiceMetadataBehavior metadata = app.ApplicationServices.GetRequiredService<ServiceMetadataBehavior>();
                 metadata.HttpGetEnabled = plan.HttpGetEnabled;
                 metadata.HttpsGetEnabled = plan.HttpsGetEnabled;
+                if (plan.AspNetCompatibilityEnabled)
+                {
+                    // (what CoreWCF does not answer in the branch: not found, WCF's EndpointNotFoundException's 404)
+                    services.Run(context =>
+                    {
+                        context.Response.StatusCode = StatusCodes.Status404NotFound;
+                        return System.Threading.Tasks.Task.CompletedTask;
+                    });
+                    ServiceModelHosting.Services = services.Build();
+                }
             }
-            // A .svc no service answered (its type not found, its binding not served): not found, rather than the file.
+            // A .svc no service answered (its type not found, its binding not served): not found, rather than the file. In
+            // compatibility mode the .svc requests, and those of a service whose activation fails, are ASP.NET's (its
+            // pipeline, then the handler of .svc).
             app.Use(async (context, next) =>
             {
-                if (s_svcPath.IsMatch(context.Request.Path.Value ?? ""))
+                string path = context.Request.Path.Value ?? "";
+                Match svc = s_svcFile.Match(path);
+                if (svc.Success)
                 {
+                    if ((plan.AspNetCompatibilityEnabled && plan.Addresses.Count > 0) || plan.ActivationErrors.ContainsKey(svc.Groups["file"].Value))
+                    {
+                        await next();
+                        return;
+                    }
                     context.Response.StatusCode = StatusCodes.Status404NotFound;
                     return;
                 }
                 await next();
             });
             return app;
+        }
+
+        private static readonly Regex s_svcFile = new Regex(@"^(?<file>.*?\.svc)(/|$)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        // The site's addresses as WCF's base addresses had them (IIS: each of the site's bindings, "*" the machine's name):
+        // the server's, or the configured URLs (urls, ASPNETCORE_URLS) when the server has none yet, its path base after.
+        private static System.Collections.Generic.IReadOnlyList<Uri> SiteAddresses(IApplicationBuilder app)
+        {
+            var addresses = new System.Collections.Generic.List<string>();
+            if (app.ServerFeatures?.Get<Microsoft.AspNetCore.Hosting.Server.Features.IServerAddressesFeature>() is { } feature)
+            {
+                addresses.AddRange(feature.Addresses);
+            }
+            if (addresses.Count == 0)
+            {
+                var configuration = app.ApplicationServices.GetService<Microsoft.Extensions.Configuration.IConfiguration>();
+                string urls = configuration?["urls"] ?? Environment.GetEnvironmentVariable("ASPNETCORE_URLS");
+                addresses.AddRange((urls ?? "http://localhost:5000").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+            }
+            var made = new System.Collections.Generic.List<Uri>();
+            foreach (string address in addresses)
+            {
+                string text = Regex.Replace(address, @"^(?<scheme>\w+)://(\*|\+|0\.0\.0\.0|\[::\])(?=[:/]|$)", m => m.Groups["scheme"].Value + "://" + Environment.MachineName.ToLowerInvariant());
+                if (Uri.TryCreate(text.TrimEnd('/') + "/", UriKind.Absolute, out Uri uri))
+                {
+                    made.Add(uri);
+                }
+            }
+            return made;
         }
 
         // The enableWebScript endpoint whose script proxy a path asks for (its address and /js, or /jsdebug: the debug one).

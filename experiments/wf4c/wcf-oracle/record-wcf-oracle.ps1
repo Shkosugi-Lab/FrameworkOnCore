@@ -17,10 +17,15 @@ $site = Join-Path $PSScriptRoot 'site'
 if (Test-Path "IIS:\Sites\$name") { Remove-Website -Name $name }
 if (Test-Path "IIS:\AppPools\$name") { Remove-WebAppPool -Name $name }
 if (Test-Path $root) { Remove-Item $root -Recurse -Force }
-foreach ($app in 'compat', 'sbs') {
+foreach ($app in 'compat', 'sbs', 'compat40') {
     $folder = Join-Path $root $app
     New-Item -ItemType Directory -Force $folder | Out-Null
     Copy-Item "$site\*" $folder -Recurse -Force
+    # (compat40: no httpRuntime targetFramework, an application of .NET Framework 4.0's behaviors)
+    if ($app -eq 'compat40') {
+        $config = Join-Path $folder 'Web.config'
+        (Get-Content $config -Raw).Replace('<httpRuntime targetFramework="4.8" />', '<httpRuntime />') | Set-Content $config -Encoding utf8
+    }
     if ($app -eq 'sbs') {
         $config = Join-Path $folder 'Web.config'
         (Get-Content $config -Raw).Replace('aspNetCompatibilityEnabled="true"', 'aspNetCompatibilityEnabled="false"') | Set-Content $config -Encoding utf8
@@ -31,7 +36,7 @@ Set-ItemProperty "IIS:\AppPools\$name" -Name managedRuntimeVersion -Value 'v4.0'
 Set-ItemProperty "IIS:\AppPools\$name" -Name managedPipelineMode -Value 0
 New-Item -ItemType Directory -Force (Join-Path $root 'root') | Out-Null
 New-Website -Name $name -Port $Port -PhysicalPath (Join-Path $root 'root') -ApplicationPool $name | Out-Null
-foreach ($app in 'compat', 'sbs') { New-WebApplication -Site $name -Name $app -PhysicalPath (Join-Path $root $app) -ApplicationPool $name | Out-Null }
+foreach ($app in 'compat', 'sbs', 'compat40') { New-WebApplication -Site $name -Name $app -PhysicalPath (Join-Path $root $app) -ApplicationPool $name | Out-Null }
 & icacls $root /grant "IIS AppPool\${name}:(OI)(CI)RX" /T /Q | Out-Null
 Start-Sleep -Seconds 2
 
@@ -84,6 +89,9 @@ foreach ($app in 'compat', 'sbs') {
     Send "$app.codeEndpoint.rest" GET "/$app/CodeEndpoint.svc/rest/probe?q=1"
     Send "$app.codeEndpoint.default" POST "/$app/CodeEndpoint.svc" (Soap 'hi') 'text/xml; charset=utf-8' (@{ SOAPAction = '"http://tempuri.org/ISoap/Probe"' })
 }
+
+Send 'compat40.noAttribute' GET '/compat40/NoAttribute.svc/probe?q=1'
+Send 'compat40.allowed' GET '/compat40/Rest.svc/probe?q=1'
 
 # (the machine's name, which WCF's addresses have, left out)
 $json = $results | ConvertTo-Json -Depth 6

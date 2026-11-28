@@ -1,4 +1,4 @@
-{
+﻿{
     "compat.rest.get":  {
                             "status":  200,
                             "X-Begin":  "1",
@@ -7,7 +7,7 @@
                             "X-OpProperty":  "1",
                             "X-Handler":  "System.ServiceModel.Activation.ServiceHttpHandlerFactory+ServiceHttpHandler",
                             "X-Session":  "yes",
-                            "Set-Cookie":  "op=1; path=/, op=1; path=/, ASP.NET_SessionId=nuscwhvhdat0y025g03i0wzx; path=/; HttpOnly; SameSite=Lax",
+                            "Set-Cookie":  "op=1; path=/, op=1; path=/, ASP.NET_SessionId=pufxlpcvg4zzg3yew5h44po5; path=/; HttpOnly; SameSite=Lax",
                             "Content-Type":  "application/json; charset=utf-8",
                             "body":  {
                                          "httpContext":  true,
@@ -869,5 +869,68 @@
                                      "X-Begin":  "1",
                                      "X-End":  "404 text/html",
                                      "text":  ""
-                                 }
+                                 },
+    "compat40.noAttribute":  {
+                                 "status":  500,
+                                 "X-End":  "500 text/html",
+                                 "Content-Type":  "text/html; charset=utf-8",
+                                 "text":  "\u003c!DOCTYPE html\u003e\r\n\u003chtml\u003e\r\n    \u003chead\u003e\r\n        \u003ctitle\u003eThe service cannot be activated because it does not support ASP.NET compatibility. ASP.NET compatibility is enabled for this application. Turn off ASP.NET compatibility mode in the web.config or add the AspNetCompatibilityRequirements attribute to the service type with RequirementsMode setting as \u0027Allowed\u0027 or \u0027Required\u0027.\u003c/title\u003e\r\n        \u003cmeta name=\"viewport\" content=\"width=device-width\" /\u003e\r\n        \u003cstyle\u003e\r\n         body {font-family:\"Verdana\";font-weight:normal;font-size: .7em;color:black;} \r\n         p {font-family:\"Verdana\";font-weight:no"
+                             },
+    "compat40.allowed":  {
+                             "status":  200,
+                             "X-Begin":  "1",
+                             "X-End":  "200 application/json; charset=utf-8",
+                             "X-Op":  "1",
+                             "X-OpProperty":  "1",
+                             "X-Handler":  "System.ServiceModel.Activation.ServiceHttpHandlerFactory+ServiceHttpHandler",
+                             "X-Session":  "yes",
+                             "Set-Cookie":  "op=1; path=/, op=1; path=/",
+                             "Content-Type":  "application/json; charset=utf-8",
+                             "body":  {
+                                          "httpContext":  true,
+                                          "thread.principal":  "",
+                                          "items.begin":  "yes",
+                                          "request.path":  "/compat40/Rest.svc/probe",
+                                          "request.filePath":  "/compat40/Rest.svc",
+                                          "request.pathInfo":  "/probe",
+                                          "request.httpMethod":  "GET",
+                                          "request.contentLength":  0,
+                                          "request.inputStream.length":  "!HttpException: This method or property is not supported after HttpRequest.GetBufferlessInputStream has been invoked.",
+                                          "request.inputStream.position":  "!HttpException: This method or property is not supported after HttpRequest.GetBufferlessInputStream has been invoked.",
+                                          "request.query.q":  "1",
+                                          "user":  "",
+                                          "user.authenticated":  false,
+                                          "handler":  "System.ServiceModel.Activation.ServiceHttpHandlerFactory+ServiceHttpHandler",
+                                          "session":  true,
+                                          "session.n":  1,
+                                          "session.readOnly":  false,
+                                          "mapPath":  true,
+                                          "response.contentType":  "text/html",
+                                          "operationContext":  true,
+                                          "op.to":  "http://{machine}:5140/compat40/Rest.svc/probe?q=1",
+                                          "op.action":  null,
+                                          "op.messageId":  null,
+                                          "op.headerCount":  1,
+                                          "op.version":  "EnvelopeNone (http://schemas.microsoft.com/ws/2005/05/envelope/none) AddressingNone (http://schemas.microsoft.com/ws/2005/05/addressing/none)",
+                                          "op.properties":  "HttpOperationName,System.ServiceModel.Channels.RemoteEndpointMessageProperty,UriMatched,UriTemplateMatchResults,Via,httpRequest",
+                                          "op.via":  "http://{machine}:5140/compat40/Rest.svc/probe?q=1",
+                                          "op.remote":  "::1 port\u003e0=True",
+                                          "op.httpRequest":  "GET q=1 X-Custom=",
+                                          "op.requestContext":  true,
+                                          "op.requestMessage.state":  "Created",
+                                          "op.requestMessage.toString":  "",
+                                          "op.requestMessage.isEmpty":  true,
+                                          "op.channel":  "http://{machine}:5140/compat40/Rest.svc",
+                                          "op.sessionId":  null,
+                                          "op.host":  "System.ServiceModel.Web.WebServiceHost",
+                                          "op.host.baseAddresses":  "http://{machine}:5140/compat40/Rest.svc",
+                                          "op.endpointDispatcher":  "http://{machine}:5140/compat40/Rest.svc",
+                                          "op.instanceContext":  "Oracle.RestAllowed",
+                                          "op.serviceSecurityContext":  null,
+                                          "op.isUserContext":  false,
+                                          "webOperationContext":  true,
+                                          "web.uriTemplateMatch":  "http://{machine}:5140/compat40/Rest.svc/probe?q=1",
+                                          "factory.log":  ""
+                                      }
+                         }
 }

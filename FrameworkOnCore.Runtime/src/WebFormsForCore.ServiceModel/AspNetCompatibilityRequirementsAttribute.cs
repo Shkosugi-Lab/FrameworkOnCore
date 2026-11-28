@@ -1,6 +1,9 @@
-// .NET Framework's System.ServiceModel.Activation.AspNetCompatibilityRequirementsAttribute, which CoreWCF has not: a service
-// that states it (the "AJAX-enabled WCF service" template does) compiles and runs. Its requirement is not enforced: an
-// operation runs without ASP.NET's context (HttpContext.Current is not set in it), as with aspNetCompatibilityEnabled false.
+// .NET Framework's System.ServiceModel.Activation.AspNetCompatibilityRequirementsAttribute, which CoreWCF has not: whether a
+// service runs in ASP.NET compatibility mode (aspNetCompatibilityEnabled), Required, Allowed or NotAllowed. Its requirement
+// is held to the application's mode as the service is activated (ServicePlan.CompatibilityError: a service that does not
+// meet it is answered with WCF's activation error, 500, as on IIS). Its default is Allowed (an application targeting .NET
+// Framework 4.5 or later; NotAllowed for 4.0: ServicePlan takes the application's httpRuntime targetFramework when the
+// attribute does not set it).
 
 using System.Collections.ObjectModel;
 using CoreWCF;
@@ -19,7 +22,24 @@ namespace System.ServiceModel.Activation
     [AttributeUsage(AttributeTargets.Class)]
     public sealed class AspNetCompatibilityRequirementsAttribute : Attribute, IServiceBehavior
     {
-        public AspNetCompatibilityRequirementsMode RequirementsMode { get; set; } = AspNetCompatibilityRequirementsMode.NotAllowed;
+        private AspNetCompatibilityRequirementsMode _mode = AspNetCompatibilityRequirementsMode.Allowed;
+
+        public AspNetCompatibilityRequirementsMode RequirementsMode
+        {
+            get => _mode;
+            set
+            {
+                if (value < AspNetCompatibilityRequirementsMode.NotAllowed || value > AspNetCompatibilityRequirementsMode.Required)
+                {
+                    throw new ArgumentOutOfRangeException(nameof(value));
+                }
+                _mode = value;
+                Explicit = true;
+            }
+        }
+
+        /// <summary>RequirementsMode was set (else the application's target framework's default).</summary>
+        internal bool Explicit { get; private set; }
 
         void IServiceBehavior.AddBindingParameters(ServiceDescription serviceDescription, ServiceHostBase serviceHostBase, Collection<ServiceEndpoint> endpoints, BindingParameterCollection bindingParameters)
         {

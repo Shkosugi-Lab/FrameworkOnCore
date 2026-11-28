@@ -14,10 +14,17 @@ namespace System.ServiceModel.Activation
     {
         private readonly XElement _section;
 
-        private ServiceModelSection(XElement section)
+        private ServiceModelSection(XElement section, Version targetFramework = null)
         {
             _section = section;
+            TargetFramework = targetFramework;
         }
+
+        /// <summary>system.web/httpRuntime's targetFramework (null: none, an application of .NET Framework 4.0's behaviors).</summary>
+        public Version TargetFramework { get; }
+
+        /// <summary>Whether the application targets .NET Framework 4.5 or later (the defaults WCF 4.5 changed).</summary>
+        public bool TargetsAtLeast45 => TargetFramework != null && TargetFramework >= new Version(4, 5);
 
         /// <summary>The site's web.config's section; an empty one when there is none.</summary>
         public static ServiceModelSection Load(string siteRoot)
@@ -26,11 +33,20 @@ namespace System.ServiceModel.Activation
                 ? Directory.EnumerateFiles(siteRoot, "web.config", new EnumerationOptions { MatchCasing = MatchCasing.CaseInsensitive }).FirstOrDefault()
                 : null;
             XElement section = null;
+            Version target = null;
             if (config != null)
             {
-                section = XDocument.Load(config).Root?.Element("system.serviceModel");
+                XElement root = XDocument.Load(config).Root;
+                section = root?.Element("system.serviceModel");
+                // (by local name: old web.configs have the .NET 2.0 configuration namespace)
+                string framework = (string)root?.Elements().Where(e => e.Name.LocalName == "system.web").Elements()
+                    .LastOrDefault(e => e.Name.LocalName == "httpRuntime")?.Attribute("targetFramework");
+                if (!string.IsNullOrEmpty(framework) && Version.TryParse(framework.Trim(), out Version parsed))
+                {
+                    target = parsed;
+                }
             }
-            return new ServiceModelSection(section ?? new XElement("system.serviceModel"));
+            return new ServiceModelSection(section ?? new XElement("system.serviceModel"), target);
         }
 
         public bool AspNetCompatibilityEnabled =>

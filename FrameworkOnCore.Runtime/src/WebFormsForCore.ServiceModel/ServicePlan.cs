@@ -29,6 +29,8 @@ namespace System.ServiceModel.Activation
             public bool Web;
             /// <summary>enableWebScript (ASP.NET AJAX's script services): WebScriptEnablingBehavior, its script proxy at /js.</summary>
             public bool WebScript;
+            /// <summary>An endpoint a factory's host added in code: its endpoint behaviors (WebHttpBehavior...), given to CoreWCF's.</summary>
+            public ServiceEndpoint Code;
         }
 
         internal sealed class Service
@@ -38,6 +40,10 @@ namespace System.ServiceModel.Activation
             public bool HttpHelpPageEnabled = true;
             public readonly List<Endpoint> Endpoints = new List<Endpoint>();
             public readonly List<string> Addresses = new List<string>();
+            /// <summary>The host the application's factory made (null: none, or one of WCF's own): its description is CoreWCF's host's.</summary>
+            public ServiceHost Host;
+            /// <summary>The bindings made for its endpoints, by address, kind and configuration (shared by the endpoints of each).</summary>
+            public readonly Dictionary<(string, string, string), Binding> Bindings = new Dictionary<(string, string, string), Binding>();
         }
 
         public readonly List<Service> Services = new List<Service>();
@@ -45,23 +51,34 @@ namespace System.ServiceModel.Activation
         public bool HttpsGetEnabled;
         /// <summary>The services' addresses ("/Calculator.svc"): what CoreWCF serves; another .svc is not found (404).</summary>
         public readonly List<string> Addresses = new List<string>();
+        /// <summary>The addresses whose service's activation fails on .NET Framework, and its message (ASP.NET's error page, 500).</summary>
+        public readonly Dictionary<string, string> ActivationErrors = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        /// <summary>Whether a service has a netTcpBinding endpoint (CoreWCF's NetTcp: the host's UseWebFormsNetTcp).</summary>
+        public bool NetTcp;
+        /// <summary>The site's addresses (http://host:port/): CoreWCF's HTTP base addresses when it listens for net.tcp too.</summary>
+        public IReadOnlyList<Uri> SiteAddresses => _siteAddresses;
+        /// <summary>aspNetCompatibilityEnabled: the services' requests go through ASP.NET's pipeline (AspNetCompatibilityHandler).</summary>
+        public bool AspNetCompatibilityEnabled => _config.AspNetCompatibilityEnabled;
 
         private readonly ServiceModelSection _config;
         private readonly Action<string> _log;
+        private readonly IReadOnlyList<Uri> _siteAddresses;
 
-        private ServicePlan(ServiceModelSection config, Action<string> log)
+        private ServicePlan(ServiceModelSection config, Action<string> log, IReadOnlyList<Uri> siteAddresses)
         {
             _config = config;
             _log = log;
+            _siteAddresses = siteAddresses ?? Array.Empty<Uri>();
         }
 
         private static readonly Regex s_directive = new Regex(@"<%@\s*ServiceHost\b(?<attributes>[^%]*)%>", RegexOptions.IgnoreCase | RegexOptions.Compiled);
         private static readonly Regex s_attribute = new Regex(@"(?<name>\w+)\s*=\s*(""(?<value>[^""]*)""|'(?<value>[^']*)')", RegexOptions.Compiled);
 
-        public static ServicePlan Build(string siteRoot, Action<string> log)
+        /// <param name="siteAddresses">The site's addresses (http://machine:port/): a factory's base addresses are the service's at each.</param>
+        public static ServicePlan Build(string siteRoot, Action<string> log, IReadOnlyList<Uri> siteAddresses = null)
         {
             var config = ServiceModelSection.Load(siteRoot);
-            var plan = new ServicePlan(config, log);
+            var plan = new ServicePlan(config, log, siteAddresses);
             var activations = new List<(string Address, string Service, string Factory, string Source)>();
             if (Directory.Exists(siteRoot))
             {
@@ -97,7 +114,7 @@ namespace System.ServiceModel.Activation
             }
             if (config.AspNetCompatibilityEnabled && plan.Services.Count > 0)
             {
-                log("aspNetCompatibilityEnabled: the services' operations run without ASP.NET's context (HttpContext.Current, the session are not theirs)");
+                log("aspNetCompatibilityEnabled: the services' requests go through ASP.NET's pipeline (its modules, its session, HttpContext.Current in the operations)");
             }
             return plan;
         }
@@ -109,44 +126,91 @@ namespace System.ServiceModel.Activation
                 _log($"{source}: no Service, not served");
                 return;
             }
-            Type type = FindType(serviceName);
+            bool webFactory = false, webScriptFactory = false;
+            ServiceHost host = null;
+            string factoryName = string.IsNullOrEmpty(factory) ? null : factory.Split(',')[0].Trim();
+            if (factoryName == "System.ServiceModel.Activation.WebServiceHostFactory")
+            {
+                webFactory = true;
+            }
+            else if (factoryName == "System.ServiceModel.Activation.WebScriptServiceHostFactory")
+            {
+                webScriptFactory = true;
+            }
+            else if (factoryName == "System.ServiceModel.Activation.ServiceHostFactory")
+            {
+            }
+            else if (factoryName != null)
+            {
+                host = RunFactory(factory, factoryName, serviceName, address, source, out bool failed);
+                if (failed)
+                {
+                    return;
+                }
+                webFactory = host is CoreWCF.Web.WebServiceHost;
+                webScriptFactory = host is WebScriptServiceHost;
+            }
+            Type type = host?.Description.ServiceType ?? FindType(serviceName);
             if (type == null)
             {
                 _log($"{source}: the service type {serviceName} is not found, not served");
                 return;
             }
-            bool webFactory = false, webScriptFactory = false;
-            if (!string.IsNullOrEmpty(factory))
+            if (CompatibilityError(type, host) is { } compatibility)
             {
-                string factoryName = factory.Split(',')[0].Trim();
-                if (factoryName == "System.ServiceModel.Activation.WebServiceHostFactory")
-                {
-                    webFactory = true;
-                }
-                else if (factoryName == "System.ServiceModel.Activation.WebScriptServiceHostFactory")
-                {
-                    webScriptFactory = true;
-                }
-                else
-                {
-                    _log($"{source}: its factory {factoryName} is not run (CoreWCF has no ServiceHostFactory): the service is served as web.config configures it");
-                }
+                Fail(address, source, compatibility);
+                return;
+            }
+
+            XElement serviceElement = _config.Service(serviceName) ?? _config.Service(type.FullName);
+            var endpoints = serviceElement?.Elements("endpoint").ToList() ?? new List<XElement>();
+            var codeEndpoints = host?.CodeEndpoints ?? new List<ServiceHost.CodeEndpoint>();
+            // A WebServiceHost's default endpoint is of the service's one contract (observed on IIS 10: a service of two
+            // contracts without endpoints in web.config is not activated, 500).
+            if (webFactory && endpoints.Count == 0 && codeEndpoints.Count == 0 && Contracts(type).Count() > 1)
+            {
+                Fail(address, source, $"Service '{type.Name}' implements multiple ServiceContract types, and no endpoints are defined in the configuration file. WebServiceHost can set up default endpoints, but only if the service implements only a single ServiceContract. Either change the service to only implement a single ServiceContract, or else define endpoints for the service explicitly in the configuration file.");
+                return;
+            }
+
+            // In compatibility mode an endpoint other than HTTP's is WCF's activation error (learn.microsoft.com, "WCF services
+            // and ASP.NET": "not permitted to expose non-HTTP endpoints. Such a configuration generates an activation exception
+            // when the service receives its first message").
+            if (_config.AspNetCompatibilityEnabled && endpoints.FirstOrDefault(e => (string)e.Attribute("binding") is "netTcpBinding" or "netNamedPipeBinding" or "netMsmqBinding" or "msmqIntegrationBinding" or "netPeerTcpBinding") is { } other)
+            {
+                Fail(address, source, $"Protocols other than HTTP/HTTPS are not supported under ASP.NET compatibility mode. Remove the endpoint '{(string)other.Attribute("address") ?? ""}' ({(string)other.Attribute("binding")}) or disable ASP.NET compatibility mode.");
+                return;
             }
 
             Service service = Services.FirstOrDefault(s => s.Type == type);
             if (service == null)
             {
-                service = new Service { Type = type };
-                XElement element = _config.Service(serviceName) ?? _config.Service(type.FullName);
-                ApplyServiceBehavior(service, _config.ServiceBehavior((string)element?.Attribute("behaviorConfiguration")), source);
+                service = new Service { Type = type, Host = host };
+                ApplyServiceBehavior(service, _config.ServiceBehavior((string)serviceElement?.Attribute("behaviorConfiguration")), source);
+                if (host != null)
+                {
+                    ApplyHostBehaviors(service, host);
+                }
                 Services.Add(service);
             }
             service.Addresses.Add(address);
             Addresses.Add(address);
 
-            XElement serviceElement = _config.Service(serviceName) ?? _config.Service(type.FullName);
-            var endpoints = serviceElement?.Elements("endpoint").ToList() ?? new List<XElement>();
-            if (endpoints.Count == 0)
+            // The endpoints a factory's host added in code (with web.config's: WCF's description has both).
+            foreach (ServiceHost.CodeEndpoint code in codeEndpoints)
+            {
+                var endpoint = new Endpoint { Contract = code.Contract, Binding = code.Binding, Address = EndpointAddress(address, code.Address), Code = code.Endpoint };
+                try
+                {
+                    code.Binding.CreateBindingElements();
+                    service.Endpoints.Add(endpoint);
+                }
+                catch (Exception e) when (e is PlatformNotSupportedException || e is NotSupportedException)
+                {
+                    _log($"{source}: the binding {code.Binding.GetType().Name} its factory's host added is not served by CoreWCF ({e.Message}), its endpoint not served");
+                }
+            }
+            if (endpoints.Count == 0 && codeEndpoints.Count == 0)
             {
                 // WCF 4's default endpoints: each contract the service implements, of the protocol mapping's binding (a
                 // WebServiceHost's: webHttpBinding with webHttp).
@@ -181,6 +245,128 @@ namespace System.ServiceModel.Activation
             }
         }
 
+        // A service that is not activated on .NET Framework: its requests answered with the activation's error (ASP.NET's
+        // error page, 500), as IIS answered them.
+        private void Fail(string address, string source, string message)
+        {
+            ActivationErrors[address] = message;
+            _log($"{source}: not activated, as on .NET Framework: {message}");
+        }
+
+        // The application's own factory (a .svc file's Factory, a serviceActivations' factory), run as WCF's activation ran
+        // it: CreateServiceHost(the directive's Service, the service's base addresses), its host opened. Its type not found
+        // or not a factory: the activation's error, as on .NET Framework. The factory failing here, as the application
+        // starts (on .NET Framework it ran at the service's first request, in compatibility mode with that request's
+        // HttpContext.Current): said, and the service served as web.config configures it.
+        private ServiceHost RunFactory(string factory, string factoryName, string serviceName, string address, string source, out bool failed)
+        {
+            failed = false;
+            Type factoryType = FindType(factory);
+            if (factoryType == null || !typeof(ServiceHostFactoryBase).IsAssignableFrom(factoryType))
+            {
+                failed = true;
+                Fail(address, source, factoryType == null
+                    ? $"The CLR Type '{factoryName}' could not be loaded during service compilation. Verify that this type is available and that it is properly installed."
+                    : $"The factory type '{factoryName}' must derive from System.ServiceModel.Activation.ServiceHostFactoryBase.");
+                return null;
+            }
+            var baseAddresses = _siteAddresses.Select(site => new Uri(site, address.TrimStart('/'))).ToArray();
+            ServicePlanContext.Current = new ServicePlanContext { ApplyConfiguration = h => ApplyHostConfiguration(h, serviceName) };
+            try
+            {
+                var made = ((ServiceHostFactoryBase)Activator.CreateInstance(factoryType)).CreateServiceHost(serviceName, baseAddresses);
+                if (made is not ServiceHost host)
+                {
+                    _log($"{source}: its factory {factoryName} made a {made?.GetType().FullName ?? "null"}, not a ServiceHost: the service is served as web.config configures it");
+                    return null;
+                }
+                host.Open();
+                _log($"{source}: its factory {factoryName} run ({host.GetType().FullName}, {host.Description.Behaviors.Count} service behaviors, {host.CodeEndpoints.Count} endpoints added in code)");
+                return host;
+            }
+            catch (Exception e)
+            {
+                e = e is TargetInvocationException { InnerException: { } inner } ? inner : e;
+                _log($"{source}: its factory {factoryName} failed as the application started ({e.GetType().Name}: {e.Message}; on .NET Framework it ran at the service's first request): the service is served as web.config configures it");
+                return null;
+            }
+            finally
+            {
+                ServicePlanContext.Current = null;
+            }
+        }
+
+        // web.config's behaviors of the service, onto a factory's host's description (its ApplyConfiguration): serviceDebug's
+        // settings, serviceMetadata.
+        private void ApplyHostConfiguration(ServiceHost host, string serviceName)
+        {
+            XElement element = _config.Service(serviceName) ?? (host.Description.ServiceType != null ? _config.Service(host.Description.ServiceType.FullName) : null);
+            XElement behavior = _config.ServiceBehavior((string)element?.Attribute("behaviorConfiguration"));
+            if (behavior == null) return;
+            foreach (XElement setting in behavior.Elements())
+            {
+                switch (setting.Name.LocalName)
+                {
+                    case "serviceDebug":
+                        ServiceDebugBehavior debug = host.Description.Behaviors.Find<ServiceDebugBehavior>();
+                        if (debug == null) host.Description.Behaviors.Add(debug = new ServiceDebugBehavior());
+                        debug.IncludeExceptionDetailInFaults = True(setting, "includeExceptionDetailInFaults");
+                        if (setting.Attribute("httpHelpPageEnabled") != null) debug.HttpHelpPageEnabled = True(setting, "httpHelpPageEnabled");
+                        break;
+                    case "serviceMetadata":
+                        if (host.Description.Behaviors.Find<ServiceMetadataBehavior>() == null)
+                        {
+                            host.Description.Behaviors.Add(new ServiceMetadataBehavior { HttpGetEnabled = True(setting, "httpGetEnabled"), HttpsGetEnabled = True(setting, "httpsGetEnabled") });
+                        }
+                        break;
+                }
+            }
+        }
+
+        // What the factory's host's description says of the debug and metadata behaviors (web.config's, as its code changed
+        // them): the service's settings. Its other behaviors are given to CoreWCF's host (WebFormsServiceModelExtensions).
+        private void ApplyHostBehaviors(Service service, ServiceHost host)
+        {
+            if (host.Description.Behaviors.Find<ServiceDebugBehavior>() is { } debug)
+            {
+                service.IncludeExceptionDetailInFaults = debug.IncludeExceptionDetailInFaults;
+                service.HttpHelpPageEnabled = debug.HttpHelpPageEnabled;
+            }
+            if (host.Description.Behaviors.Find<ServiceMetadataBehavior>() is { } metadata)
+            {
+                HttpGetEnabled |= metadata.HttpGetEnabled;
+                HttpsGetEnabled |= metadata.HttpsGetEnabled;
+            }
+        }
+
+        // AspNetCompatibilityRequirements against the application's mode, as WCF validates it as the service is activated
+        // (referencesource: HostedAspNetEnvironment.ValidateCompatibilityRequirements; observed on IIS 10): NotAllowed in
+        // compatibility mode, Required without it. The attribute's default, and a service's without it, is Allowed for an
+        // application targeting .NET Framework 4.5 or later (httpRuntime targetFramework), NotAllowed for one targeting 4.0
+        // (AspNetCompatibilityRequirementsAttribute: "The default has been changed in 4.5 to Allowed").
+        private string CompatibilityError(Type type, ServiceHost host)
+        {
+            AspNetCompatibilityRequirementsMode mode = _config.TargetsAtLeast45 ? AspNetCompatibilityRequirementsMode.Allowed : AspNetCompatibilityRequirementsMode.NotAllowed;
+            CustomAttributeData attribute = type.GetCustomAttributesData().FirstOrDefault(a => a.AttributeType == typeof(AspNetCompatibilityRequirementsAttribute));
+            if (attribute?.NamedArguments.FirstOrDefault(a => a.MemberName == nameof(AspNetCompatibilityRequirementsAttribute.RequirementsMode)) is { MemberInfo: not null } named)
+            {
+                mode = (AspNetCompatibilityRequirementsMode)(int)named.TypedValue.Value;
+            }
+            if (host?.Description.Behaviors.Find<AspNetCompatibilityRequirementsAttribute>() is { } added && added.Explicit)
+            {
+                mode = added.RequirementsMode;
+            }
+            if (_config.AspNetCompatibilityEnabled && mode == AspNetCompatibilityRequirementsMode.NotAllowed)
+            {
+                return "The service cannot be activated because it does not support ASP.NET compatibility. ASP.NET compatibility is enabled for this application. Turn off ASP.NET compatibility mode in the web.config or add the AspNetCompatibilityRequirements attribute to the service type with RequirementsMode setting as 'Allowed' or 'Required'.";
+            }
+            if (!_config.AspNetCompatibilityEnabled && mode == AspNetCompatibilityRequirementsMode.Required)
+            {
+                return "The service cannot be activated because it requires ASP.NET compatibility. ASP.NET compatibility is not enabled for this application. Either enable ASP.NET compatibility in web.config or set the AspNetCompatibilityRequirementsAttribute.AspNetCompatibilityRequirementsMode property to a value other than Required.";
+            }
+            return null;
+        }
+
         private void AddEndpoint(Service service, Type contract, string bindingKind, string bindingConfiguration, string address, XElement behavior, string source, bool webScript = false)
         {
             XElement configuration = _config.Binding(bindingKind, bindingConfiguration);
@@ -188,10 +374,18 @@ namespace System.ServiceModel.Activation
             {
                 _log($"{source}: the binding configuration {bindingConfiguration} ({bindingKind}) is not in web.config, the binding's defaults used");
             }
-            Binding binding = CreateBinding(bindingKind, configuration, source);
-            if (binding == null)
+            // The endpoints at one address of one binding's configuration (each contract's default endpoint, two contracts'
+            // endpoints in web.config) share its binding: CoreWCF listens at an address with one binding (another instance
+            // of the same was "A binding instance has already been associated to listen URI": the application did not start).
+            var key = (address.ToLowerInvariant(), bindingKind, bindingConfiguration ?? "");
+            if (!service.Bindings.TryGetValue(key, out Binding binding))
             {
-                return;
+                binding = CreateBinding(bindingKind, configuration, source);
+                if (binding == null)
+                {
+                    return;
+                }
+                service.Bindings[key] = binding;
             }
             var endpoint = new Endpoint { Contract = contract, Binding = binding, Address = address, Web = binding is CoreWCF.WebHttpBinding, WebScript = webScript && binding is CoreWCF.WebHttpBinding };
             if (behavior != null)
@@ -259,7 +453,7 @@ namespace System.ServiceModel.Activation
             {
                 return serviceAddress;
             }
-            if (Uri.TryCreate(address, UriKind.Absolute, out Uri absolute) && (absolute.Scheme == Uri.UriSchemeHttp || absolute.Scheme == Uri.UriSchemeHttps))
+            if (Uri.TryCreate(address, UriKind.Absolute, out Uri absolute) && (absolute.Scheme == Uri.UriSchemeHttp || absolute.Scheme == Uri.UriSchemeHttps || absolute.Scheme == Uri.UriSchemeNetTcp))
             {
                 return absolute.AbsolutePath;
             }
@@ -284,8 +478,14 @@ namespace System.ServiceModel.Activation
                 case "webHttpBinding":
                     binding = new CoreWCF.WebHttpBinding(Parse(mode, CoreWCF.WebHttpSecurityMode.None));
                     break;
+                case "netTcpBinding":
+                    // CoreWCF's NetTcp, on the host's port of its own (UseWebFormsNetTcp: IIS's net.tcp binding, 808 unless
+                    // configured); its default security is Transport, Windows' (Negotiate). (Not in compatibility mode: Add.)
+                    binding = new CoreWCF.NetTcpBinding(Parse(mode, CoreWCF.SecurityMode.Transport));
+                    NetTcp = true;
+                    break;
                 default:
-                    _log($"{source}: the binding {kind} is not served by CoreWCF in the site (basicHttpBinding, basicHttpsBinding, wsHttpBinding, webHttpBinding are)");
+                    _log($"{source}: the binding {kind} is not served by CoreWCF in the site (basicHttpBinding, basicHttpsBinding, wsHttpBinding, webHttpBinding, netTcpBinding are)");
                     return null;
             }
             if (configuration != null)

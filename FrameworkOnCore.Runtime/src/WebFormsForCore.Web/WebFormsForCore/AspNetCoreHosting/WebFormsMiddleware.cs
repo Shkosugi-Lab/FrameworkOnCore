@@ -90,7 +90,12 @@ namespace Microsoft.AspNetCore.Builder
 		}
 
 		public WebFormsMiddleware(Core.RequestDelegate next, Action<WebFormsOptions> optionsBuilder, WebFormsPipeline pipeline)
-			: this(next, optionsBuilder) => pipeline.Middleware = this;
+			: this(next, optionsBuilder)
+		{
+			pipeline.Middleware = this;
+			if (pipeline.HandleExtensions.Count > 0)
+				Host.HandleExtensions = Host.HandleExtensions.Concat(pipeline.HandleExtensions).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+		}
 
 		public WebFormsMiddleware(Core.RequestDelegate next, Action<WebFormsOptions> optionsBuilder)
 		{
@@ -441,6 +446,22 @@ namespace Microsoft.AspNetCore.Builder
 	{
 		const string Key = "FrameworkOnCore.WebFormsPipeline";
 		public WebFormsMiddleware Middleware { get; internal set; }
+
+		/// <summary>
+		/// The types System.Web's handlers take besides the host's (.aspx, .ashx...), added by what is in front of Web Forms
+		/// before it is made: FrameworkOnCore.ServiceModel's .svc (WCF's handler in ASP.NET compatibility mode).
+		/// </summary>
+		public IReadOnlyList<string> HandleExtensions => handleExtensions;
+		readonly List<string> handleExtensions = new List<string>();
+
+		public WebFormsPipeline AddHandleExtensions(params string[] extensions)
+		{
+			foreach (var extension in extensions)
+				if (!handleExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase)) handleExtensions.Add(extension);
+			if (Middleware?.Host is { } host)
+				host.HandleExtensions = host.HandleExtensions.Concat(extensions).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+			return this;
+		}
 
 		public static WebFormsPipeline Of(IApplicationBuilder builder)
 		{

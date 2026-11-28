@@ -31,6 +31,8 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.*" />
     <PackageReference Include="xunit" Version="2.9.*" />
+    <!-- .NET's WCF client over net.tcp: the converted services' netTcpBinding endpoints (Wcf/WcfServerTests). -->
+    <PackageReference Include="System.ServiceModel.NetTcp" Version="10.0.652802" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.*" />
   </ItemGroup>
 
@@ -50,6 +52,8 @@
     <ProjectReference Include="..\..\FrameworkOnCore.Runtime\src\WebFormsForCore.Web.Extensions\WebFormsForCore.Web.Extensions.csproj" />
     <!-- Web API's web host (AspNetWebStack's port): its responses through System.Web (Web/WebApiResponseTests). -->
     <ProjectReference Include="..\..\FrameworkOnCore.Runtime\src\WebFormsForCore.Web.Http.WebHost\WebFormsForCore.Web.Http.WebHost.csproj" />
+    <!-- WCF's services over CoreWCF (FrameworkOnCore.ServiceModel): a site's services served with Web Forms (Wcf/WcfServerTests). -->
+    <ProjectReference Include="..\..\FrameworkOnCore.Runtime\src\WebFormsForCore.ServiceModel\WebFormsForCore.ServiceModel.csproj" />
     <!-- The Ajax Control Toolkit (FrameworkOnCore's, 20.1 with the 4.1 compatibility): its controls' server side (Web/ToolkitTests). -->
     <ProjectReference Include="..\..\FrameworkOnCore.Runtime\src\WebFormsForCore.AjaxControlToolkit\AjaxControlToolkit\AjaxControlToolkit.csproj" SetTargetFramework="TargetFramework=net10.0" />
   </ItemGroup>

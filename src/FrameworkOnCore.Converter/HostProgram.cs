@@ -91,7 +91,8 @@ public static class HostProgram
     /// <param name="serviceModel">WCF's services (CoreWCF: FrameworkOnCore.ServiceModel) before Web Forms.</param>
     /// <param name="sessionTimeout">web.config's session timeout (SessionTimeout): ASP.NET Core's session expires the items
     /// (its IdleTimeout, 20 minutes unless told), where it keeps them.</param>
-    public static string Write(bool visualBasic, bool allRequests, string sessionMode, bool serviceModel, int? sessionTimeout = null)
+    /// <param name="netTcp">web.config's netTcpBinding endpoints: the host listens for net.tcp (UseWebFormsNetTcp).</param>
+    public static string Write(bool visualBasic, bool allRequests, string sessionMode, bool serviceModel, int? sessionTimeout = null, bool netTcp = false)
     {
         var program = Template(visualBasic);
         var options = new List<string>();
@@ -117,9 +118,9 @@ public static class HostProgram
                 options.Count == 0 ? "app.UseWebForms();" : "app.UseWebForms(options => options." + string.Join(".", options) + ");");
         if (serviceModel)
             program = visualBasic
-                ? program.Replace("            Dim app = builder.Build()", "            builder.Services.AddWebFormsServiceModel()\n\n            Dim app = builder.Build()")
+                ? program.Replace("            Dim app = builder.Build()", (netTcp ? "            builder.WebHost.UseWebFormsNetTcp()\n" : "") + "            builder.Services.AddWebFormsServiceModel()\n\n            Dim app = builder.Build()")
                          .Replace("app.UseWebForms(", "app.UseWebFormsServiceModel()\n            app.UseWebForms(")
-                : program.Replace("        var app = builder.Build();", "        builder.Services.AddWebFormsServiceModel();\n\n        var app = builder.Build();")
+                : program.Replace("        var app = builder.Build();", (netTcp ? "        // netTcpBinding's endpoints (web.config's): net.tcp on IIS's port, 808 (NetTcp:Port in appsettings.json).\n        builder.WebHost.UseWebFormsNetTcp();\n" : "") + "        builder.Services.AddWebFormsServiceModel();\n\n        var app = builder.Build();")
                          .Replace("app.UseWebForms(", "app.UseWebFormsServiceModel();\n        app.UseWebForms(");
         return program;
     }

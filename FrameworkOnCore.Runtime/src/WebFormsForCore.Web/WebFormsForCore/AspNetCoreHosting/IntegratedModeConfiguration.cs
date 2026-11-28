@@ -32,6 +32,9 @@ namespace System.Web
 		// takes here), the extensionless URLs', the verbs', the static files' last. A web.config's are before them.
 		static readonly Handler[] IisHandlers =
 		{
+			// WCF's HTTP activation's (WCF-HTTP-Activation45): every verb of a .svc to ASP.NET's (its handler, with the services
+			// FrameworkOnCore.ServiceModel's: they make .svc a type System.Web takes).
+			new Handler("svc-Integrated-4.0", "*.svc", "*", "System.ServiceModel.Activation.ServiceHttpHandlerFactory, System.ServiceModel.Activation, Version=4.0.0.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35", "Unspecified", "AspNet", "Script"),
 			new Handler("ASP.NET's -Integrated-4.0 handlers", "*", "GET,HEAD,POST,DEBUG", null, "Unspecified", "AspNet", "Script"),
 			new Handler("ExtensionlessUrlHandler-Integrated-4.0", "*.", "GET,HEAD,POST,DEBUG", null, "Unspecified", "Extensionless", "Script"),
 			new Handler("TRACEVerbHandler", "*", "TRACE", null, "Unspecified", "Trace", "None"),
@@ -308,6 +311,7 @@ namespace System.Web
 				if (handler.Kind == "AspNet")
 				{
 					if (aspNet == null || !aspNet(virtualPath)) continue;
+					if (handler.Path != "*" && !PathMatches(handler, virtualPath, fileName)) continue;
 				}
 				// "*.": a name without a type (a folder's URL too).
 				else if (handler.Path == "*.")

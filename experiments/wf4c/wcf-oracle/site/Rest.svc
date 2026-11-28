@@ -1,0 +1,1 @@
+<%@ ServiceHost Language="C#" Service="Oracle.RestAllowed" Factory="System.ServiceModel.Activation.WebServiceHostFactory" %>

@@ -266,6 +266,7 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
         try { document = XDocument.Load(config); } catch (System.Xml.XmlException) { yield break; }
         var model = document.Root?.Element("system.serviceModel");
         if (model == null) yield break;
+        var compatibility = AspNetCompatibilityEnabled(model);
         foreach (var service in model.Element("services")?.Elements("service") ?? [])
             foreach (var endpoint in service.Elements("endpoint"))
             {
@@ -273,7 +274,12 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
                 var contract = (string?)endpoint.Attribute("contract") ?? "";
                 if (kind is "mexHttpBinding" or "mexHttpsBinding" || contract == "IMetadataExchange") continue;
                 var where = $"{(string?)service.Attribute("name")} \"{(string?)endpoint.Attribute("address")}\" ({kind})";
-                if (kind is not ("basicHttpBinding" or "basicHttpsBinding" or "wsHttpBinding" or "webHttpBinding"))
+                // netTcpBinding: CoreWCF's NetTcp (the host's UseWebFormsNetTcp); in compatibility mode WCF's activation error,
+                // as on IIS (an endpoint other than HTTP's: the whole service not activated).
+                if (kind == "netTcpBinding" && compatibility)
+                    yield return (where, "an endpoint other than HTTP's in ASP.NET compatibility mode (aspNetCompatibilityEnabled): WCF's activation error, the service is not activated, as on IIS");
+                else if (kind == "netTcpBinding") continue;
+                else if (kind is not ("basicHttpBinding" or "basicHttpsBinding" or "wsHttpBinding" or "webHttpBinding"))
                     yield return (where, $"{kind} is not one it serves in the site");
                 else if (kind == "wsHttpBinding")
                 {
@@ -284,6 +290,43 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
                         yield return (where, $"security mode {mode}{(name == "" ? ", the binding's default" : "")}: message security");
                 }
             }
+    }
+
+    static bool AspNetCompatibilityEnabled(XElement model) =>
+        string.Equals((string?)model.Element("serviceHostingEnvironment")?.Attribute("aspNetCompatibilityEnabled"), "true", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Whether web.config's services have netTcpBinding endpoints CoreWCF serves (not in compatibility mode): the host listens for net.tcp.</summary>
+    public static bool WcfNetTcp(string source)
+    {
+        var model = ServiceModel(source);
+        return model != null && !AspNetCompatibilityEnabled(model) &&
+            (model.Element("services")?.Elements("service").SelectMany(s => s.Elements("endpoint")).Any(e => (string?)e.Attribute("binding") == "netTcpBinding") ?? false);
+    }
+
+    static XElement? ServiceModel(string source)
+    {
+        var config = Paths.WebConfig(source);
+        if (config == null) return null;
+        try { return XDocument.Load(config).Root?.Element("system.serviceModel"); } catch (System.Xml.XmlException) { return null; }
+    }
+
+    // What the services' hosting is, as IIS's WCF activation had it: ASP.NET compatibility mode (the pipeline, HttpContext.Current),
+    // the application's own factories (run as the application starts: on IIS at a service's first request), net.tcp's port.
+    IEnumerable<string> WcfHosting(string source)
+    {
+        var model = ServiceModel(source);
+        if (model != null && AspNetCompatibilityEnabled(model))
+            yield return "aspNetCompatibilityEnabled: the services' requests go through ASP.NET's pipeline (the modules, the session, HttpContext.Current in the operations), as on IIS";
+        var builtIn = new[] { "System.ServiceModel.Activation.ServiceHostFactory", "System.ServiceModel.Activation.WebServiceHostFactory", "System.ServiceModel.Activation.WebScriptServiceHostFactory" };
+        var factories = Directory.EnumerateFiles(source, "*.svc", new EnumerationOptions { MatchCasing = MatchCasing.CaseInsensitive, RecurseSubdirectories = true })
+            .Where(f => !Paths.InBuildOutput(source, f))
+            .Select(f => (File: Path.GetRelativePath(source, f).Replace('\\', '/'), Match: System.Text.RegularExpressions.Regex.Match(File.ReadAllText(f), @"Factory\s*=\s*[""'](?<f>[^""',]+)", System.Text.RegularExpressions.RegexOptions.IgnoreCase)))
+            .Where(x => x.Match.Success && !builtIn.Contains(x.Match.Groups["f"].Value.Trim()))
+            .Select(x => (x.File, Factory: x.Match.Groups["f"].Value.Trim()));
+        foreach (var (file, factory) in factories)
+            yield return $"{file}: its ServiceHostFactory {factory} is run as the application starts (on IIS at the service's first request, in compatibility mode with that request's HttpContext.Current: a factory that needs it fails, said in the log, and the service is served as web.config configures it); its host's service behaviors, endpoints added in code and singleton instance are CoreWCF's host's";
+        if (WcfNetTcp(source))
+            yield return "netTcpBinding's endpoints: CoreWCF's NetTcp on port 808 (IIS's net.tcp binding's default; NetTcp:Port in appsettings.json); its default security (Transport, Windows) needs Negotiate (Kerberos on Linux)";
     }
 
     // The web project's, old-style or SDK-style: FrameworkOnCore's web packages, and for WCF's services the site has (.svc
@@ -297,6 +340,8 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
         {
             add(new Package(ServiceModelPackage, rules.FrameworkOnCoreVersion));
             report.Add(Report.Kind.Project, name, $"WCF services ({string.Join(", ", services.Take(6))}{(services.Count > 6 ? ", ..." : "")}): served by CoreWCF (FrameworkOnCore.ServiceModel), as web.config configures them");
+            foreach (var hosting in WcfHosting(source))
+                report.Add(Report.Kind.Project, name, $"WCF: {hosting}");
             foreach (var (endpoint, why) in WcfEndpointsNotServed(source))
                 report.Add(Report.Kind.Unsupported, name, $"WCF endpoint {endpoint}: not served by CoreWCF ({why}); the service's other endpoints are");
         }

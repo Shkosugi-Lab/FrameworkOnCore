@@ -57,9 +57,31 @@ public sealed class WcfServicesTests : IDisposable
 
         var notServed = ProjectConverter.WcfEndpointsNotServed(root).ToList();
 
-        Assert.Equal(2, notServed.Count);
-        Assert.Contains(notServed, e => e.Endpoint == "A.Calculator \"secure\" (wsHttpBinding)" && e.Why.Contains("message security"));
-        Assert.Contains(notServed, e => e.Endpoint == "A.Calculator \"tcp\" (netTcpBinding)");
+        // (netTcpBinding: CoreWCF's NetTcp, UseWebFormsNetTcp in the host)
+        var only = Assert.Single(notServed);
+        Assert.Equal("A.Calculator \"secure\" (wsHttpBinding)", only.Endpoint);
+        Assert.Contains("message security", only.Why);
+        Assert.True(ProjectConverter.WcfNetTcp(root));
+        Assert.Contains("builder.WebHost.UseWebFormsNetTcp();", HostProgram.Write(false, false, "InProc", true, null, netTcp: true));
+        Assert.Contains("builder.WebHost.UseWebFormsNetTcp()", HostProgram.Write(true, false, "InProc", true, null, netTcp: true));
+        Assert.DoesNotContain("UseWebFormsNetTcp", HostProgram.Write(false, false, "InProc", true));
+    }
+
+    [Fact] // documented (learn.microsoft.com, "WCF services and ASP.NET"): no endpoint other than HTTP's in ASP.NET compatibility mode
+    public void A_netTcpBinding_endpoint_in_compatibility_mode_is_reported()
+    {
+        Directory.CreateDirectory(root);
+        File.WriteAllText(Path.Combine(root, "Web.config"), """
+            <configuration><system.serviceModel>
+              <services><service name="A.Calculator">
+                <endpoint address="tcp" binding="netTcpBinding" contract="A.ICalculator" />
+              </service></services>
+              <serviceHostingEnvironment aspNetCompatibilityEnabled="true" />
+            </system.serviceModel></configuration>
+            """);
+        var only = Assert.Single(ProjectConverter.WcfEndpointsNotServed(root));
+        Assert.Contains("activation error", only.Why);
+        Assert.False(ProjectConverter.WcfNetTcp(root));
     }
 
     [Fact] // CoreWCF by default: its types for WCF's service side; none chosen, the group is left out

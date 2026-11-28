@@ -129,7 +129,7 @@
   "sourcePackages": [
     { "pattern": "\\bSystem\\.Data\\.SqlClient\\b|\\bMicrosoft\\.SqlServer\\.Server\\b", "id": "FrameworkOnCore.Data.SqlClient", "version": "$frameworkoncore" },
     { "pattern": "\\bSystem\\.Data\\.Odbc\\b", "id": "System.Data.Odbc", "version": "10.0.0" },
-    { "pattern": "\\b(ServiceBehavior|OperationBehavior|InstanceContextMode|ConcurrencyMode|AspNetCompatibilityRequirements|WebGet|WebInvoke|WebOperationContext|WebFaultException|ServiceHostBase|IServiceBehavior|IErrorHandler|ServiceMetadataBehavior)\\b|\\bSystem\\.ServiceModel\\.(Web|Activation)\\b", "option": "wcf-server:corewcf", "id": "FrameworkOnCore.ServiceModel", "version": "$frameworkoncore" },
+    { "pattern": "\\b(ServiceBehavior|OperationBehavior|InstanceContextMode|ConcurrencyMode|AspNetCompatibilityRequirements|WebGet|WebInvoke|WebOperationContext|WebFaultException|ServiceHostBase|ServiceHostFactory|ServiceHost|RemoteEndpointMessageProperty|IServiceBehavior|IErrorHandler|ServiceMetadataBehavior)\\b|\\bSystem\\.ServiceModel\\.(Web|Activation)\\b", "option": "wcf-server:corewcf", "id": "FrameworkOnCore.ServiceModel", "version": "$frameworkoncore" },
     { "pattern": "\\bSystem\\.Data\\.OleDb\\b", "id": "System.Data.OleDb", "version": "10.0.0", "note": "OLE DB is Windows only" },
     { "pattern": "\\bSystem\\.Security\\.Cryptography\\.Xml\\b", "id": "System.Security.Cryptography.Xml", "version": "10.0.13", "note": "10.0.13: the denial of service vulnerabilities of 2026-10-13 fixed" },
     { "pattern": "\\bSystem\\.Security\\.Cryptography\\.Pkcs\\b", "id": "System.Security.Cryptography.Pkcs", "version": "10.0.13", "note": "10.0.13: the denial of service vulnerabilities of 2026-10-13 fixed" },
@@ -205,7 +205,20 @@
         "ServiceDescription": "CoreWCF.Description.ServiceDescription",
         "WebHttpBehavior": "CoreWCF.Description.WebHttpBehavior",
         "IErrorHandler": "CoreWCF.Dispatcher.IErrorHandler",
-        "ChannelDispatcher": "CoreWCF.Dispatcher.ChannelDispatcher"
+        "ChannelDispatcher": "CoreWCF.Dispatcher.ChannelDispatcher",
+        "EndpointDispatcher": "CoreWCF.Dispatcher.EndpointDispatcher",
+        "DispatchRuntime": "CoreWCF.Dispatcher.DispatchRuntime",
+        "DispatchOperation": "CoreWCF.Dispatcher.DispatchOperation",
+        "IInstanceProvider": "CoreWCF.Dispatcher.IInstanceProvider",
+        "IDispatchMessageInspector": "CoreWCF.Dispatcher.IDispatchMessageInspector",
+        "IParameterInspector": "CoreWCF.Dispatcher.IParameterInspector",
+        "IOperationInvoker": "CoreWCF.Dispatcher.IOperationInvoker",
+        "IEndpointBehavior": "CoreWCF.Description.IEndpointBehavior",
+        "IContractBehavior": "CoreWCF.Description.IContractBehavior",
+        "IOperationBehavior": "CoreWCF.Description.IOperationBehavior",
+        "ServiceEndpoint": "CoreWCF.Description.ServiceEndpoint",
+        "ServiceThrottlingBehavior": "CoreWCF.Description.ServiceThrottlingBehavior",
+        "WebHttpBinding": "CoreWCF.WebHttpBinding"
       }
     }
   ],

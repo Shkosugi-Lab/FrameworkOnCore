@@ -158,7 +158,7 @@ public class WcfCompatibilityTests : IClassFixture<CompatibilitySite>
         var log = answer["factory.log"];
         Assert.Contains("CreateServiceHost(string) FrameworkOnCore.Runtime.Tests.Wcf.Made", log);
         // (the site's address as the host has it: 127.0.0.1 here; IIS's "*" binding is the machine's name, as SiteAddresses makes "*" and "+")
-        Assert.Contains($"CreateServiceHost(Type) Made base=http://127.0.0.1:{site.Port}/Made.svc", log);
+        Assert.True(log.Contains($"CreateServiceHost(Type) Made base=http://127.0.0.1:{site.Port}/Made.svc"), log);
         // (IIS: the base constructor applies the configuration before the host's own constructor; it is opened; its behavior validated and applied)
         Assert.Contains("ApplyConfiguration endpoints=0 | Host() endpoints=0 | OnOpening | OnOpened", log);
         Assert.Contains("HeaderBehavior.Validate", log);
@@ -184,6 +184,15 @@ public class WcfCompatibilityTests : IClassFixture<CompatibilitySite>
         var missing = WcfRequests.Send(site, HttpMethod.Get, "/Missing.svc/probe?q=1");
         Assert.Equal(500, missing.Status);
         Assert.Contains("could not be loaded during service compilation", missing.Text);
+    }
+
+    [Fact] // a host of the factory's instance (WCF's well-known singleton): every call that instance's, made with its constructor's argument
+    public void A_factorys_singleton_instance_answers_every_call()
+    {
+        var first = WcfRequests.Send(site, HttpMethod.Get, "/Single.svc/probe?q=1");
+        Assert.True(first.Status == 200, first + "\n" + site.Output);
+        Assert.StartsWith("made by the factory ", first["instance"]);
+        Assert.Equal(first["instance"], WcfRequests.Send(site, HttpMethod.Get, "/Single.svc/probe?q=2")["instance"]);
     }
 
     [Fact] // compat.rest.get's op.*: OperationContext.Current, the client's type, of the request

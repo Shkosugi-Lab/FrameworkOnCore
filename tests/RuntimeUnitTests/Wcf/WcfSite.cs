@@ -3,6 +3,7 @@ using System.IO;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -250,6 +251,27 @@ namespace FrameworkOnCore.Runtime.Tests.Wcf
         }
     }
 
+    // A host of one instance the factory made (ServiceHost(object, ...): ApplicationServicesHostFactory's kind), of a type
+    // without a parameterless constructor.
+    [CoreWCF.ServiceBehavior(InstanceContextMode = CoreWCF.InstanceContextMode.Single)]
+    public class Single : IRest
+    {
+        readonly string name;
+        public Single(string name) => this.name = name;
+        public Stream Probe(string q)
+        {
+            var what = Inspect.What();
+            what["instance"] = name + " " + RuntimeHelpers.GetHashCode(this);
+            return Inspect.Json(what);
+        }
+        public Stream Post(Stream body) => Probe(null);
+    }
+
+    public class SingleFactory : WebServiceHostFactory
+    {
+        protected override ServiceHost CreateServiceHost(Type serviceType, Uri[] baseAddresses) => new WebServiceHost(new Single("made by the factory"), baseAddresses);
+    }
+
     // A factory that adds its endpoint in code (no configuration): the default endpoints, then, are not added.
     public class CodeEndpointFactory : ServiceHostFactory
     {
@@ -300,6 +322,7 @@ namespace FrameworkOnCore.Runtime.Tests.Wcf
                 ["Made.svc"] = $"<%@ ServiceHost Language=\"C#\" Service=\"{ns}Made\" Factory=\"{ns}Factory\" %>",
                 ["CodeEndpoint.svc"] = $"<%@ ServiceHost Language=\"C#\" Service=\"{ns}CodeMade\" Factory=\"{ns}CodeEndpointFactory\" %>",
                 ["Twice.svc"] = $"<%@ ServiceHost Language=\"C#\" Service=\"{ns}TwiceMade\" Factory=\"System.ServiceModel.Activation.WebServiceHostFactory\" %>",
+                ["Single.svc"] = $"<%@ ServiceHost Language=\"C#\" Service=\"{ns}Single\" Factory=\"{ns}SingleFactory\" %>",
                 ["Missing.svc"] = $"<%@ ServiceHost Language=\"C#\" Service=\"{ns}RestAllowed\" Factory=\"{ns}NoSuchFactory\" %>",
             };
             foreach (var (name, text) in svc) File.WriteAllText(Path.Combine(root, name), text);
@@ -350,7 +373,7 @@ namespace FrameworkOnCore.Runtime.Tests.Hosting
             var builder = WebApplication.CreateBuilder(new WebApplicationOptions { ContentRootPath = root, Args = Array.Empty<string>() });
             builder.Logging.ClearProviders();
             builder.WebHost.UseKestrel(options => options.Listen(IPAddress.Loopback, port));
-            builder.WebHost.UseUrls($"http://127.0.0.1:{port}");
+            builder.Configuration["urls"] = $"http://127.0.0.1:{port}";
             builder.Services.AddWebFormsServiceModel();
             var app = builder.Build();
             app.UseWebFormsServiceModel(root);

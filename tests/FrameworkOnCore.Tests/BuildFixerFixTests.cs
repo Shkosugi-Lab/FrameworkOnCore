@@ -51,7 +51,7 @@ public sealed class BuildFixerFixTests : IDisposable
         Imports System
 
         Public Class Widget
-            Inherits System.Data.Services.Client.DataServiceContext
+            Inherits System.Data.Services.DataServiceHost
 
             Private ReadOnly canvas As Object = New Missing.Canvas()
 
@@ -195,7 +195,7 @@ public sealed class BuildFixerFixTests : IDisposable
 
         namespace App
         {
-            public class Widget : System.Data.Services.Client.DataServiceContext
+            public class Widget : System.Data.Services.DataServiceHost
             {
                 readonly object canvas = new Missing.Canvas();
 
@@ -221,7 +221,7 @@ public sealed class BuildFixerFixTests : IDisposable
 
         var written = File.ReadAllText(file);
         Assert.DoesNotContain("Missing.Things", written);
-        Assert.DoesNotContain("DataServiceContext", written);
+        Assert.DoesNotContain("DataServiceHost", written);
         Assert.Matches(@"readonly object canvas\s*;", written);
         Assert.Contains("throw new global::System.PlatformNotSupportedException(", written);
         // The override's error comes once the base is gone (the next build's): the next round.

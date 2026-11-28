@@ -63,6 +63,10 @@
       { "id": "port", "title": "移植版を使う", "description": "referencesource から移植した System.Data.Linq を使います。", "detail": "referencesource(MIT)から移植した System.Data.Linq(パッケージ FrameworkOnCore.Data.Linq)", "default": true },
       { "id": "none", "title": "対応しない", "description": "スタブになります。DLL が参照する場合(MVC のモデル バインドなど)も例外になります。", "detail": "スタブ。DLL が参照する場合(System.Web.Mvc のモデルバインドなど)も例外になる" }
     ],
+    "wcf-data-services-client": [
+      { "id": "port", "title": "移植版を使う", "description": "OData .NET から移植した WCF Data Services のクライアントを使います。", "detail": "OData .NET の maintenance-5.x(MIT)から移植した Microsoft.Data.Services.Client 5.8.5 と、System.Data.Services.Client 4.0 の転送用アセンブリ(パッケージ FrameworkOnCore.Data.Services.Client)", "default": true },
+      { "id": "none", "title": "対応しない", "description": "スタブになります(OData のサービスを呼ぶ所は例外)。", "detail": "スタブ。DLL が参照する場合も例外になる" }
+    ],
     "dll-references": [
       { "id": "retarget", "title": "参照先を書き換える", "description": "DLL の参照先を .NET 10 で型がある所に書き換えます。書き換えた DLL は出力の foc-retargeted に入ります。", "detail": "ソースの無い DLL が「アセンブリ + 型名」で参照する型のうち、.NET 10 では別のアセンブリにあるもの(FrameworkOnCore の System.Web にある CallContext など)へ、変換器が DLL の参照先を付け替える。型はあってメンバーが無いものは、互換アセンブリの拡張メンバーの呼び出しに置き換える。DLL はそのまま動く(書き換えた DLL は出力の foc-retargeted)", "default": true },
       { "id": "none", "title": "対応しない", "description": "DLL は元のまま。その型を使う所で TypeLoadException・MissingMethodException になります。", "detail": "DLL は元のまま。その型やメンバーを使うところで、実行時に TypeLoadException・MissingMethodException になる" }
@@ -243,11 +247,17 @@
       "detail": "変換器: EF6(パッケージ)に移し、名前空間を書き換える"
     },
     {
-      "id": "wcf-data-services", "title": "WCF Data Services(OData)",
-      "match": { "assemblies": [ "System.Data.Services.Client", "System.Data.Services" ] },
-      "note": "WCF Data Services は .NET 10 になく、変換は対応していません。使っている部分は作り直しが必要です。",
-      "detail": ".NET に無い",
-      "todo": "OData のサービスとクライアントを作り直します(サービスは ASP.NET Core OData、クライアントは Microsoft.OData.Client など)。"
+      "id": "wcf-data-services-client", "title": "WCF Data Services のクライアント(DataServiceContext)",
+      "match": { "assemblies": [ "System.Data.Services.Client", "Microsoft.Data.Services.Client" ] },
+      "note": "OData のサービスを呼ぶ WCF Data Services のクライアントは .NET 10 にありません。移植版を使います(サービス参照の DataServiceContext、Azure Storage のテーブルなど)。",
+      "detail": "OData .NET の maintenance-5.x(MIT)から移植済み: パッケージ FrameworkOnCore.Data.Services.Client(Microsoft.Data.Services.Client 5.8.5 の .NET Framework 版と同じく同期の Execute・SaveChanges・Timeout がある。.NET Framework の System.Data.Services.Client 4.0 はその型を移植版へ転送するアセンブリ)。4.0 を使うアプリも 5.x の動き($filter の括弧、Atom の書き方など。サービスは同じに受け付ける)。パッケージ Microsoft.Data.Services.Client も同じ移植版に替える"
+    },
+    {
+      "id": "wcf-data-services", "title": "WCF Data Services のサービス(DataService)",
+      "match": { "assemblies": [ "System.Data.Services", "Microsoft.Data.Services" ] },
+      "note": "OData のサービスを作る WCF Data Services は .NET 10 になく、変換は対応していません。使っている部分は作り直しが必要です。",
+      "detail": ".NET に無い(クライアントは移植済み: wcf-data-services-client)",
+      "todo": "OData のサービスを作り直します(ASP.NET Core OData など)。"
     },
     {
       "id": "mobile-controls", "title": "モバイル コントロール(System.Web.Mobile)",

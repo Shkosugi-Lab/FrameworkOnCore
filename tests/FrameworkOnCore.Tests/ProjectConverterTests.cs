@@ -382,6 +382,33 @@ public sealed class ProjectConverterTests : IDisposable
         Assert.Null(reference.Attribute("Version"));
     }
 
+    [Fact] // WCF Data Services' client: the 5.x package (nop 3.90's, for Microsoft.WindowsAzure.Storage) and .NET Framework's 4.0
+           // assembly (be's and mojo's service references) both FrameworkOnCore's port; ODataLib and the rest raised to its 5.8.5
+    public void The_WCF_Data_Services_client_is_the_port()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        Write(@"Package\Class1.cs", "public class Class1 { }");
+        Write(@"Package\Package.csproj", SdkProject("""
+                <PackageReference Include="Microsoft.Data.Services.Client" Version="5.8.2" />
+                <PackageReference Include="Microsoft.Data.OData" Version="5.8.2" />
+                <PackageReference Include="Microsoft.Data.Edm" Version="5.8.2" />
+                <PackageReference Include="System.Spatial" Version="5.8.2" />
+            """));
+        Write(@"Framework\Class1.cs", "public class Class1 { }");
+        Write(@"Framework\Framework.csproj", SdkProject("""    <Reference Include="System.Data.Services.Client" />"""));
+        var (converter, report) = Converter();
+        converter.Convert(Path.Combine(Source, Local(@"Package\Package.csproj")), isWeb: false);
+        converter.Convert(Path.Combine(Source, Local(@"Framework\Framework.csproj")), isWeb: false);
+
+        var version = RewriteHarness.Rules.FrameworkOnCoreVersion;
+        var package = PackageItems(Target(Output, @"Package\Package.csproj"));
+        Assert.Contains($"FrameworkOnCore.Data.Services.Client {version}   ", package);
+        Assert.DoesNotContain(package, p => p.StartsWith("Microsoft.Data.Services.Client ", StringComparison.Ordinal));
+        foreach (var id in new[] { "Microsoft.Data.OData", "Microsoft.Data.Edm", "System.Spatial" }) Assert.Contains($"{id} 5.8.5   ", package);
+        Assert.Contains($"FrameworkOnCore.Data.Services.Client {version}   ", PackageItems(Target(Output, @"Framework\Framework.csproj")));
+        Assert.DoesNotContain(report.Entries, e => e.Kind == Report.Kind.Unsupported && e.Text.Contains("System.Data.Services.Client", StringComparison.Ordinal));
+    }
+
     [Fact] // the web project SDK-style: FrameworkOnCore's web packages, CoreWCF's for its services, web.config's assemblies' packages
     public void An_sdk_style_web_project_gets_the_web_packages()
     {

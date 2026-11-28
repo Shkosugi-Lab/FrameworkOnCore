@@ -26,6 +26,11 @@
     <EmbeddedResource Include="catalog\components.en.json" LogicalName="components.en.json" WithCulture="false" />
   </ItemGroup>
   <ItemGroup>
+    <!-- Where the code depends on what .NET's runtime does otherwise (FOC1101 and on): run on the original's sources, each finding
+         an API of its component (catalog/components.json "diagnostics"). -->
+    <ProjectReference Include="..\FrameworkOnCore.BehaviorAnalyzers\FrameworkOnCore.BehaviorAnalyzers.csproj" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="FrameworkOnCore.Tests" />
   </ItemGroup>
 </Project>

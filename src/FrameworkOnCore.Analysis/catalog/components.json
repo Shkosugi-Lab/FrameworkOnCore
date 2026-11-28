@@ -1,5 +1,5 @@
 {
-  "$comment": "The components the user chooses for (ApiAnalyzer). An API belongs to the first component whose match holds: assemblies (.NET Framework's), namespaces (and those under them), types (full names, without generic arity), members (Type.Member, any signature, or a documentation id). An API no component matches is its assembly's (\"fw:System.Xml\"). status: what is known that .NET's attributes do not say (Behavior: it works differently; Throws); force: the component's status whatever .NET has (an API that is not an API of .NET: a delegate's BeginInvoke). note: what it is and what the conversion does with it, in plain words, for whoever decides the migration (Studio's page; options' description likewise); detail: the same for developers (the APIs, the converter's replacements, .NET's behavior: the analysis' report).",
+  "$comment": "The components the user chooses for (ApiAnalyzer). An API belongs to the first component whose match holds: assemblies (.NET Framework's), namespaces (and those under them), types (full names, without generic arity), members (Type.Member, any signature, or a documentation id), diagnostics (FrameworkOnCore.BehaviorAnalyzers' findings: FOC1101 ..., each diagnostic's one API of the component, named by \"diagnostics\" below). An API no component matches is its assembly's (\"fw:System.Xml\"). status: what is known that .NET's attributes do not say (Behavior: it works differently; Throws); force: the component's status whatever .NET has (an API that is not an API of .NET: a delegate's BeginInvoke). note: what it is and what the conversion does with it, in plain words, for whoever decides the migration (Studio's page; options' description likewise); detail: the same for developers (the APIs, the converter's replacements, .NET's behavior: the analysis' report).",
   "version": 1,
   "$comment_throwingObsoletions": ".NET's obsoletions whose members throw PlatformNotSupportedException (on every platform), not only warn.",
   "throwingObsoletions": {
@@ -169,6 +169,16 @@
       ]
     }
   ],
+  "$comment_diagnostics": "What each diagnostic of FrameworkOnCore.BehaviorAnalyzers finds (where the code depends on what .NET does otherwise), in plain words: the name of its findings as an API of the component whose match.diagnostics lists it.",
+  "diagnostics": {
+    "FOC1101": "例外のメッセージを決まった文と比べる",
+    "FOC1102": "文字列の GetHashCode の値を使う",
+    "FOC1103": "文字列がキーの Hashtable を順に回して出す",
+    "FOC1104": "Linux と Windows で無視される文字が違う文字列の検索・比較",
+    "FOC1105": "SecurityProtocol に SSL 3.0 を入れる",
+    "FOC1106": "HttpClient・WCF に効かない証明書の確認の設定",
+    "FOC1107": "DataTable の式で値を文字列にする"
+  },
   "components": [
     {
       "id": "thread-abort", "title": "スレッドの中断(Thread.Abort / ResetAbort)",
@@ -205,6 +215,60 @@
       "match": { "members": [ "System.Globalization.CultureInfo.DisplayName" ] }, "status": "Behavior",
       "note": "言語パックのあるサーバーでは、Calendar・Login・エラー画面などの ASP.NET の文言が日本語でした。.NET 10 には言語パックがありません。既定のまま変換すれば、FrameworkOnCore の翻訳で同じ言語にします。",
       "detail": "言語パックのあるサーバー(日本語の Windows では普通 ja)では、UI カルチャがその言語のとき System.Web のテキストがその言語になる(Calendar の「カレンダー」「先月へ移動」、Login の「ユーザー名:」、Wizard の「次へ」、GridView の「編集」、エラーページ)。.NET には言語パックがない。変換器: FrameworkOnCore 独自の訳(translations/)を、アプリの設定「言語パック」で選んだ言語(既定は元のサーバーに言語パックがあった言語)で使う(Microsoft の言語パックは使用許諾が Windows 以外への配布を禁じるので、Windows だけに配置するときに選んだ場合だけ)。CultureInfo.DisplayName(.NET は Windows の表示言語の名前)は、訳のある言語ならその言語、ほかは元のサーバーの英語名に(FrameworkCultures)"
+    },
+    {
+      "id": "exception-messages",
+      "title": "例外のメッセージの文",
+      "match": {"members": ["System.Exception.Message"], "diagnostics": ["FOC1101"]},
+      "status": "Behavior",
+      "note": ".NET 10 の例外のメッセージは .NET Framework と文が違い、英語だけです(.NET Framework は言語パックで日本語でした。例: 「入力文字列の形式が正しくありません。」が「The input string 'abc' was not in a correct format.」になります)。画面やログに出すだけなら、文が変わるだけです。メッセージの文を決まった文と比べている所は、動きが変わります。",
+      "detail": ".NET の例外のメッセージ(System.Private.CoreLib などの文言)は値を入れ(The input string 'abc' was not in a correct format.)、引数名を (Parameter 'x') と書き、英語のみ(.NET Framework は言語パックの言語)。System.Web の文言は FrameworkOnCore が .NET Framework と同じに出す。FOC1101: .NET の例外の Message を決まった文と比べる所(==、Equals、Contains、StartsWith、IndexOf、Regex、switch、VB の = と Like。アプリ自身の例外の型、ライブラリ・データベース・System.Web・COM・WCF の例外、アプリが自分で例外に渡した文は除く)",
+      "todo": "例外のメッセージの文で処理を分けている所(ex.Message == \"...\" や ex.Message.Contains(\"...\"))は、.NET 10 では一致しなくなります。例外の型(catch (FormatException ex) など)で分けるか、先に値を確かめる書き方(int.TryParse など)に書き換えます。"
+    },
+    {
+      "id": "string-hash",
+      "title": "文字列のハッシュ値と Hashtable の順番",
+      "match": {"diagnostics": ["FOC1102", "FOC1103"]},
+      "status": "Behavior",
+      "note": ".NET 10 では文字列の GetHashCode の値が、アプリを起動するたびに変わります(.NET Framework はいつも同じでした)。そのため、その値を保存している所や、文字列がキーの Hashtable の中身を順に画面やファイルに出している所は、結果が変わります(Hashtable の順番も起動のたびに変わります)。",
+      "detail": ".NET は文字列のハッシュをプロセスごとにランダムにする。FOC1102: string.GetHashCode・StringComparer の GetHashCode の値を使う所(GetHashCode の実装の中と、ハッシュどうしの比較は除く)。FOC1103: 文字列がキーの Hashtable・StringDictionary・HybridDictionary・ConcurrentDictionary<string, T> を順に回して書く・リストに足す・yield する所、string.Join・First・Take・DataSource(キーが文字列だとコードからわかるものだけ。後で並べ替えるリスト、別の辞書に移すものは除く。Dictionary・HashSet は追加した順のままなので対象外)",
+      "todo": "GetHashCode の値をファイル名・キャッシュのキー・データベースなどに使っている所は、起動しても変わらない値(SHA-256 などのハッシュ、元の文字列そのもの)に替えます。Hashtable の順番のまま画面やファイルに出している所は、キーで並べ替えてから出す(OrderBy、SortedList)か、追加した順を保つ Dictionary に替えます。"
+    },
+    {
+      "id": "linux-collation",
+      "title": "Linux の文字列の比較(無視される文字)",
+      "match": {"diagnostics": ["FOC1104"]},
+      "status": "Behavior",
+      "note": "Linux では、文字列の検索・比較(IndexOf・StartsWith・string.Compare など)で無視される文字が Windows と違います。たとえば \"abc\".IndexOf(\"\\0\") は Windows では -1、Linux では 0 です。Windows のサーバーに置くなら .NET Framework と同じに動きます。",
+      "detail": ".NET は Linux では ICU で照合し、Windows では(変換後も)NLS で照合する。ICU は制御文字(U+0000-U+0008 など)・U+200B などを無視し、NLS は自分の表に無い新しい文字(₽ U+20BD など)を無視する(.NET 10 の ICU と NLS で測った文字の表)。FOC1104: カルチャを使う検索・比較(IndexOf(string)、LastIndexOf、StartsWith、EndsWith、CompareTo、string.Compare、CompareInfo、VB の InStr・StrComp の CompareMethod.Text)に、そのような文字を含む文字列を書いた所。char の IndexOf・Ordinal の比較・Contains は対象外",
+      "todo": "見えない文字(\\0 など)を探したり比べたりしている所は、StringComparison.Ordinal を付けるか(s.IndexOf(\"\\0\", StringComparison.Ordinal))、char で探します(s.IndexOf('\\0'))。"
+    },
+    {
+      "id": "tls-settings",
+      "title": "TLS の設定(ServicePointManager)",
+      "match": {"diagnostics": ["FOC1105", "FOC1106"]},
+      "status": "Behavior",
+      "note": ".NET 10 では、ServicePointManager.SecurityProtocol に SSL 3.0 を入れると例外になります。また、証明書の確認を変える設定(ServerCertificateValidationCallback)は HttpClient と WCF のクライアントには効きません。",
+      "detail": "FOC1105: SecurityProtocol に SecurityProtocolType.Ssl3 を入れる所(.NET は NotSupportedException。使えるのは TLS 1.0-1.3 と SystemDefault)。FOC1106: ServerCertificateValidationCallback を設定していて、同じプロジェクトで HttpClient・WCF のクライアントを作っている所(.NET の HttpClient・WCF は ServicePointManager を見ない。WebRequest・WebClient は見る)",
+      "todo": "SecurityProtocol に Ssl3 を入れている行は消すか、SecurityProtocolType.Tls12 だけにします(.NET 10 は何も書かなくても TLS 1.2・1.3 を使います)。証明書の確認を変えている所は、HttpClient なら HttpClientHandler の ServerCertificateCustomValidationCallback に、WCF のクライアントなら ClientCredentials.ServiceCertificate.SslCertificateAuthentication に移します。"
+    },
+    {
+      "id": "data-expressions",
+      "title": "DataTable の式の中の double",
+      "match": {"diagnostics": ["FOC1107"]},
+      "status": "Behavior",
+      "note": "DataTable の式(計算列・RowFilter・Select・Compute)の中で数値を文字列にすると、.NET 10 では double が .NET Framework と違う桁で書かれます(0.1 + 0.2 が 0.30000000000000004)。System.Data が自分で書くので、アプリのコードの置き換えでは直りません。",
+      "detail": "FOC1107: 式に Convert(列, 'System.String') を書いた所(列が double・float のときに違う。.NET は往復できる最短の桁、.NET Framework は 15 桁)。変換器の FrameworkNumbers の置き換えは System.Data の中には届かない",
+      "todo": "式の中で文字列にせず、値を取り出してからアプリのコードで文字列にします(row[\"Amount\"].ToString() などは、変換で .NET Framework と同じ書き方に置き換わります)。比べるなら、文字列ではなく数値の範囲で比べます。"
+    },
+    {
+      "id": "text-elements",
+      "title": "文字の区切り(StringInfo)",
+      "match": {"members": ["System.Globalization.StringInfo.LengthInTextElements", "System.Globalization.StringInfo.GetTextElementEnumerator", "System.Globalization.StringInfo.SubstringByTextElements", "System.Globalization.StringInfo.ParseCombiningCharacters", "System.Globalization.StringInfo.GetNextTextElement"]},
+      "status": "Behavior",
+      "note": ".NET 10 は新しい Unicode の決まりで文字を区切ります(絵文字の組み合わせや国旗が 1 文字になります)。StringInfo で文字数を数えたり切り出したりしている所は、結果が変わることがあります。",
+      "detail": ".NET 5 から StringInfo は拡張書記素クラスター(UAX #29)で区切る(👨‍👩‍👧 や 🇯🇵 が 1 つ、\\r\\n が 1 つ。.NET Framework は結合文字だけをまとめた)",
+      "todo": "文字数の上限を確かめている所(名前は 10 文字まで、など)は、絵文字を含む入力で数が変わります。決まりとして困らないか確かめます。"
     },
     {
       "id": "code-pages", "title": "コードページ(Shift_JIS・EUC-JP など)",

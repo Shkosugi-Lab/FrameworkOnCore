@@ -8,6 +8,7 @@
     "Raised entries": 0,
     "Iis entries": 0,
     "Unsupported entries": 6,
+    "Behavior entries": 0,
     "Stub entries": 4,
     "Platform entries": 0,
     "Project entries": 7
@@ -115,6 +116,7 @@
       "ProbeEmit.cs:21: SYSLIB0003 (throws or goes at run time): 'AppDomain.PermissionSet' is obsolete: 'Code Access Security is not supported or honored by the runtime.' (https://aka.ms/dotnet-warnings/SYSLIB0003)",
       "ProbeEmit.cs:45: SYSLIB0003 (throws or goes at run time): 'SecurityPermissionFlag' is obsolete: 'Code Access Security is not supported or honored by the runtime.' (https://aka.ms/dotnet-warnings/SYSLIB0003)"
     ],
+    "Behavior": [],
     "Stub": [
       "ProbeEmit.cs:54 SimpleMemberAccessExpression: AssemblyBuilderAccess.RunAndSave -> System.Reflection.Emit.AssemblyBuilderAccess.Run (CS0117: .NET's dynamic assemblies are not saved (RunAndSave saved them to look at them): Run)",
       "ProbeEmit.cs:62 Save(): body throws PlatformNotSupportedException (CS1061: 'AssemblyBuilder' does not contain a definition for 'Save' and no accessible extension method 'Save' accepting a first argument of type 'AssemblyBuilder' could be found (are you missing a using directive or an assembly reference?))",

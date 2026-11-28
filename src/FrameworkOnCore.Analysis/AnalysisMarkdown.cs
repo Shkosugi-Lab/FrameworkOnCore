@@ -48,7 +48,7 @@ public static class AnalysisMarkdown
         {
             // The report is the developers': each option's and the component's detail with the plain words.
             var options = string.Join("<br>", c.Options.Select(o => $"{(o.Default ? "★" : o.Planned ? "☆" : "・")}{o.Id}: {o.Title}{(o.Detail != null ? "(" + o.Detail + ")" : "")}"));
-            var note = string.Join("<br>", new[] { c.Note, c.Detail }.Where(n => !string.IsNullOrEmpty(n)));
+            var note = string.Join("<br>", new[] { c.Note, c.Detail, c.Todo != null ? "すること: " + c.Todo : null }.Where(n => !string.IsNullOrEmpty(n)));
             text.AppendLine($"| {Cell(c.Title)}<br>`{c.Id}` | {Label(c.Status)} | {c.AttentionApis} | {c.AttentionCount} | {c.Apis} | {c.Count} | {c.Files} | {c.BinaryReferences} | {Cell(options)} | {Cell(note)} |");
         }
         text.AppendLine();
@@ -69,7 +69,12 @@ public static class AnalysisMarkdown
                 var place = a.Places.FirstOrDefault();
                 var binaries = a.Binaries is { Count: > 0 } b ? string.Join(", ", b.Take(3).Select(x => Path.GetFileName(x.File))) + (b.Count > 3 ? $" ほか {b.Count - 3}" : "") : "";
                 var detail = a.Obsolete ?? a.Note;
-                text.AppendLine($"| `{Cell(a.Name)}` | {Label(a.Status)}{(detail != null ? "<br>" + Cell(Shorten(detail, 100)) : "")} | {a.Count} | {(place != null ? $"{Cell(place.File)}:{place.Line}" + (a.Files.Count > 1 ? $" ほか {a.Files.Count - 1} ファイル" : "") : "")} | {Cell(binaries)} |");
+                // A pattern's findings (FOC1101 ...): each one a place to look at, the first ones listed; its name is words, not code.
+                var pattern = a.Kind == "Pattern";
+                var where = pattern
+                    ? string.Join("、", a.Places.Take(8).Select(p => $"{Cell(p.File)}:{p.Line}")) + (a.Count > 8 ? $" ほか {a.Count - Math.Min(8, a.Places.Count)} 箇所" : "")
+                    : place != null ? $"{Cell(place.File)}:{place.Line}" + (a.Files.Count > 1 ? $" ほか {a.Files.Count - 1} ファイル" : "") : "";
+                text.AppendLine($"| {(pattern ? Cell(a.Name) : $"`{Cell(a.Name)}`")} | {Label(a.Status)}{(detail != null ? "<br>" + Cell(Shorten(detail, 100)) : "")} | {a.Count} | {where} | {Cell(binaries)} |");
             }
             if (apis.Count > apisPerComponent) text.AppendLine($"| ほか {apis.Count - apisPerComponent} 件 | | {apis.Skip(apisPerComponent).Sum(a => a.Count)} | | |");
             text.AppendLine();

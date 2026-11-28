@@ -21,6 +21,11 @@ public sealed class Report
         Iis,
         /// <summary>A package moved to a higher major version than the code was written for (PackageRaises).</summary>
         Raised,
+        /// <summary>
+        /// Code that depends on what .NET's own runtime does otherwise than .NET Framework (FrameworkOnCore.BehaviorAnalyzers:
+        /// an exception's message compared, a string's hash code kept): not changed, for the developers to look at.
+        /// </summary>
+        Behavior,
     }
 
     public sealed record Entry(Kind Kind, string Subject, string Text);
@@ -32,7 +37,7 @@ public sealed class Report
     {
         entries.Add(new Entry(kind, subject, text));
         // The stubs are many: in the report only (the build rounds print their count); the IIS features the host has too.
-        if (kind is not (Kind.Stub or Kind.Platform) && !(kind == Kind.Iis && !text.StartsWith("未対応", StringComparison.Ordinal))) Console.WriteLine($"  [{kind}] {subject}: {text}");
+        if (kind is not (Kind.Stub or Kind.Platform or Kind.Behavior) && !(kind == Kind.Iis && !text.StartsWith("未対応", StringComparison.Ordinal))) Console.WriteLine($"  [{kind}] {subject}: {text}");
     }
 
     /// <summary>The report's sections, in their order: each kind's heading (SnapshotCommand reads them back).</summary>
@@ -42,6 +47,7 @@ public sealed class Report
         (Kind.Raised, "パッケージの大きな版上げ(コードは前の版に合わせて書かれている)"),
         (Kind.Iis, "IIS の機能(元のサーバーと web.config の設定。未対応のものは変換後に効かない)"),
         (Kind.Unsupported, ".NET に無い、または Windows 専用の API"),
+        (Kind.Behavior, ".NET では結果が変わる書き方(変換では変えない。ソースを確かめる)"),
         (Kind.Stub, "コンパイルのために変えたソース(スタブ・削除)"),
         (Kind.Platform, "Linux で動かすために変えたソース(Windows のパス)"),
         (Kind.Project, "プロジェクトとパッケージ"),

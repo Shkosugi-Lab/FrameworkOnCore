@@ -16,7 +16,11 @@ public sealed class Catalog
     /// work (on Linux), in plain words (Studio's page).</param>
     public sealed record Component(string Id, string Title, ApiStatus? Status, bool Force, string? Note,
         IReadOnlyList<string> Assemblies, IReadOnlyList<string> Namespaces, IReadOnlyList<string> Types, IReadOnlyList<string> Members,
-        bool DelegateAsync, string? Detail = null, string? Todo = null);
+        bool DelegateAsync, string? Detail = null, string? Todo = null)
+    {
+        /// <summary>The diagnostics of FrameworkOnCore.BehaviorAnalyzers (FOC1101 ...) whose findings are its (ApiKey.Pattern).</summary>
+        public IReadOnlyList<string> Diagnostics { get; init; } = [];
+    }
 
     public int Version { get; }
     public IReadOnlyList<Component> Components { get; }
@@ -24,6 +28,11 @@ public sealed class Catalog
     public IReadOnlyDictionary<string, string> ThrowingObsoletions { get; }
     /// <summary>The application's choices that are no API's (file names' case on Linux).</summary>
     public IReadOnlyList<Setting> Settings { get; }
+    /// <summary>
+    /// What each diagnostic of FrameworkOnCore.BehaviorAnalyzers finds, in plain words (a finding's name, as an API's:
+    /// "例外のメッセージを決まった文と比べる"): diagnostic id -> name.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> Diagnostics { get; private init; } = new Dictionary<string, string>();
     readonly IReadOnlyDictionary<string, IReadOnlyList<ComponentOption>> options;
     readonly ComponentOption none;
 
@@ -57,7 +66,10 @@ public sealed class Catalog
                 List(match, "assemblies"), List(match, "namespaces"), List(match, "types"), List(match, "members"),
                 match.TryGetProperty("delegateAsync", out var delegates) && delegates.GetBoolean(),
                 c.TryGetProperty("detail", out var detail) ? detail.GetString() : null,
-                c.TryGetProperty("todo", out var todo) ? todo.GetString() : null);
+                c.TryGetProperty("todo", out var todo) ? todo.GetString() : null)
+            {
+                Diagnostics = List(match, "diagnostics"),
+            };
         }).ToList();
         var throwing = root.GetProperty("throwingObsoletions").EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString()!);
         static ComponentOption Option(JsonElement o) => new(o.GetProperty("id").GetString()!, o.GetProperty("title").GetString()!,
@@ -75,8 +87,15 @@ public sealed class Catalog
                     : [],
             }).ToList()
             : [];
-        return new Catalog(root.GetProperty("version").GetInt32(), components, throwing, options, Option(root.GetProperty("noneOption")), settings);
+        return new Catalog(root.GetProperty("version").GetInt32(), components, throwing, options, Option(root.GetProperty("noneOption")), settings)
+        {
+            Diagnostics = Names(root),
+        };
     }
+
+    // "diagnostics": { "FOC1101": "...", ... }.
+    static Dictionary<string, string> Names(JsonElement root) =>
+        root.TryGetProperty("diagnostics", out var names) ? names.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString()!, StringComparer.Ordinal) : new(StringComparer.Ordinal);
 
     /// <summary>The catalog this assembly has.</summary>
     public static Catalog Default()
@@ -117,7 +136,11 @@ public sealed class Catalog
         }).ToList();
         var componentTexts = en.TryGetProperty("components", out var ct) ? ct : default;
         var englishComponents = Components.Select(c => c with { Title = Text(componentTexts, c.Id, "title") ?? c.Title, Note = Text(componentTexts, c.Id, "note") ?? c.Note, Detail = Text(componentTexts, c.Id, "detail") ?? c.Detail, Todo = Text(componentTexts, c.Id, "todo") ?? c.Todo }).ToList();
-        return new Catalog(Version, englishComponents, ThrowingObsoletions, englishOptions, englishNone, englishSettings);
+        var englishNames = Names(en);
+        return new Catalog(Version, englishComponents, ThrowingObsoletions, englishOptions, englishNone, englishSettings)
+        {
+            Diagnostics = Diagnostics.ToDictionary(p => p.Key, p => englishNames.TryGetValue(p.Key, out var name) ? name : p.Value, StringComparer.Ordinal),
+        };
     }
 
     /// <summary>The component of an API: the first that matches, or its assembly's ("fw:System.Xml").</summary>
@@ -132,6 +155,7 @@ public sealed class Catalog
 
     static bool Matches(Component c, ApiKey api)
     {
+        if (api.Pattern != null) return c.Diagnostics.Contains(api.Pattern, StringComparer.Ordinal);
         if (c.DelegateAsync && (api.Id == ApiKey.DelegateBeginInvoke.Id || api.Id == ApiKey.DelegateEndInvoke.Id)) return true;
         if (c.Assemblies.Contains(api.Assembly, StringComparer.OrdinalIgnoreCase)) return true;
         if (c.Namespaces.Any(n => api.Namespace == n || api.Namespace.StartsWith(n + ".", StringComparison.Ordinal))) return true;
@@ -175,6 +199,17 @@ public sealed record ApiKey(string Id, string Assembly, string Namespace, string
     /// <summary>A delegate's BeginInvoke / EndInvoke: a method of the application's delegate type, the runtime's (not an API of .NET).</summary>
     public static readonly ApiKey DelegateBeginInvoke = new("M:System.Delegate.BeginInvoke", "mscorlib", "System", "System.Delegate", "BeginInvoke");
     public static readonly ApiKey DelegateEndInvoke = new("M:System.Delegate.EndInvoke", "mscorlib", "System", "System.Delegate", "EndInvoke");
+
+    /// <summary>
+    /// A diagnostic of FrameworkOnCore.BehaviorAnalyzers (FOC1101): its findings, where the code depends on what .NET does
+    /// otherwise, counted as one API ("!:FOC1101", kind Pattern) of the component that lists it (match.diagnostics), under the
+    /// assembly and namespace of the API it is about (mscorlib, System).
+    /// </summary>
+    public static ApiKey ForPattern(string diagnostic, string assembly, string @namespace) =>
+        new("!:" + diagnostic, assembly, @namespace, "!" + diagnostic, null) { Pattern = diagnostic };
+
+    /// <summary>The diagnostic this key is the findings of (ForPattern), or null for an API.</summary>
+    public string? Pattern { get; init; }
 
     /// <summary>The key of a documentation id; the namespace when it is not known (from metadata): the type's without its last name.</summary>
     public static ApiKey From(string id, string assembly, string? @namespace = null)

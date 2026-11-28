@@ -8,6 +8,7 @@
     "Raised entries": 0,
     "Iis entries": 0,
     "Unsupported entries": 3,
+    "Behavior entries": 0,
     "Stub entries": 5,
     "Platform entries": 0,
     "Project entries": 8
@@ -118,6 +119,7 @@
       "Default.aspx.cs:80: SYSLIB0014 (throws or goes at run time): 'WebClient.WebClient()' is obsolete: 'WebRequest, HttpWebRequest, ServicePoint, and WebClient are obsolete. Use HttpClient instead.' (https://aka.ms/dotnet-warnings/SYSLIB0014)",
       "Microsoft.CodeAnalysis.Workspaces.dll: type references that neither .NET 10 nor the application has (6; TypeLoadException where they are used): [SQLitePCLRaw.core]SQLitePCL.sqlite3, [SQLitePCLRaw.core]SQLitePCL.sqlite3_stmt, [SQLitePCLRaw.core]SQLitePCL.utf8z, [SQLitePCLRaw.core]SQLitePCL.sqlite3_blob, [SQLitePCLRaw.batteries_v2]SQLitePCL.Batteries_V2, [SQLitePCLRaw.core]SQLitePCL.raw"
     ],
+    "Behavior": [],
     "Stub": [
       "Ajax.svc.cs:5: System.ServiceModel.Web -> CoreWCF.Web (WCF's service side, which .NET's WCF (the client) has not, is CoreWCF's (its contracts' attributes, ServiceContract and OperationContract, are taken as they are))",
       "Calculator.svc.cs: using ConcurrencyMode = global::CoreWCF.ConcurrencyMode added (a type the package moved)",

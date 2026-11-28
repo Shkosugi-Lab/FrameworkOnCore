@@ -8,6 +8,7 @@
     "Raised entries": 0,
     "Iis entries": 0,
     "Unsupported entries": 3,
+    "Behavior entries": 0,
     "Stub entries": 0,
     "Platform entries": 87,
     "Project entries": 8
@@ -119,6 +120,7 @@
       "Serialization.aspx.cs:166: SYSLIB0013 (throws or goes at run time): 'Uri.EscapeUriString(string)' is obsolete: 'Uri.EscapeUriString can corrupt the Uri string in some cases. Consider using Uri.EscapeDataString for query string components instead.' (https://aka.ms/dotnet-warnings/SYSLIB0013)",
       "Strings.aspx.cs:165: SYSLIB0001 (throws or goes at run time): 'Encoding.UTF7' is obsolete: 'The UTF-7 encoding is insecure and should not be used. Consider using UTF-8 instead.' (https://aka.ms/dotnet-warnings/SYSLIB0001)"
     ],
+    "Behavior": [],
     "Stub": [],
     "Platform": [
       "Bound.aspx.cs: 5 double/float made text -> FrameworkNumbers (FOC1008: .NET writes 0.1 + 0.2 as 0.30000000000000004, -0, 2.675 as N2 2.67; as .NET Framework: string concatenation x5)",

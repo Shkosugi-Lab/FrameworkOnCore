@@ -8,6 +8,7 @@
     "Raised entries": 0,
     "Iis entries": 1,
     "Unsupported entries": 2,
+    "Behavior entries": 0,
     "Stub entries": 0,
     "Platform entries": 6,
     "Project entries": 9
@@ -121,6 +122,7 @@
       "Microsoft.CodeAnalysis.Workspaces.dll: type references that neither .NET 10 nor the application has (6; TypeLoadException where they are used): [SQLitePCLRaw.core]SQLitePCL.sqlite3, [SQLitePCLRaw.core]SQLitePCL.sqlite3_stmt, [SQLitePCLRaw.core]SQLitePCL.utf8z, [SQLitePCLRaw.core]SQLitePCL.sqlite3_blob, [SQLitePCLRaw.batteries_v2]SQLitePCL.Batteries_V2, [SQLitePCLRaw.core]SQLitePCL.raw",
       "RuntimeProbe: uses System.Runtime.Serialization.Formatters: BinaryFormatter (removed from .NET, which throws): its unsupported compatibility package, allowed in the application (EnableUnsafeBinaryFormatterSerialization); deserializing untrusted data with it is unsafe, as on .NET Framework"
     ],
+    "Behavior": [],
     "Stub": [],
     "Platform": [
       "Encodings.aspx.cs:11: System.Text.Encoding.Default -> FrameworkOnCore.Platform.DefaultEncoding (.NET Framework's is the system's ANSI code page (Shift_JIS on Japanese Windows), .NET's UTF-8: as .NET Framework had it (Windows' ANSI code page; elsewhere the culture's, LANG))",

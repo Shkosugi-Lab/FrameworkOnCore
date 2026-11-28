@@ -1,5 +1,7 @@
 using Microsoft.CodeAnalysis;
+using System.Collections.Immutable;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Text;
 using Microsoft.CodeAnalysis.VisualBasic;
 
@@ -74,6 +76,7 @@ public sealed class ApiAnalyzer(TargetApis target, Catalog catalog, IEnumerable<
                 Interlocked.Add(ref calls, collector.FrameworkCalls);
                 foreach (var (name, count) in collector.UnresolvedNames) unresolvedNames.AddOrUpdate(name, count, (_, n) => n + count);
             });
+            Patterns(compilation, projectAssemblies, project.Name, sink);
             summaries.Add(new ProjectSummary(relative, project.Name, project.VisualBasic ? "VB" : "C#", project.Sources.Count, calls, unresolved, null,
                 unresolvedNames.OrderByDescending(n => n.Value).ThenBy(n => n.Key, StringComparer.Ordinal).Take(10).Select(n => new FileCount(n.Key, n.Value)).ToList()));
         }
@@ -104,7 +107,7 @@ public sealed class ApiAnalyzer(TargetApis target, Catalog catalog, IEnumerable<
                 g.Count(a => a.Status < ApiStatus.Available), g.Where(a => a.Status < ApiStatus.Available).Sum(a => a.Count),
                 g.Sum(a => a.Binaries?.Sum(b => b.Count) ?? 0),
                 g.SelectMany(a => sink.Apis[a.Id].Projects.Keys).Distinct().Order(StringComparer.Ordinal).ToList(),
-                component?.Note, catalog.OptionsOf(g.Key), g.Count(a => a.RetargetedTo != null), component?.Detail);
+                component?.Note, catalog.OptionsOf(g.Key), g.Count(a => a.RetargetedTo != null), component?.Detail, component?.Todo);
         }).OrderBy(c => c.Status).ThenByDescending(c => c.AttentionCount).ThenByDescending(c => c.BinaryReferences).ThenBy(c => c.Id, StringComparer.Ordinal).ToList();
 
         return new AnalysisResult
@@ -147,15 +150,54 @@ public sealed class ApiAnalyzer(TargetApis target, Catalog catalog, IEnumerable<
         return null;
     }
 
+    // Where the code depends on what .NET's runtime does otherwise than .NET Framework (FrameworkOnCore.BehaviorAnalyzers:
+    // an exception's message compared, a string's hash code kept): each finding a use of its diagnostic's pattern
+    // (ApiKey.ForPattern), at its place, under the assembly of the API it is about. The application's assemblies are told
+    // them as the converter's build tells them (FrameworkOnCoreApplicationAssemblies): their exceptions' messages are theirs.
+    void Patterns(Compilation compilation, IEnumerable<string> application, string project, UsageSink sink)
+    {
+        var options = new AnalyzerOptions(ImmutableArray<AdditionalText>.Empty, new PropertyOptions(new Dictionary<string, string>
+        {
+            ["build_property.FrameworkOnCoreApplicationAssemblies"] = string.Join(";", application.Select(Uri.EscapeDataString)),
+        }));
+        var diagnostics = compilation.WithAnalyzers(FrameworkOnCore.BehaviorAnalyzers.Differences.All(), options)
+            .GetAnalyzerDiagnosticsAsync().GetAwaiter().GetResult();
+        foreach (var d in diagnostics)
+        {
+            if (!d.Location.IsInSource || d.Location.SourceTree is not { } tree || tree.FilePath == GlobalUsingsFile) continue;
+            var key = ApiKey.ForPattern(d.Id, d.Properties.GetValueOrDefault(FrameworkOnCore.BehaviorAnalyzers.Differences.AssemblyProperty) ?? "mscorlib",
+                d.Properties.GetValueOrDefault(FrameworkOnCore.BehaviorAnalyzers.Differences.NamespaceProperty) ?? "System");
+            var name = catalog.Diagnostics.TryGetValue(d.Id, out var named) ? named : d.Descriptor.Title.ToString();
+            sink.Use(key, $"{d.Id}: {name}", "Pattern", project, sink.Relative(tree.FilePath), d.Location.GetLineSpan().StartLinePosition.Line + 1);
+        }
+    }
+
+    // The MSBuild properties the analyzers read (build_property.*), the same for every file.
+    sealed class PropertyOptions(IReadOnlyDictionary<string, string> values) : AnalyzerConfigOptionsProvider
+    {
+        readonly Values global = new(values);
+        public override AnalyzerConfigOptions GlobalOptions => global;
+        public override AnalyzerConfigOptions GetOptions(SyntaxTree tree) => Values.Empty;
+        public override AnalyzerConfigOptions GetOptions(AdditionalText textFile) => Values.Empty;
+
+        sealed class Values(IReadOnlyDictionary<string, string> values) : AnalyzerConfigOptions
+        {
+            public static readonly Values Empty = new(new Dictionary<string, string>());
+            public override bool TryGetValue(string key, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out string? value) => values.TryGetValue(key, out value);
+        }
+    }
+
     // An API's status on .NET: missing, throwing (an obsoletion the catalog knows throws), Windows only, what the catalog
     // says (Encoding.Default: Behavior), obsolete, available.
     ApiUsage Describe(UsageSink.Api api)
     {
         var (componentId, _, component) = catalog.ComponentOf(api.Key);
-        var info = component is { Force: true } ? null : target.Find(api.Key.Id);
+        var info = component is { Force: true } || api.Key.Pattern != null ? null : target.Find(api.Key.Id);
         ApiStatus status;
         string? note = null;
         if (component is { Force: true, Status: { } forced }) status = forced;
+        // A pattern's findings: there on .NET, and working otherwise (its component's status, if it says another).
+        else if (api.Key.Pattern != null) status = component?.Status ?? ApiStatus.Behavior;
         else if (info == null) status = ApiStatus.Missing;
         else if (info.ObsoleteId != null && catalog.ThrowingObsoletions.TryGetValue(info.ObsoleteId, out var throwing)) { status = ApiStatus.Throws; note = throwing; }
         else if (info.WindowsOnly) status = ApiStatus.WindowsOnly;

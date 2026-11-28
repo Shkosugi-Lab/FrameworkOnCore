@@ -79,7 +79,9 @@ public sealed record ComponentUsage(
     /// <summary>Its APIs whose references from DLLs the converter retargets (ApiUsage.RetargetedTo).</summary>
     int RetargetedApis = 0,
     /// <summary>The catalog's detail for developers (Note: in plain words, Studio's page).</summary>
-    string? Detail = null);
+    string? Detail = null,
+    /// <summary>What the developers do themselves, where the conversion does not (the catalog's todo).</summary>
+    string? Todo = null);
 
 /// <summary>An API of .NET Framework the application uses.</summary>
 public sealed record ApiUsage

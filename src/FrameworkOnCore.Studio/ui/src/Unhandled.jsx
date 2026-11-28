@@ -60,7 +60,7 @@ function UnhandledCard({ g, ctx, components }) {
         }>
         <SpaceBetween size="m">
           <div>
-            <Box variant="awsui-key-label">{t('unhandled.apis')}</Box>
+            <Box variant="awsui-key-label">{t(apis.every(a => a.kind === 'Pattern') ? 'unhandled.patterns' : 'unhandled.apis')}</Box>
             {named.map(a => <div key={a.id}><Box variant="code" fontSize="body-s">{a.name}</Box>
               <Box variant="small" display="inline" color="text-body-secondary"> {a.count ? t('unhandled.uses', fmt(a.count)) : t('unhandled.dllUses', fmt(refs(a)))}</Box></div>)}
             {apis.length > named.length && <Box variant="small" color="text-body-secondary">{t('api.andMore', fmt(apis.length - named.length))}</Box>}

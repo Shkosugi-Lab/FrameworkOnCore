@@ -98,6 +98,9 @@ export function handlingOf(a, components, choices) {
     if (option !== 'none') return { kind: a.callReplaced ? 'callReplaced' : 'retarget', component: DLL_COMPONENT };
     return { kind: 'none', component: DLL_COMPONENT };
   }
+  // A pattern's findings (FOC1101 ...: an exception's message compared, a string's hash code kept): code the conversion does
+  // not change, which gives other results on .NET; the developers' to look at (what is left to do).
+  if (a.kind === 'Pattern') return { kind: 'none' };
   // The component's option, chosen or its default, when it does something (the port of System.Drawing, the only one, too).
   const c = components.get(a.component);
   if (c && (a.status !== 'Available' || c.status !== 'Available')) {

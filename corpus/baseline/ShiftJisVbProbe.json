@@ -8,6 +8,7 @@
     "Raised entries": 0,
     "Iis entries": 0,
     "Unsupported entries": 1,
+    "Behavior entries": 0,
     "Stub entries": 1,
     "Platform entries": 5,
     "Project entries": 9
@@ -121,6 +122,7 @@
     "Unsupported": [
       "Microsoft.CodeAnalysis.Workspaces.dll: type references that neither .NET 10 nor the application has (6; TypeLoadException where they are used): [SQLitePCLRaw.core]SQLitePCL.sqlite3, [SQLitePCLRaw.core]SQLitePCL.sqlite3_stmt, [SQLitePCLRaw.core]SQLitePCL.utf8z, [SQLitePCLRaw.core]SQLitePCL.sqlite3_blob, [SQLitePCLRaw.batteries_v2]SQLitePCL.Batteries_V2, [SQLitePCLRaw.core]SQLitePCL.raw"
     ],
+    "Behavior": [],
     "Stub": [
       "表示部品.vb:10 Public Function トランザクション中() As Boolean: body throws PlatformNotSupportedException (BC30456: 'ContextUtil' is not a member of 'System.EnterpriseServices'.)"
     ],

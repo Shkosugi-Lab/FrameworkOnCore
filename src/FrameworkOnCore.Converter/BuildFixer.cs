@@ -57,6 +57,12 @@ public sealed partial class BuildFixer(Report report, IReadOnlyCollection<Conver
     // (a place by its code, its line, its column and its length: an expression and a member of it start at the same column -
     // new CultureInfo("fr-FR") and new CultureInfo("fr-FR").DisplayName -, and one replaced the other: its .DisplayName left)
     readonly Dictionary<string, Dictionary<(string Code, int Line, int Column, int? Length), Pointed>> pointed = new(StringComparer.OrdinalIgnoreCase);
+
+    // Where the code depends on what .NET's runtime does otherwise (FrameworkOnCore.BehaviorAnalyzers, FOC1101 and on: an
+    // exception's message compared, a string's hash code kept): nothing rewritten, reported (Report.Kind.Behavior), by
+    // place. Kept across the rounds, as the obsoletions: a round builds only the projects changed.
+    static readonly Regex behavior = new(@"^(?<file>.+?)\((?<line>\d+),(?<col>\d+)\): warning (?<code>FOC11\d\d): (?<msg>.*?)(?: \[[^\]\[]+\])?$", RegexOptions.Compiled);
+    readonly Dictionary<(string Place, string Code), string> differences = new();
     string? analyzersTargets;
     bool analyzersWritten;
 
@@ -80,7 +86,37 @@ public sealed partial class BuildFixer(Report report, IReadOnlyCollection<Conver
             if (rules.Raises.Note(id, from, to) is { } note) report.Add(Report.Kind.Raised, project, note + " (raised for another package that needs it: NU1605)");
         }
         foreach (var (key, message) in obsoletions) report.Add(Report.Kind.Unsupported, key, message);
+        ReportDifferences();
         return result;
+    }
+
+    // Each place, with what it does in plain words (the catalog's name of the diagnostic), and once per diagnostic what to do
+    // (its component's todo). The message's code is what the analyzer saw (C# or Visual Basic, one line).
+    /// <summary>A line of the build's output that is a finding of FrameworkOnCore.BehaviorAnalyzers: kept, by its place.</summary>
+    internal bool Difference(string line)
+    {
+        var b = behavior.Match(line);
+        if (!b.Success) return false;
+        differences[($"{Relative(b.Groups["file"].Value.Trim())}:{b.Groups["line"].Value}", b.Groups["code"].Value)] = b.Groups["msg"].Value;
+        return true;
+    }
+
+    internal void ReportDifferences()
+    {
+        if (differences.Count == 0) return;
+        var catalog = Catalog.Default();
+        foreach (var ((place, code), message) in differences)
+        {
+            var name = catalog.Diagnostics.TryGetValue(code, out var named) ? named : code;
+            var at = message.IndexOf(": ", StringComparison.Ordinal);
+            report.Add(Report.Kind.Behavior, place, $"{name}({code}): {(at >= 0 ? message[(at + 2)..] : message)}");
+        }
+        foreach (var code in differences.Keys.Select(k => k.Code).Distinct().Order(StringComparer.Ordinal))
+        {
+            var component = catalog.Components.FirstOrDefault(c => c.Diagnostics.Contains(code));
+            if (component?.Todo != null) report.Add(Report.Kind.Behavior, $"{code} {catalog.Diagnostics.GetValueOrDefault(code, code)}", "すること: " + component.Todo);
+        }
+        Console.WriteLine($"  {differences.Count} place(s) where .NET gives other results (CONVERSION-REPORT.md)");
     }
 
     // Why each stub was made: what .NET has not, or the conversion (StubCauses): the latter unresolved too, as the
@@ -167,6 +203,9 @@ public sealed partial class BuildFixer(Report report, IReadOnlyCollection<Conver
     {
         var dll = Path.Combine(AppContext.BaseDirectory, "FrameworkOnCore.Analyzers.dll");
         if (!File.Exists(dll)) return null;
+        // Those that find where the code depends on what .NET does otherwise (the report's).
+        var behaviorDll = Path.Combine(AppContext.BaseDirectory, "FrameworkOnCore.BehaviorAnalyzers.dll");
+        var behaviorItem = File.Exists(behaviorDll) ? $"<Analyzer Include=\"{System.Security.SecurityElement.Escape(behaviorDll)}\" />" : "";
         // A folder of this conversion's own: two conversions at the same time wrote the same files (the second could not:
         // "being used by another process"; or built with the first one's rules). Gone with the process; one a process that
         // was stopped left, a day later.
@@ -187,6 +226,7 @@ public sealed partial class BuildFixer(Report report, IReadOnlyCollection<Conver
             <Project>
               <ItemGroup Condition="('$(Language)' == 'C#' or '$(Language)' == 'VB') and !$([System.String]::Copy('|$(FrameworkOnCoreKeptProjects)|').Contains('|$(MSBuildProjectName)|'))">
                 <Analyzer Include="{System.Security.SecurityElement.Escape(dll)}" />
+                {behaviorItem}
                 <AdditionalFiles Include="{System.Security.SecurityElement.Escape(platform)}" />
                 <CompilerVisibleProperty Include="FrameworkOnCoreApplicationAssemblies" />
                 <CompilerVisibleProperty Include="FrameworkOnCoreCrossPlatformAssemblies" />
@@ -322,6 +362,7 @@ public sealed partial class BuildFixer(Report report, IReadOnlyCollection<Conver
                 Point(w.Groups["file"].Value.Trim(), place);
                 if (place.Code.StartsWith("FOC", StringComparison.Ordinal)) continue;
             }
+            if (Difference(line)) continue;
             var o = obsoletion.Match(line);
             if (o.Success) obsoletions[$"{Relative(o.Groups["file"].Value.Trim())}:{o.Groups["line"].Value}"] = $"{o.Groups["code"].Value} (throws or goes at run time): {o.Groups["msg"].Value}";
             var m = sourceError.Match(line);

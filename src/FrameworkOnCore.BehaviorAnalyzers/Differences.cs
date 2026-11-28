@@ -85,7 +85,10 @@ public static class Differences
 
     /// <summary>A string the code writes (a literal, a constant, a constant expression), or null.</summary>
     public static string? Constant(IOperation? operation) =>
-        operation != null && Inner(operation).ConstantValue is { HasValue: true, Value: string text } ? text : null;
+        operation == null ? null
+        : operation.ConstantValue is { HasValue: true, Value: string text } ? text
+        // (a conversion that is not one: Visual Basic's Chr(0) to String is the conversion's constant, not its operand's)
+        : Inner(operation).ConstantValue is { HasValue: true, Value: string inner } ? inner : null;
 
     /// <summary>A char the code writes, or null.</summary>
     public static char? ConstantChar(IOperation? operation) =>

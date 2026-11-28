@@ -21,6 +21,8 @@
   <ItemGroup>
     <!-- Run in the converted applications' build (BuildFixer): copied next to the converter. -->
     <ProjectReference Include="..\FrameworkOnCore.Analyzers\FrameworkOnCore.Analyzers.csproj" />
+    <!-- And those that find where the code depends on what .NET does otherwise (FOC1101 ...: the report's, not rewritten). -->
+    <ProjectReference Include="..\FrameworkOnCore.BehaviorAnalyzers\FrameworkOnCore.BehaviorAnalyzers.csproj" />
     <!-- FOC1009's rewrite, shared with FrameworkOnCore's System.Web (not in the analyzers' assembly). -->
     <Compile Include="..\FrameworkOnCore.Analyzers\Rewrites\EndInCatchRewrite.cs" Link="EndInCatchRewrite.cs" />
     <!-- The analysis of what the application uses (analyze). -->

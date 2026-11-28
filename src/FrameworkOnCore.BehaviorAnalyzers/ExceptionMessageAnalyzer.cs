@@ -119,14 +119,12 @@ public sealed class ExceptionMessageAnalyzer : DiagnosticAnalyzer
                 var how = invocation.TargetMethod.Name switch
                 {
                     "Equals" or "CompareTo" => Match.Equal,
-                    "Contains" or "StartsWith" or "EndsWith" or "IndexOf" or "LastIndexOf" or "IndexOfAny" or "Split" or "Replace" => Match.Contains,
+                    "Contains" or "StartsWith" or "EndsWith" or "IndexOf" or "LastIndexOf" or "IndexOfAny" or "Split" => Match.Contains,
                     _ => (Match?)null,
                 };
                 if (how == null) return null;
                 var texts = invocation.Arguments.Select(a => Differences.Constant(a.Value) ?? (Differences.ConstantChar(a.Value) is { } c ? c.ToString() : null))
-                    .Where(t => !string.IsNullOrEmpty(t)).Select(t => t!).ToList();
-                // Replace: only the text it looks for (the first).
-                if (invocation.TargetMethod.Name == "Replace") texts = texts.Take(Differences.Constant(invocation.Arguments.FirstOrDefault()?.Value) != null ? 1 : 0).ToList();
+                    .Where(t => Wording(t)).Select(t => t!).ToList();
                 return texts.Count > 0 ? new Candidate(invocation.Syntax, property, texts, how.Value) : null;
             }
             // string.Equals(ex.Message, "..."), string.Compare, "...".Equals(ex.Message), Regex.IsMatch(ex.Message, "..."),
@@ -147,7 +145,7 @@ public sealed class ExceptionMessageAnalyzer : DiagnosticAnalyzer
                 // Regex.Replace(ex.Message, pattern, replacement): the pattern only (the second).
                 if (how == Match.Pattern)
                     others = invocation.Arguments.Where(a => a.Parameter?.Name == "pattern").Select(a => a.Value);
-                var texts = others.Select(Differences.Constant).Where(t => !string.IsNullOrEmpty(t)).Select(t => t!).ToList();
+                var texts = others.Select(Differences.Constant).Where(t => Wording(t)).Select(t => t!).ToList();
                 return texts.Count > 0 ? new Candidate(invocation.Syntax, property, texts, how) : null;
             }
             // switch (ex.Message) { case "...": }, Select Case.
@@ -169,6 +167,10 @@ public sealed class ExceptionMessageAnalyzer : DiagnosticAnalyzer
         }
         return null;
     }
+
+    // A text that is wording, a letter or a digit in it: not a separator the message is split by or its lines are looked
+    // for with (ex.Message.Split('\n'), IndexOf(": ")), the same on both.
+    static bool Wording(string? text) => text != null && text.Any(char.IsLetterOrDigit);
 
     static IEnumerable<string> Labels(ICaseClauseOperation clause) => clause switch
     {

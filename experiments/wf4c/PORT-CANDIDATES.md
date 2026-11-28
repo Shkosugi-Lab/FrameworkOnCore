@@ -82,6 +82,12 @@
 
 .NET のランタイムそのもの(System.Private.CoreLib)の違いは、アセンブリを差し替えられないので移植の対象になりません。変換器の書き換え(`platformReplacements`、`dllCallReplacements`)か、既知の差として扱います。
 
+アプリのコードがこれらの違いに頼っている所は、src/FrameworkOnCore.BehaviorAnalyzers(FOC1101-1107)が見つけ、解析(API-ANALYSIS.md、Studio の「自分で対応する所」)と変換レポート(「.NET では結果が変わる書き方」)に出す(2026-11-28):
+例外のメッセージを決まった文と比べる所(FOC1101)、文字列の GetHashCode の値を使う所(FOC1102)、文字列がキーの Hashtable を順に回して出す所(FOC1103)、
+ICU と NLS で無視される文字が違う文字列の検索・比較(FOC1104。.NET 10 の ICU と NLS で測った表: ICU は制御文字・U+200B を、NLS は表に無い新しい文字(₽ U+20BD など)を無視する。U+00AD・U+200D・U+FEFF はどちらも無視)、
+SecurityProtocol に SSL 3.0 を入れる所(FOC1105。.NET は NotSupportedException)、ServerCertificateValidationCallback を HttpClient・WCF のクライアントと使う所(FOC1106。.NET の HttpClient は ServicePointManager を見ない)、
+DataTable の式の Convert(..., 'System.String')(FOC1107)。カタログの部品 exception-messages(Exception.Message 自体も)、text-elements(StringInfo)も「動きが違う」。
+
 - AppDomain の作成、Remoting、Code Access Security(Evidence など)
   - 見つかった所: be・dnn・mojo・n2・nop390 の System.Web.WebPages.Deployment.dll、NuGet.Core.dll、imis の ReportViewer、n2 の log4net.dll。
 - `LambdaExpression.CompileToMethod`(be の SimpleInjector.dll)、`Debug.Listeners`、`ServicePointManager.CertificatePolicy`(mojo の Mono.Security.dll)。

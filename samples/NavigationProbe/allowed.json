@@ -12,11 +12,6 @@
       "reason": "the compiler's language: .NET Framework's ASP.NET ran csc.exe, whose messages are in Windows' display language (Japanese here: 'CS0029: 型 'string' を型 'int' に暗黙的に変換できません。') while the page's own text is the application's uiCulture (en-US); FrameworkOnCore compiles with Roslyn in the process, in the application's culture (English, as the rest of the page). The same error number, the same page, status and title."
     },
     {
-      "snapshot": "^ajax-timer$",
-      "match": "^(HTML|  (正解|実測)側にのみある行)",
-      "reason": "compilation debug=\"true\": .NET Framework serves the debug ASP.NET AJAX scripts (MicrosoftAjax.debug.js: Sys.Debug.isDebug true), whose script loader leaves the startup scripts of each async postback in the head (Sys._ScriptLoaderTask._clearScript removes them only when not debugging); FrameworkOnCore's System.Web.Extensions has the release scripts only (its .debug.js are copies of the release ones), which remove them once run. The same deltas from the server (compared with a client of their own: every async postback's panel, hidden fields and the Timer's $create with enabled false after the third tick), the same ticks and page; only the executed script elements left in the document differ."
-    },
-    {
       "snapshot": "^error-no-default$",
       "platforms": [
         "linux"

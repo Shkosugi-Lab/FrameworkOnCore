@@ -8,7 +8,7 @@
     "Raised entries": 0,
     "Iis entries": 0,
     "Unsupported entries": 3,
-    "Behavior entries": 0,
+    "Behavior entries": 6,
     "Stub entries": 0,
     "Platform entries": 87,
     "Project entries": 8
@@ -120,7 +120,14 @@
       "Serialization.aspx.cs:166: SYSLIB0013 (throws or goes at run time): 'Uri.EscapeUriString(string)' is obsolete: 'Uri.EscapeUriString can corrupt the Uri string in some cases. Consider using Uri.EscapeDataString for query string components instead.' (https://aka.ms/dotnet-warnings/SYSLIB0013)",
       "Strings.aspx.cs:165: SYSLIB0001 (throws or goes at run time): 'Encoding.UTF7' is obsolete: 'The UTF-7 encoding is insecure and should not be used. Consider using UTF-8 instead.' (https://aka.ms/dotnet-warnings/SYSLIB0001)"
     ],
-    "Behavior": [],
+    "Behavior": [
+      "Errors.aspx.cs:162: DataTable の式で値を文字列にする(FOC1107): \"Convert(Id, 'System.String') = '1'\"",
+      "FOC1104 Linux と Windows で無視される文字が違う文字列の検索・比較: すること: 見えない文字(\\0 など)を探したり比べたりしている所は、StringComparison.Ordinal を付けるか(s.IndexOf(\"\\0\", StringComparison.Ordinal))、char で探します(s.IndexOf('\\0'))。",
+      "FOC1107 DataTable の式で値を文字列にする: すること: 式の中で文字列にせず、値を取り出してからアプリのコードで文字列にします(row[\"Amount\"].ToString() などは、変換で .NET Framework と同じ書き方に置き換わります)。比べるなら、文字列ではなく数値の範囲で比べます。",
+      "Strings.aspx.cs:32: Linux と Windows で無視される文字が違う文字列の検索・比較(FOC1104): \"abc\".IndexOf(\"\\0\")",
+      "Strings.aspx.cs:34: Linux と Windows で無視される文字が違う文字列の検索・比較(FOC1104): \"abc\".StartsWith(\"\\0\")",
+      "Strings.aspx.cs:38: Linux と Windows で無視される文字が違う文字列の検索・比較(FOC1104): \"ab​c\".IndexOf(\"bc\")"
+    ],
     "Stub": [],
     "Platform": [
       "Bound.aspx.cs: 5 double/float made text -> FrameworkNumbers (FOC1008: .NET writes 0.1 + 0.2 as 0.30000000000000004, -0, 2.675 as N2 2.67; as .NET Framework: string concatenation x5)",

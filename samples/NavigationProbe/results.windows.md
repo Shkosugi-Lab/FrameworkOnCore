@@ -349,9 +349,7 @@
 - ✅ ajax-history-back
 - ✅ ajax-history-back-2
 - ✅ ajax-history-forward
-- 🟡 ajax-timer(許容される差: compilation debug="true": .NET Framework serves the debug ASP.NET AJAX scripts (MicrosoftAjax.debug.js: Sys.Debug.isDebug true), whose script loader leaves the startup scripts of each async postback in the head (Sys._ScriptLoaderTask._clearScript removes them only when not debugging); FrameworkOnCore's System.Web.Extensions has the release scripts only (its .debug.js are copies of the release ones), which remove them once run. The same deltas from the server (compared with a client of their own: every async postback's panel, hidden fields and the Timer's $create with enabled false after the third tick), the same ticks and page; only the executed script elements left in the document differ.)
-  - HTML 5 行目から相違: 期待 '<script type="text/javascript">Sys.Application.add_init(function() {' / 実際 '</head>'(期待 96 行 / 実際 84 行)
-  -   正解側にのみある行: '<script type="text/javascript">Sys.Application.add_init(function() {' / '$create(Sys.UI._Timer, {"enabled":false,"interval":600,"uniqueID":"tm"}, null, null, $get("tm"));'
+- ✅ ajax-timer
 - ✅ ajax-page-method
 - ✅ ajax-page-method-fails
 - ✅ ajax-page-method-redirects
@@ -641,7 +639,7 @@
 | ajax.response-end | ajax | same | ajax-end-raw, ajax-end |  |
 | ajax.nested | ajax | same | ajax-nested, ajax-nested-inner, ajax-nested-outer, ajax-nested-update3, ajax-nested-three |  |
 | ajax.history | ajax | same | ajax-history-2, ajax-history-3, ajax-history-back, ajax-history-back-2, ajax-history-forward |  |
-| ajax.timer | ajax | allowed | ajax-timer |  |
+| ajax.timer | ajax | same | ajax-timer |  |
 | ajax.page-methods | ajax | same | ajax-page-method, ajax-page-method-fails, ajax-page-method-redirects, ajax-page-method-raw |  |
 | ajax.script-service | ajax | same | ajax-script-service, ajax-script-service-proxy |  |
 | route.constraint | routing | same | route-constraint |  |
@@ -699,4 +697,4 @@
 | vb.my | vb | same | vb-my, vb-my-redirect-raw, vb-my-redirect |  |
 | vb.cross-page | vb | same | vb-cross-page |  |
 
-**結果: 一致(449 スナップショット、許容される差 5、リンク 284 件)**
+**結果: 一致(449 スナップショット、許容される差 4、リンク 284 件)**

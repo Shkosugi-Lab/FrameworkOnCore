@@ -208,6 +208,17 @@ namespace FrameworkOnCore.Runtime.Tests.Wcf
     public class CodeMade : Made { }
     public class TwiceMade : Made { }
 
+    // netTcpBinding's and basicHttpBinding's (web.config's endpoints)
+    public class TcpService : ISoap
+    {
+        public string Probe(string text)
+        {
+            var what = Inspect.What();
+            what["text"] = text;
+            return JsonSerializer.Serialize(what);
+        }
+    }
+
     // mojoPortal's kind of factory: what it is called with, and a host of its own that adds a behavior (an inspector: a response header).
     public class Factory : ServiceHostFactory
     {
@@ -309,7 +320,7 @@ namespace FrameworkOnCore.Runtime.Tests.Wcf
     /// <summary>The site's folder: the oracle's .svc files and web.config (compatibility mode or not).</summary>
     public static class WcfSiteFiles
     {
-        public static void Write(string root, bool compatibility, string targetFramework = "4.8")
+        public static void Write(string root, bool compatibility, string targetFramework = "4.8", bool netTcp = false)
         {
             const string ns = "FrameworkOnCore.Runtime.Tests.Wcf.";
             var svc = new Dictionary<string, string>
@@ -323,6 +334,7 @@ namespace FrameworkOnCore.Runtime.Tests.Wcf
                 ["CodeEndpoint.svc"] = $"<%@ ServiceHost Language=\"C#\" Service=\"{ns}CodeMade\" Factory=\"{ns}CodeEndpointFactory\" %>",
                 ["Twice.svc"] = $"<%@ ServiceHost Language=\"C#\" Service=\"{ns}TwiceMade\" Factory=\"System.ServiceModel.Activation.WebServiceHostFactory\" %>",
                 ["Single.svc"] = $"<%@ ServiceHost Language=\"C#\" Service=\"{ns}Single\" Factory=\"{ns}SingleFactory\" %>",
+                ["Tcp.svc"] = $"<%@ ServiceHost Language=\"C#\" Service=\"{ns}TcpService\" %>",
                 ["Missing.svc"] = $"<%@ ServiceHost Language=\"C#\" Service=\"{ns}RestAllowed\" Factory=\"{ns}NoSuchFactory\" %>",
             };
             foreach (var (name, text) in svc) File.WriteAllText(Path.Combine(root, name), text);
@@ -341,6 +353,7 @@ namespace FrameworkOnCore.Runtime.Tests.Wcf
                     <modules><add name="ProbeModule" type="{module}" /></modules>
                   </system.webServer>
                   <system.serviceModel>
+                    {(netTcp ? $"<services><service name=\"{ns}TcpService\"><endpoint address=\"\" binding=\"netTcpBinding\" bindingConfiguration=\"open\" contract=\"{ns}ISoap\" /><endpoint address=\"\" binding=\"basicHttpBinding\" contract=\"{ns}ISoap\" /></service></services><bindings><netTcpBinding><binding name=\"open\"><security mode=\"None\" /></binding></netTcpBinding></bindings>" : "")}
                     <behaviors>
                       <serviceBehaviors>
                         <behavior>
@@ -374,6 +387,12 @@ namespace FrameworkOnCore.Runtime.Tests.Hosting
             builder.Logging.ClearProviders();
             builder.WebHost.UseKestrel(options => options.Listen(IPAddress.Loopback, port));
             builder.Configuration["urls"] = $"http://127.0.0.1:{port}";
+            // (netTcpBinding's endpoints: the converter's Program.cs has UseWebFormsNetTcp where web.config has them)
+            if (args.Length > 2)
+            {
+                builder.Configuration["NetTcp:Port"] = args[2];
+                builder.WebHost.UseWebFormsNetTcp();
+            }
             builder.Services.AddWebFormsServiceModel();
             var app = builder.Build();
             app.UseWebFormsServiceModel(root);
@@ -400,10 +419,13 @@ namespace FrameworkOnCore.Runtime.Tests.Wcf
         public readonly int Port;
         public readonly HttpClient Client;
 
-        public WcfSite(bool compatibility, string targetFramework = "4.8")
+        /// <summary>The net.tcp port (0: none), its endpoint Tcp.svc's.</summary>
+        public readonly int NetTcpPort;
+
+        public WcfSite(bool compatibility, string targetFramework = "4.8", bool netTcp = false)
         {
             Root = Directory.CreateTempSubdirectory("foc-wcf").FullName;
-            WcfSiteFiles.Write(Root, compatibility, targetFramework);
+            WcfSiteFiles.Write(Root, compatibility, targetFramework, netTcp);
             var listener = new TcpListener(IPAddress.Loopback, 0);
             listener.Start();
             Port = ((IPEndPoint)listener.LocalEndpoint).Port;
@@ -420,6 +442,14 @@ namespace FrameworkOnCore.Runtime.Tests.Wcf
             start.ArgumentList.Add("WcfServer.Serve");
             start.ArgumentList.Add(Root);
             start.ArgumentList.Add(Port.ToString());
+            if (netTcp)
+            {
+                var tcp = new TcpListener(IPAddress.Loopback, 0);
+                tcp.Start();
+                NetTcpPort = ((IPEndPoint)tcp.LocalEndpoint).Port;
+                tcp.Stop();
+                start.ArgumentList.Add(NetTcpPort.ToString());
+            }
             foreach (var name in new[] { "WEBFORMSFORCORE_WORKER", "WEBFORMSFORCORE_SHADOWCOPY", "WEBFORMSFORCORE_SUPERVISOR", "WEBFORMSFORCORE_APP_PATH", "ASPNETCORE_URLS" })
                 start.Environment.Remove(name);
             start.Environment["ASPNETCORE_ENVIRONMENT"] = "Production";

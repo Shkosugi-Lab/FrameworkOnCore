@@ -53,6 +53,10 @@ namespace System.ServiceModel.Activation
         public readonly List<string> Addresses = new List<string>();
         /// <summary>The addresses whose service's activation fails on .NET Framework, and its message (ASP.NET's error page, 500).</summary>
         public readonly Dictionary<string, string> ActivationErrors = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        /// <summary>Whether a service has a netTcpBinding endpoint (CoreWCF's NetTcp: the host's UseWebFormsNetTcp).</summary>
+        public bool NetTcp;
+        /// <summary>The site's addresses (http://host:port/): CoreWCF's HTTP base addresses when it listens for net.tcp too.</summary>
+        public IReadOnlyList<Uri> SiteAddresses => _siteAddresses;
         /// <summary>aspNetCompatibilityEnabled: the services' requests go through ASP.NET's pipeline (AspNetCompatibilityHandler).</summary>
         public bool AspNetCompatibilityEnabled => _config.AspNetCompatibilityEnabled;
 
@@ -166,6 +170,15 @@ namespace System.ServiceModel.Activation
             if (webFactory && endpoints.Count == 0 && codeEndpoints.Count == 0 && Contracts(type).Count() > 1)
             {
                 Fail(address, source, $"Service '{type.Name}' implements multiple ServiceContract types, and no endpoints are defined in the configuration file. WebServiceHost can set up default endpoints, but only if the service implements only a single ServiceContract. Either change the service to only implement a single ServiceContract, or else define endpoints for the service explicitly in the configuration file.");
+                return;
+            }
+
+            // In compatibility mode an endpoint other than HTTP's is WCF's activation error (learn.microsoft.com, "WCF services
+            // and ASP.NET": "not permitted to expose non-HTTP endpoints. Such a configuration generates an activation exception
+            // when the service receives its first message").
+            if (_config.AspNetCompatibilityEnabled && endpoints.FirstOrDefault(e => (string)e.Attribute("binding") is "netTcpBinding" or "netNamedPipeBinding" or "netMsmqBinding" or "msmqIntegrationBinding" or "netPeerTcpBinding") is { } other)
+            {
+                Fail(address, source, $"Protocols other than HTTP/HTTPS are not supported under ASP.NET compatibility mode. Remove the endpoint '{(string)other.Attribute("address") ?? ""}' ({(string)other.Attribute("binding")}) or disable ASP.NET compatibility mode.");
                 return;
             }
 
@@ -440,7 +453,7 @@ namespace System.ServiceModel.Activation
             {
                 return serviceAddress;
             }
-            if (Uri.TryCreate(address, UriKind.Absolute, out Uri absolute) && (absolute.Scheme == Uri.UriSchemeHttp || absolute.Scheme == Uri.UriSchemeHttps))
+            if (Uri.TryCreate(address, UriKind.Absolute, out Uri absolute) && (absolute.Scheme == Uri.UriSchemeHttp || absolute.Scheme == Uri.UriSchemeHttps || absolute.Scheme == Uri.UriSchemeNetTcp))
             {
                 return absolute.AbsolutePath;
             }
@@ -465,8 +478,14 @@ namespace System.ServiceModel.Activation
                 case "webHttpBinding":
                     binding = new CoreWCF.WebHttpBinding(Parse(mode, CoreWCF.WebHttpSecurityMode.None));
                     break;
+                case "netTcpBinding":
+                    // CoreWCF's NetTcp, on the host's port of its own (UseWebFormsNetTcp: IIS's net.tcp binding, 808 unless
+                    // configured); its default security is Transport, Windows' (Negotiate). (Not in compatibility mode: Add.)
+                    binding = new CoreWCF.NetTcpBinding(Parse(mode, CoreWCF.SecurityMode.Transport));
+                    NetTcp = true;
+                    break;
                 default:
-                    _log($"{source}: the binding {kind} is not served by CoreWCF in the site (basicHttpBinding, basicHttpsBinding, wsHttpBinding, webHttpBinding are)");
+                    _log($"{source}: the binding {kind} is not served by CoreWCF in the site (basicHttpBinding, basicHttpsBinding, wsHttpBinding, webHttpBinding, netTcpBinding are)");
                     return null;
             }
             if (configuration != null)

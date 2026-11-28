@@ -299,3 +299,39 @@ public class WcfFramework40Tests
         Assert.Equal(200, WcfRequests.Send(site, HttpMethod.Get, "/Rest.svc/probe?q=1").Status);
     }
 }
+
+// netTcpBinding's endpoint (web.config's), served by CoreWCF's NetTcp on the host's port (UseWebFormsNetTcp, NetTcp:Port),
+// called by .NET's WCF client; its basicHttpBinding endpoint beside it. Documented (learn.microsoft.com, "WCF services and
+// ASP.NET"): not in compatibility mode, where it is WCF's activation error.
+[Collection("Wcf")]
+public class WcfNetTcpTests
+{
+    [Fact]
+    public void A_netTcpBinding_endpoint_is_served()
+    {
+        using var site = new WcfSite(compatibility: false, netTcp: true);
+        var factory = new System.ServiceModel.ChannelFactory<ISoap>(new System.ServiceModel.NetTcpBinding(System.ServiceModel.SecurityMode.None),
+            new System.ServiceModel.EndpointAddress($"net.tcp://127.0.0.1:{site.NetTcpPort}/Tcp.svc"));
+        try
+        {
+            var answer = JsonDocument.Parse(factory.CreateChannel().Probe("tcp")).RootElement;
+            Assert.Equal("tcp", answer.GetProperty("text").GetString());
+            Assert.True(answer.GetProperty("operationContext").GetBoolean());
+        }
+        catch (Exception e) when (e is System.ServiceModel.CommunicationException or TimeoutException)
+        {
+            throw new Xunit.Sdk.XunitException(e + "\nthe server's output:\n" + site.Output);
+        }
+        finally { factory.Abort(); }
+        Assert.Equal(200, WcfRequests.SoapProbe(site, "/Tcp.svc").Status);
+    }
+
+    [Fact]
+    public void A_netTcpBinding_endpoint_is_refused_in_compatibility_mode()
+    {
+        using var site = new WcfSite(compatibility: true, netTcp: true);
+        var refused = WcfRequests.SoapProbe(site, "/Tcp.svc");
+        Assert.Equal(500, refused.Status);
+        Assert.Contains("Protocols other than HTTP/HTTPS are not supported under ASP.NET compatibility mode.", refused.Text);
+    }
+}

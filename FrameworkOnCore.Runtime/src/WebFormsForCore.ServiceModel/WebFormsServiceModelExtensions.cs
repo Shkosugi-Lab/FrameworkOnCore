@@ -66,6 +66,23 @@ namespace Microsoft.AspNetCore.Builder
             return services;
         }
 
+        /// <summary>
+        /// netTcpBinding's endpoints (web.config's): CoreWCF's NetTcp listening on the port of IIS's net.tcp binding, 808 (IIS's
+        /// default "808:*"), or the configuration's NetTcp:Port. The converter's Program.cs calls it where web.config has them.
+        /// </summary>
+        public static IWebHostBuilder UseWebFormsNetTcp(this IWebHostBuilder webHost)
+        {
+            int port = int.TryParse(webHost.GetSetting("NetTcp:Port"), out int configured) && configured > 0 ? configured : 808;
+            webHost.UseNetTcp(port);
+            webHost.ConfigureServices(services => services.AddSingleton<NetTcpHosting>());
+            return webHost;
+        }
+
+        /// <summary>That the host listens for net.tcp (UseWebFormsNetTcp): without it netTcpBinding's endpoints are left out.</summary>
+        internal sealed class NetTcpHosting
+        {
+        }
+
         public static IApplicationBuilder UseWebFormsServiceModel(this IApplicationBuilder app, string siteRoot = null)
         {
             siteRoot ??= app.ApplicationServices.GetService<IWebHostEnvironment>()?.ContentRootPath ?? Environment.CurrentDirectory;
@@ -74,6 +91,16 @@ namespace Microsoft.AspNetCore.Builder
                 : ServicePlan.Build(siteRoot, Log, SiteAddresses(app.ServerFeatures, app.ApplicationServices.GetService<Microsoft.Extensions.Configuration.IConfiguration>()));
             ServiceModelHosting.ActivationErrors = plan.ActivationErrors;
             ServiceModelHosting.Services = null;
+            if (plan.NetTcp && app.ApplicationServices.GetService<NetTcpHosting>() == null)
+            {
+                foreach (ServicePlan.Service service in plan.Services)
+                {
+                    if (service.Endpoints.RemoveAll(e => e.Binding is CoreWCF.NetTcpBinding) > 0)
+                    {
+                        Log($"{service.Type.FullName}: its netTcpBinding endpoints are not served (the host does not listen for net.tcp: builder.WebHost.UseWebFormsNetTcp())");
+                    }
+                }
+            }
             // ASP.NET's handlers of .svc (AspNetCompatibilityHandler): the requests of compatibility mode, and the services
             // whose activation fails (their error page is ASP.NET's), are Web Forms' to run.
             if (plan.Addresses.Count > 0 || plan.ActivationErrors.Count > 0)
@@ -108,6 +135,15 @@ namespace Microsoft.AspNetCore.Builder
                 IApplicationBuilder services = plan.AspNetCompatibilityEnabled ? app.New() : app;
                 services.UseServiceModel(builder =>
                 {
+                    // (with NetTcp, CoreWCF builds the services' dispatchers as it opens, before the server says its HTTP addresses:
+                    // 'Could not find a base address that matches scheme http'; the site's addresses are given: ServiceBuilder's, internal)
+                    if (app.ApplicationServices.GetService<NetTcpHosting>() != null && builder.GetType().GetProperty("BaseAddresses")?.GetValue(builder) is System.Collections.Generic.ICollection<Uri> baseAddresses)
+                    {
+                        foreach (Uri site in plan.SiteAddresses.Where(a => a.Scheme == Uri.UriSchemeHttp || a.Scheme == Uri.UriSchemeHttps))
+                        {
+                            baseAddresses.Add(site);
+                        }
+                    }
                     foreach (ServicePlan.Service service in plan.Services.Where(s => s.Endpoints.Count > 0))
                     {
                         builder.AddService(service.Type, options =>

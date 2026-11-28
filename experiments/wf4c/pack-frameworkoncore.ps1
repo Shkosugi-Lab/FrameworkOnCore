@@ -43,6 +43,9 @@ $projects = @(
     'WebFormsForCore.Serialization.Formatters\WebFormsForCore.Serialization.Formatters.csproj'
     # LINQ to SQL (System.Data.Linq), ported from referencesource (generate-dlinq-resources.ps1 for its resources).
     'WebFormsForCore.Data.Linq\WebFormsForCore.Data.Linq.csproj'
+    # The WCF Data Services client (Microsoft.Data.Services.Client 5.8.5.0, OData .NET maintenance-5.x), with the facade of
+    # .NET Framework's System.Data.Services.Client 4.0 (Facade\, built by the solution) in the same package.
+    'WebFormsForCore.Data.Services.Client\WebFormsForCore.Data.Services.Client.csproj'
     'WebFormsForCore.Web\WebFormsForCore.Web.csproj'
     'WebFormsForCore.Web.ApplicationServices\WebFormsForCore.Web.ApplicationServices.csproj'
     'WebFormsForCore.Web.RegularExpressions\WebFormsForCore.Web.RegularExpressions.csproj'

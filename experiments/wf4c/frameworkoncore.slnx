@@ -10,6 +10,10 @@
   <Project Path="../../FrameworkOnCore.Runtime/src/WebFormsForCore.Drawing/WebFormsForCore.Drawing.csproj" />
   <Project Path="../../FrameworkOnCore.Runtime/src/WebFormsForCore.Serialization.Formatters/WebFormsForCore.Serialization.Formatters.csproj" />
   <Project Path="../../FrameworkOnCore.Runtime/src/WebFormsForCore.Data.Linq/WebFormsForCore.Data.Linq.csproj" />
+  <!-- The WCF Data Services client (OData .NET maintenance-5.x) and System.Data.Services.Client 4.0's facade, which its package
+       has too (built after it: it references it). -->
+  <Project Path="../../FrameworkOnCore.Runtime/src/WebFormsForCore.Data.Services.Client/WebFormsForCore.Data.Services.Client.csproj" />
+  <Project Path="../../FrameworkOnCore.Runtime/src/WebFormsForCore.Data.Services.Client/Facade/WebFormsForCore.Data.Services.Client.Facade.csproj" />
   <Project Path="../../FrameworkOnCore.Runtime/src/WebFormsForCore.Web/WebFormsForCore.Web.csproj" />
   <Project Path="../../FrameworkOnCore.Runtime/src/WebFormsForCore.Web.ApplicationServices/WebFormsForCore.Web.ApplicationServices.csproj" />
   <Project Path="../../FrameworkOnCore.Runtime/src/WebFormsForCore.Web.RegularExpressions/WebFormsForCore.Web.RegularExpressions.csproj" />

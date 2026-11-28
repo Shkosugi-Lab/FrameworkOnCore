@@ -7,6 +7,7 @@
     "EventCases.Resolvers": "The case itself: 4.0 has no ResolveEntitySet (the port's case sets it: \"set Products\"); and the 5.x client asks ResolveName for the entity type only, 4.0 for the complex type (Address) too.",
     "EventCases.SendingRequest": "The 5.x client sets Accept and Accept-Charset before SendingRequest (4.0 after it: the handler saw none, and an empty Accept); Content-Length as in v5 (.NET's HttpWebRequest).",
     "QueryCases.ExecuteUri": "The case itself: 4.0 has no DataServiceContext() without a service root (the port's case has the line \"no base\").",
+    "ServiceReferenceCases.GeneratedContext": "Content-ID, as WriteCases.Concurrency (the generated service reference otherwise as on .NET Framework).",
     "QueryCases.Projection": "A complex type's member in a projection ($select=Origin/City, OData V3): 4.0 throws NotSupportedException before any request, the 5.x client sends it (here, against the 4.0 recording, it reads a response that is not its: the last line).",
     "QueryCases.QueryOptions": "The 5.x client writes $filter without 4.0's parentheses around each operand of and/or/not (Price gt 3M and not Discontinued); and a SelectMany's message is the 5.x one.",
     "WriteCases.Collection": "The 5.x client (5.8.5's own assembly as well: cases.v5.json) throws NullReferenceException saving an AddObject/DeleteObject made beside a DataServiceCollection of TrackingMode.None; 4.0 saves.",

@@ -252,7 +252,11 @@ public sealed class ApiAnalyzer(TargetApis target, Catalog catalog, IEnumerable<
                 optionInfer: !(project.Options?.OptionInfer?.Equals("Off", StringComparison.OrdinalIgnoreCase) ?? false),
                 optionExplicit: !(project.Options?.OptionExplicit?.Equals("Off", StringComparison.OrdinalIgnoreCase) ?? false),
                 optionCompareText: project.Options?.OptionCompare?.Equals("Text", StringComparison.OrdinalIgnoreCase) ?? false,
-                concurrentBuild: true, cryptoKeyFile: project.KeyFile, publicSign: project.KeyFile != null);
+                concurrentBuild: true, cryptoKeyFile: project.KeyFile, publicSign: project.KeyFile != null,
+                // The My template (My.Computer, My.User, My.Settings' base, My.Request) is parsed with the compilation's own
+                // parse options, not the sources': without them its _MyType was Empty, its My had nothing in it, and every
+                // My.Computer.FileSystem a name not resolved (its framework APIs not counted).
+                parseOptions: parse);
             return VisualBasicCompilation.Create(project.AssemblyName,
                 texts.Select(t => VisualBasicSyntaxTree.ParseText(t.Text, parse, t.Path)), references, options);
         }

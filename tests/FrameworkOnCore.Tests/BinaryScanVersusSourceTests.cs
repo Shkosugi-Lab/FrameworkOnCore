@@ -40,7 +40,7 @@ public sealed class BinaryScanVersusSourceTests : IDisposable
     static readonly Dictionary<string, string> Unary = new() { ["op_UnaryNegation"] = "-", ["op_UnaryPlus"] = "+", ["op_LogicalNot"] = "!", ["op_OnesComplement"] = "~" };
 
     // A type's definition with type arguments for its parameters and its containing types' (object, a value type where it must be one).
-    static INamedTypeSymbol Constructed(INamedTypeSymbol definition, Compilation compilation)
+    internal static INamedTypeSymbol Constructed(INamedTypeSymbol definition, Compilation compilation)
     {
         var type = definition;
         if (definition.ContainingType != null)
@@ -48,7 +48,7 @@ public sealed class BinaryScanVersusSourceTests : IDisposable
         return definition.Arity > 0 ? type.Construct(definition.TypeParameters.Select(p => Argument(p, compilation)).ToArray()) : type;
     }
 
-    static ITypeSymbol Argument(ITypeParameterSymbol parameter, Compilation compilation) =>
+    internal static ITypeSymbol Argument(ITypeParameterSymbol parameter, Compilation compilation) =>
         compilation.GetSpecialType(parameter.HasValueTypeConstraint ? SpecialType.System_Int32 : SpecialType.System_Object);
 
     static bool Public(INamedTypeSymbol type)
@@ -57,7 +57,7 @@ public sealed class BinaryScanVersusSourceTests : IDisposable
         return true;
     }
 
-    static IEnumerable<INamedTypeSymbol> Types(INamespaceOrTypeSymbol container)
+    internal static IEnumerable<INamedTypeSymbol> Types(INamespaceOrTypeSymbol container)
     {
         foreach (var member in container.GetMembers())
         {

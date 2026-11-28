@@ -127,6 +127,10 @@ sealed class UsageCollector(Compilation compilation, SyntaxTree tree, string pro
                 Record(aliased, node);
                 return;
             }
+            // Visual Basic's late binding on Object (Option Strict Off: o.Append("x")): the member is found when the code
+            // runs (NewLateBinding; the DLL has its name as a string), not a name the compiler did not find. It was counted
+            // with the names not resolved, which say a reference is missing.
+            if (info.CandidateReason == CandidateReason.LateBound) return;
             if (unresolvedCounts)
             {
                 Unresolved++;
@@ -171,7 +175,8 @@ sealed class UsageCollector(Compilation compilation, SyntaxTree tree, string pro
             sink.UseLibrary(assembly.Name, originOf(assembly), file);
             return;
         }
-        var id = DocumentationCommentId.CreateDeclarationId(api);
+        // (as C#'s compiler writes it: Roslyn's of a Visual Basic symbol with a tuple in its signature is none: DocumentationIds)
+        var id = DocumentationIds.Of(api);
         if (id == null) return;
         var type = api as INamedTypeSymbol ?? api.ContainingType;
         var ns = type?.ContainingNamespace?.ToDisplayString() ?? "";

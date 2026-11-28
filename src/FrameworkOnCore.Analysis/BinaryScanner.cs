@@ -27,15 +27,19 @@ static class BinaryScanner
         var reader = pe.GetMetadataReader();
         var name = sink.Relative(dll);
         var provider = new DocIdTypeProvider(reader);
+        // What only Visual Basic's My template uses (its types, GeneratedCode("MyTemplate")): not the application's.
+        var myOnly = MyTemplate.Only(pe, reader);
 
         foreach (var handle in reader.TypeReferences)
         {
+            if (myOnly.Contains(handle)) continue;
             if (FrameworkAssembly(reader, handle, isFramework) is not { } assembly) continue;
             var type = provider.TypeName(handle);
             sink.Reference(ApiKey.From("T:" + type, assembly), type, "Type", name);
         }
         foreach (var handle in reader.MemberReferences)
         {
+            if (myOnly.Contains(handle)) continue;
             var member = reader.GetMemberReference(handle);
             var (typeHandle, typeName) = member.Parent.Kind switch
             {

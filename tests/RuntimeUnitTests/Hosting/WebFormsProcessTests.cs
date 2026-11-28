@@ -73,25 +73,31 @@ public class WebFormsProcessTests
         {
             Directory.CreateDirectory(Bin);
             var from = AppContext.BaseDirectory;
-            foreach (var name in new[] { "FrameworkOnCore.Runtime.Tests.dll", "FrameworkOnCore.Runtime.Tests" + (OperatingSystem.IsWindows() ? ".exe" : ""), "FrameworkOnCore.Runtime.Tests.runtimeconfig.json", "System.Web.dll", "System.Web.pdb" })
+            foreach (var name in new[] { "FrameworkOnCore.Runtime.Tests.dll", "FrameworkOnCore.Runtime.Tests" + (OperatingSystem.IsWindows() ? ".exe" : ""), "FrameworkOnCore.Runtime.Tests.runtimeconfig.json", "System.Web.dll", "System.Web.pdb",
+                         // (CoreWCF's source generator puts a module initializer into the tests' assembly, for their WCF services:
+                         // it runs when the assembly is loaded, and names CoreWCF.Primitives)
+                         "CoreWCF.Primitives.dll" })
                 File.Copy(Path.Combine(from, name), Path.Combine(Bin, name));
             // A satellite folder (copied with bin).
             Directory.CreateDirectory(Path.Combine(Bin, "ja"));
             File.WriteAllText(Path.Combine(Bin, "ja", "readme.txt"), "satellite");
             // System.Web's version named, as the tests' deps.json names it (else .NET's facade of the name is taken).
             var version = System.Reflection.AssemblyName.GetAssemblyName(Path.Combine(Bin, "System.Web.dll")).Version;
+            var coreWcf = System.Reflection.AssemblyName.GetAssemblyName(Path.Combine(Bin, "CoreWCF.Primitives.dll")).Version;
             File.WriteAllText(Path.Combine(Bin, "FrameworkOnCore.Runtime.Tests.deps.json"), $$"""
                 {
                   "runtimeTarget": { "name": ".NETCoreApp,Version=v10.0" },
                   "targets": {
                     ".NETCoreApp,Version=v10.0": {
-                      "FrameworkOnCore.Runtime.Tests/1.0.0": { "dependencies": { "System.Web": "{{version}}" }, "runtime": { "FrameworkOnCore.Runtime.Tests.dll": {} } },
+                      "FrameworkOnCore.Runtime.Tests/1.0.0": { "dependencies": { "System.Web": "{{version}}", "CoreWCF.Primitives": "{{coreWcf}}" }, "runtime": { "FrameworkOnCore.Runtime.Tests.dll": {} } },
+                      "CoreWCF.Primitives/{{coreWcf}}": { "runtime": { "CoreWCF.Primitives.dll": { "assemblyVersion": "{{coreWcf}}", "fileVersion": "{{coreWcf}}" } } },
                       "System.Web/{{version}}": { "runtime": { "System.Web.dll": { "assemblyVersion": "{{version}}", "fileVersion": "{{version}}" } } }
                     }
                   },
                   "libraries": {
                     "FrameworkOnCore.Runtime.Tests/1.0.0": { "type": "project", "serviceable": false, "sha512": "" },
-                    "System.Web/{{version}}": { "type": "project", "serviceable": false, "sha512": "" }
+                    "System.Web/{{version}}": { "type": "project", "serviceable": false, "sha512": "" },
+                    "CoreWCF.Primitives/{{coreWcf}}": { "type": "project", "serviceable": false, "sha512": "" }
                   }
                 }
                 """);

@@ -80,13 +80,24 @@ public sealed class LifetimeTests
         Assert.True(recorded != null, "IIS's observations not recorded: iis-golden/record.ps1");
         using var server = new StressServer(LifetimeSite.Files(), supervised: true);
         var target = new LifetimeTarget { Root = server.Root, Port = server.Port, StopHost = server.Stop };
-        var seen = await Stress.Within(scenario.Run(target), TimeSpan.FromMinutes(6), name);
+        IEnumerable<string> seen = await Stress.Within(scenario.Run(target), TimeSpan.FromMinutes(6), name);
         var expected = recorded.Observations.ToList();
         foreach (var (iis, port) in PortDifferences.GetValueOrDefault(name, Array.Empty<(string, string)>()))
         {
             var i = expected.IndexOf(iis);
             Assert.True(i >= 0, "a difference the port keeps is no longer IIS's line: " + iis);
             expected[i] = port;
+        }
+        // The callbacks one removal calls (an item's own and its dependents': dep-parent's replacement removes dep-child) in
+        // the order of a Hashtable of them (CacheEntry.Close, as referencesource has it): of their hash codes, which .NET
+        // makes otherwise than .NET Framework (a delegate's), and no order documented. Which item, when and why are compared;
+        // their order within the list is not.
+        if (name == "cache: dependencies")
+        {
+            static string Unordered(string line) => line.IndexOf(" removed: ", StringComparison.Ordinal) is var at and >= 0
+                ? line[..(at + 10)] + string.Join(", ", line[(at + 10)..].Split(", ").Order(StringComparer.Ordinal)) : line;
+            expected = expected.Select(Unordered).ToList();
+            seen = seen.Select(Unordered).ToList();
         }
         Assert.True(expected.SequenceEqual(seen), "IIS:\n  " + string.Join("\n  ", expected) + "\nthe port:\n  " + string.Join("\n  ", seen) + "\n" + server.Output);
     }

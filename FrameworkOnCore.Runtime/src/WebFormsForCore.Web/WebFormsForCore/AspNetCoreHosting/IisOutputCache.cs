@@ -16,7 +16,7 @@ namespace System.Web.Hosting
 	/// varyByQueryString; caching's enabled), as IIS 10 answers them (the host's tests' iis-settings.json):
 	/// <list type="bullet">
 	/// <item>The answers of the profile's type have the location's Cache-Control (Any, Downstream: public; None: no-cache;
-	/// Client, Server, ServerAndClient: the answer's own), whatever answered them (a static file, the handler, OPTIONS);
+	/// Server, the default: no-cache; Client, ServerAndClient: the answer's own), whatever answered them (a static file, the handler, OPTIONS);
 	/// not an error page's (IIS's, ASP.NET's), which have theirs.</item>
 	/// <item>CacheUntilChange, CacheForTimePeriod (its duration): the handler's GET answer of 200 kept for the URL (by its
 	/// varyByQueryString's parameters, "*" all, and its varyByHeaders' values; without regard to case) once it is asked for
@@ -123,7 +123,9 @@ namespace System.Web.Hosting
 		{
 			var profile = ProfileOf(Path(context), out _, out _);
 			if (profile == null || !profile.Keeps) return;
-			var value = profile.Location.ToLowerInvariant() switch { "any" => "public", "downstream" => "public", "none" => "no-cache", _ => null };
+			// Server (the schema's default) no-cache too, as ASP.NET's HttpCacheability.Server (IIS 10: a profile without its
+			// location, the tests' iis-outbound.json "output-cache"; it was the answer's own, private).
+			var value = profile.Location.ToLowerInvariant() switch { "any" => "public", "downstream" => "public", "none" => "no-cache", "server" => "no-cache", _ => null };
 			if (value == null) return;
 			context.Response.OnStarting(() =>
 			{
@@ -173,11 +175,19 @@ namespace System.Web.Hosting
 				await next();
 				return true;
 			}
-			var original = context.Response.Body;
+			// (the body's feature wrapped, not Response.Body set: ASP.NET Core's stream feature would flush the answer as it
+			// completes, the steps before it (compression, URL Rewrite's outbound rules) taking it for the application's flush:
+			// chunked, without its Content-Length)
+			var original = context.Features.Get<Core.Features.IHttpResponseBodyFeature>();
 			using var copy = new MemoryStream();
-			context.Response.Body = new Tee(original, copy);
-			try { await next(); }
-			finally { context.Response.Body = original; }
+			var tee = new TeeFeature(original, copy);
+			context.Features.Set<Core.Features.IHttpResponseBodyFeature>(tee);
+			try
+			{
+				await next();
+				await tee.FlushWriterAsync();
+			}
+			finally { context.Features.Set(original); }
 			if (context.Response.StatusCode == 200 && context.Features.Get<IisStaticResponse>() == null)
 				entries[key] = new Entry
 				{
@@ -197,6 +207,44 @@ namespace System.Web.Hosting
 			else foreach (var name in profile.VaryByQueryString) key.Append('|').Append(name).Append('=').Append(query[name].ToString());
 			foreach (var header in profile.VaryByHeaders) key.Append('|').Append(header).Append(':').Append(context.Request.Headers[header].ToString());
 			return key.ToString();
+		}
+
+		/// <summary>The body's feature that writes to the one before it and to the copy kept.</summary>
+		sealed class TeeFeature : Core.Features.IHttpResponseBodyFeature
+		{
+			readonly Core.Features.IHttpResponseBodyFeature inner;
+			readonly Tee stream;
+			System.IO.Pipelines.PipeWriter writer;
+
+			public TeeFeature(Core.Features.IHttpResponseBodyFeature inner, Stream copy)
+			{
+				this.inner = inner;
+				stream = new Tee(inner.Stream, copy);
+			}
+
+			public Stream Stream => stream;
+			public System.IO.Pipelines.PipeWriter Writer => writer ??= System.IO.Pipelines.PipeWriter.Create(stream, new System.IO.Pipelines.StreamPipeWriterOptions(leaveOpen: true));
+			internal Task FlushWriterAsync() => writer == null ? Task.CompletedTask : writer.FlushAsync().AsTask();
+			public void DisableBuffering() => inner.DisableBuffering();
+			public Task StartAsync(Threading.CancellationToken cancellationToken = default) => inner.StartAsync(cancellationToken);
+			public async Task SendFileAsync(string path, long offset, long? count, Threading.CancellationToken cancellationToken = default)
+			{
+				using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1, true);
+				file.Seek(offset, SeekOrigin.Begin);
+				var chunk = new byte[64 * 1024];
+				for (var left = count ?? long.MaxValue; left > 0;)
+				{
+					var read = await file.ReadAsync(chunk, 0, (int)Math.Min(chunk.Length, left), cancellationToken);
+					if (read == 0) break;
+					await stream.WriteAsync(chunk, 0, read, cancellationToken);
+					left -= read;
+				}
+			}
+			public async Task CompleteAsync()
+			{
+				await FlushWriterAsync();
+				await inner.CompleteAsync();
+			}
 		}
 
 		// The answer written to the client and to the copy kept.

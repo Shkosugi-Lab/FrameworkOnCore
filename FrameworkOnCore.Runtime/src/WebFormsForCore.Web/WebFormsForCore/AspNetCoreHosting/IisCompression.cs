@@ -238,6 +238,33 @@ namespace System.Web.Hosting
 			return null;
 		}
 
+		/// <summary>
+		/// How the answer as it is now would be compressed (Decide's answer, a static file's hit not counted): what URL Rewrite's
+		/// outbound rules see (IisUrlRewrite.Outbound: a compressed answer is not theirs to rewrite).
+		/// </summary>
+		internal (string Scheme, bool Static)? Predict(Core.HttpContext context)
+		{
+			var response = context.Response;
+			if (response.StatusCode != 200 || response.Headers.ContainsKey("Content-Encoding")) return null;
+			var request = context.Request;
+			var scheme = Scheme(request);
+			if (scheme == null) return null;
+			var folder = For((request.PathBase.Value ?? "") + (request.Path.Value ?? "/"));
+			var file = context.Features.Get<IisStaticResponse>();
+			if (file != null)
+			{
+				var frequent = server.IgnoreHitFrequency;
+				if (!frequent && hits.TryGetValue(file.PhysicalPath, out var record))
+					lock (record)
+						frequent = Environment.TickCount64 - record.Since <= (long)folder.FrequentHitTimePeriod.TotalMilliseconds && record.Count + 1 >= folder.FrequentHitThreshold;
+				else if (!frequent) frequent = folder.FrequentHitThreshold <= 1;
+				if (server.StaticModule && folder.Static && frequent && file.Length >= server.MinFileSize && Takes(folder.StaticTypes ?? server.StaticTypes, response.ContentType))
+					return (scheme, true);
+			}
+			if (server.DynamicModule && folder.Dynamic && Takes(folder.DynamicTypes ?? server.DynamicTypes, response.ContentType)) return (scheme, false);
+			return null;
+		}
+
 		// A static file answered uncompressed whatever it was (the client takes no scheme): its hit counted all the same.
 		void Count(Core.HttpContext context)
 		{
@@ -327,6 +354,9 @@ namespace System.Web.Hosting
 							IisAddedHeaders.Add(context, "Content-Encoding");
 							IisAddedHeaders.Add(context, "Vary");
 							buffer = new MemoryStream();
+							// System.Web's own chunks of a flushed page (their sizes in the body) read back: the compressed
+							// bytes are chunked by Kestrel (the sizes were compressed with the page, and sent so).
+							chunks = ChunkedBody.Take(context);
 						}
 					}
 					return scheme != null;
@@ -410,10 +440,13 @@ namespace System.Web.Hosting
 				await streaming.FlushAsync(cancellationToken);
 				await Inner.Stream.FlushAsync(cancellationToken);
 			}
+			ChunkedBody chunks;
+
 			public override void Write(byte[] data, int offset, int count)
 			{
 				if (count == 0) return;
 				if (!Compressing) { Inner.Stream.Write(data, offset, count); return; }
+				if (chunks != null) { chunks.Decode(new ReadOnlySpan<byte>(data, offset, count), (Stream)streaming ?? buffer); return; }
 				((Stream)streaming ?? buffer).Write(data, offset, count);
 			}
 			public override Task WriteAsync(byte[] data, int offset, int count, CancellationToken cancellationToken) =>
@@ -422,6 +455,7 @@ namespace System.Web.Hosting
 			{
 				if (data.Length == 0) return default;
 				if (!Compressing) return Inner.Stream.WriteAsync(data, cancellationToken);
+				if (chunks != null) { chunks.Decode(data.Span, (Stream)streaming ?? buffer); return default; }
 				return ((Stream)streaming ?? buffer).WriteAsync(data, cancellationToken);
 			}
 		}

@@ -13,8 +13,10 @@ namespace Microsoft.AspNetCore.Builder
 	///      HttpSysUrl.Canonicalize.
 	///   2. aspnet_filter: a cookieless session's segment "/(S(...))/" out of the URL: Canonicalize too
 	///      (AspNetCoreWorkerRequest.FilterCookielessValues).
-	///   3. The modules that answer every response: customHeaders and redirectHeaders (IisHttpProtocol), compression
-	///      (IisCompression), httpErrors' pages (IisHttpErrors): around everything after them.
+	///   3. The modules that answer every response: URL Rewrite's outbound rules of the headers (after the custom headers),
+	///      customHeaders and redirectHeaders (IisHttpProtocol), compression (IisCompression), httpErrors' pages
+	///      (IisHttpErrors), the outbound rules of the body (inside the error pages: IIS's are not rewritten; outside the
+	///      handlers and the output cache): around everything after them (IisUrlRewrite.Outbound).
 	///   4. Request filtering on the URL as sent (double escaping, denied sequences, limits, hidden segments, denied types of
 	///      the last segment and of the handler's file before its path info: IisUrl.Split): WebFormsMiddleware.RequestFiltering.
 	///   5. URL Rewrite (IisUrlRewrite), then httpRedirect (IisHttpRedirect) on the rewritten URL.
@@ -56,13 +58,25 @@ namespace Microsoft.AspNetCore.Builder
 			{
 				if (await System.Web.Hosting.HttpSysUrl.Canonicalize(context)) await next(context);
 			});
-			app.UseMiddleware<System.Web.Hosting.IisHttpProtocol.Middleware>(new System.Web.Hosting.IisHttpProtocol(contentRoot));
 			var configuration = app.ApplicationServices.GetService<IConfiguration>();
+			// URL Rewrite's outbound rules (UrlRewrite:Mode Iis, the default): their header rules in front of the custom headers
+			// (run after them, as IIS runs them), their body rules inside the error pages (IIS's own are not rewritten).
+			var rewriteMode = configuration?["UrlRewrite:Mode"];
+			var outbound = string.IsNullOrEmpty(rewriteMode) || string.Equals(rewriteMode, "Iis", StringComparison.OrdinalIgnoreCase)
+				? System.Web.Hosting.IisUrlRewrite.Outbound.Load(contentRoot) : null;
+			if (outbound != null) app.UseMiddleware<System.Web.Hosting.IisUrlRewrite.Outbound.HeadersMiddleware>(outbound);
+			var protocol = new System.Web.Hosting.IisHttpProtocol(contentRoot);
+			app.UseMiddleware<System.Web.Hosting.IisHttpProtocol.Middleware>(protocol);
+			if (outbound != null) outbound.CustomHeader = protocol.CustomHeader;
 			var compression = configuration?["Compression:Mode"];
 			if (string.IsNullOrEmpty(compression) || string.Equals(compression, "Iis", StringComparison.OrdinalIgnoreCase))
 			{
 				var iis = new System.Web.Hosting.IisCompression(contentRoot);
-				if (iis.Any) app.UseMiddleware<System.Web.Hosting.IisCompression.Middleware>(iis);
+				if (iis.Any)
+				{
+					app.UseMiddleware<System.Web.Hosting.IisCompression.Middleware>(iis);
+					if (outbound != null) outbound.Compression = iis;
+				}
 			}
 			else if (string.Equals(compression, "AspNetCore", StringComparison.OrdinalIgnoreCase))
 				app.UseMiddleware<Microsoft.AspNetCore.ResponseCompression.ResponseCompressionMiddleware>(
@@ -78,6 +92,7 @@ namespace Microsoft.AspNetCore.Builder
 				app.UseStatusCodePages();
 			else if (!string.Equals(mode, "Off", StringComparison.OrdinalIgnoreCase))
 				throw new InvalidOperationException("HttpErrors:Mode " + mode + ": Iis, AspNetCore or Off");
+			if (outbound != null) app.UseMiddleware<System.Web.Hosting.IisUrlRewrite.Outbound.BodyMiddleware>(outbound);
 			// IIS's request filtering on the URL as sent, before URL Rewrite (RequestFilteringModule's BeginRequest, before the
 			// rewrite module's): a protected URL ("/App_Data/x", a denied type, a denied sequence) is refused whatever a rule
 			// would rewrite it to; it runs again on the rewritten URL (WebFormsMiddleware).

@@ -287,7 +287,7 @@ static class SettingsSamples
         ["rewrite/rewriteMaps/[rewriteMap]/[add]@key"] = new() { Values = new[] { "x", "X" } },
         ["rewrite/rewriteMaps/[rewriteMap]/[add]@value"] = new() { Values = new[] { "a.txt", "nothing.txt" } },
 
-        // ---- URL Rewrite's outbound rules (the port does not run them: reported)
+        // ---- URL Rewrite's outbound rules (IisUrlRewrite.Outbound; their own cases: OutboundTests)
         ["rewrite/outboundRules@rewriteBeforeCache"] = new() { With = OutboundRule },
         ["rewrite/outboundRules/[rule]"] = new() { Item = OutboundRule, Remove = new[] { """<remove name="foc" />""" } },
         ["rewrite/outboundRules/[rule]@name"] = new() { Values = new[] { "foc2" } },

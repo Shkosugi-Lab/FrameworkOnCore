@@ -81,8 +81,8 @@ public static class IisFeatures
         var rewrite = Child(webServer, "rewrite");
         if (rewrite != null)
         {
-            // The host runs the rules as IIS does (UrlRewrite:Mode Iis, the default; IisUrlRewrite); not the responses'
-            // rewriting, the providers, a rewrite to another server (ARR's reverse proxy).
+            // The host runs the rules as IIS does (UrlRewrite:Mode Iis, the default; IisUrlRewrite), the outbound ones (the
+            // responses' rewriting: IisUrlRewrite.Outbound) too; not the providers, a rewrite to another server (ARR's reverse proxy).
             var parts = new List<string>();
             foreach (var (name, label) in new[] { ("rules", "rules"), ("globalRules", "global rules") })
             {
@@ -93,7 +93,7 @@ public static class IisFeatures
             if (maps > 0) parts.Add($"{maps} rewrite maps");
             if (parts.Count > 0) Add("URL Rewrite (system.webServer/rewrite)", Status.Supported, string.Join(", ", parts) + ": run as IIS runs them (UrlRewrite:Mode Iis)");
             var outbound = Children(rewrite, "outboundRules").SelectMany(r => Children(r, "rule")).Count();
-            if (outbound > 0) Add("URL Rewrite outbound rules (rewrite/outboundRules)", Status.Unsupported, $"{outbound} rules: the responses are not rewritten");
+            if (outbound > 0) Add("URL Rewrite outbound rules (rewrite/outboundRules)", Status.Supported, $"{outbound} rules: the responses rewritten as IIS rewrites them (UrlRewrite:Mode Iis; a tag a flush cuts is rewritten whole, IIS leaves it)");
             var providers = Children(rewrite, "providers").SelectMany(r => Children(r, "provider")).Select(p => (string?)p.Attribute("name")).ToList();
             if (providers.Count > 0) Add("URL Rewrite providers (rewrite/providers)", Status.Unsupported, string.Join(", ", providers) + ": not run ({provider:...} is empty)");
             var proxied = Children(rewrite, "rules").Concat(Children(rewrite, "globalRules")).SelectMany(r => Children(r, "rule"))

@@ -71,6 +71,15 @@ namespace System.Web.Hosting
 			}
 		}
 
+		/// <summary>The custom header of that name the response will be given (null: none): what URL Rewrite's outbound rules of the body see.</summary>
+		internal string CustomHeader(Core.HttpContext context, string name)
+		{
+			var request = context.Request;
+			foreach (var (header, value) in For((request.PathBase.Value ?? "") + (request.Path.Value ?? "/")).Custom)
+				if (string.Equals(header, name, StringComparison.OrdinalIgnoreCase)) return value;
+			return null;
+		}
+
 		// When the response starts: what the application sent is there (the headers of the URL it served: a rewritten one's).
 		Task AddHeaders(Core.HttpContext context)
 		{
@@ -78,6 +87,9 @@ namespace System.Web.Hosting
 			var headers = For((request.PathBase.Value ?? "") + (request.Path.Value ?? "/"));
 			var response = context.Response;
 			var redirect = response.StatusCode >= 300 && response.StatusCode < 400;
+			// URL Rewrite's 500.52 of an answer its outbound rules could not rewrite: IIS's page without the custom headers
+			// (IIS 10 with URL Rewrite 2.1: no X-Powered-By), the answer's headers taken away.
+			if (context.Features.Get<IisOutboundRefused>() != null) return Task.CompletedTask;
 			if (headers.Custom.Length == 0 && (!redirect || headers.Redirect.Length == 0)) return Task.CompletedTask;
 			// Not kept with a static file's response (StaticResponseCache): added again when it is answered.
 			var detailedPage = context.Features.Get<IisErrorFlags>()?.DetailedPage == true;

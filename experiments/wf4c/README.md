@@ -2123,7 +2123,8 @@ ASP.NET Core 標準の書き換え(`UseRewriter` + `AddIISUrlRewrite`、web.conf
   - アクション: Rewrite(X-Original-URL、`IIS_WasUrlRewritten`、logRewrittenUrl。globalRules の書き換えは IIS と同じくログに書き換え後の URL)、
     Redirect(301・302・303・307、絶対 URL と「Document Moved」)、CustomResponse(状態、サブ状態をログに、IIS のエラーページ)、
     AbortRequest(ログに書かない)、None。
-  - しないこと(起動時に 1 回表示し、変換レポートにも出す): outboundRules(応答の書き換え)、providers、別のサーバーへの書き換え
+  - outboundRules(応答の書き換え)は `IisUrlRewrite.Outbound`(後述「URL Rewrite の outboundRules」)。
+  - しないこと(起動時に 1 回表示し、変換レポートにも出す): providers、別のサーバーへの書き換え
     (ARR のリバース プロキシ。502.3 を返す)。
 - **ついでに IIS と揃えた所**(Rewrite を切っても違っていた所):
   - Request.ServerVariables に UNENCODED_URL が無かった(IIS は送られたままの URL)。ワーカー要求に追加した(規則が設定した変数も同じ口)。
@@ -2140,6 +2141,42 @@ ASP.NET Core 標準の書き換え(`UseRewriter` + `AddIISUrlRewrite`、web.conf
 - 回帰: テスト Windows 4,419 件・Linux 4,417 件・SqlClientTests 204 件、サンプル 19 件(Windows・Linux)、コントロール 24 件(Windows・Linux)、
   be Windows 5/5・Linux 5/5、wt Windows 6/8・Linux 5/8(既知の差)。
 - 次(計画の優先度 高): customHeaders(サーバーの `X-Powered-By`)・httpRedirect。
+
+### URL Rewrite の outboundRules(応答の書き換え)(2026-11-28)
+
+これまで「しないこと」として報告だけしていた outboundRules を、ホストの IIS 互換モード(`UrlRewrite:Mode Iis`)で動かすようにした
+(`IisUrlRewriteOutbound.cs`、`IisUrlRewrite.Outbound`)。先に Microsoft の URL Rewrite 2.0 の構成リファレンス・「Creating Outbound Rules」・
+「Modifying HTTP Response Headers」を読み、このマシンの IIS 10 + URL Rewrite 2.1(7.1.1993)で確かめた。IIS の答えは
+`tests/RuntimeUnitTests/Security/iis-golden/iis-outbound.json`(`outbound.ps1` で記録、`OutboundTests` が 231 件をポートと比べる)。
+
+- **文書どおり・IIS でも確認**: タグのフィルター(A・Area・Base・Form・Frame・Head・IFrame・Img・Input・Link・Script の属性、CustomTags)、
+  本文全体(フィルター無し。occurrences)、応答ヘッダー(`serverVariable="RESPONSE_X_Name"`)、preConditions、conditions、{R:n}・{C:n}、
+  rewriteBeforeCache。
+- **IIS で確かめた(文書に無い)動き**:
+  - タグ: 属性の値は書かれたまま(実体参照は戻さない。引用符無しも、2 つ目の href も)。値は丸ごと置き換え。script・textarea の中も
+    書き換え、コメントの中はしない。タグの規則が続くと 1 つの値に順に当たる(連鎖)。stopProcessing は Rewrite の後だけ効く(None では止まらない)。
+  - 本文の規則: 一致した所だけ置き換え、後の規則はその出力を見る。stopProcessing は一致しなくても後の規則を止める。
+  - ヘッダー: 値ごとに当てる(無いヘッダーは空の 1 値: `^$` で作れる)。replace="false" は同名のヘッダーをもう 1 本足す。IIS の
+    customHeaders(X-Powered-By)の後に当たる。IIS のエラーページでは Content-Type・Cache-Control は規則の後に付く(規則も前提条件も見ない)。
+  - 本文はどの種類にも当たる(text/plain・JSON・画像の型でも。絞るのは preCondition)。IIS 自身のエラーページの本文は書き換えない
+    (ASP.NET のエラーページはする)。Flush した応答は送る部分ごとに書き換え(チャンク。本文の規則は区切りをまたいで一致しない)。
+    静的ファイルの Range は全体を書き換えてから切り出す(Content-Range の全長は書き換え後)。HEAD の Content-Length も書き換え後の長さ。
+  - 本文のバイトは UTF-8 として読み(UTF-8 でないバイトは Latin-1)、規則が書く値は UTF-8、他はそのまま。
+  - 500.52: 圧縮される応答(静的・動的)に本文の規則が当たる時、{R:n}・{C:n} が範囲外、name の無い規則、無い preCondition・customTags、
+    タグやヘッダーの規則の occurrences、本文の Wildcard。500.52 のページには X-Powered-By が付かない。
+  - rewriteBeforeCache="true": customHeaders・圧縮・出力キャッシュより前(動的圧縮は書き換えてから圧縮。静的圧縮のファイルは 500.53)。
+    Flush した応答は書き換えない(ヘッダーも)。
+  - MatchAny の条件と trackAllCaptures(既定 true): 2 つ目の条件で一致した時、その捕捉は {C:n} に入らない。
+- **ポートの選択(IIS の不具合と見て揃えない)**: Flush でタグが切れた時、IIS は書き換えないか、属性の残りを 2 回送る(ページが壊れる)。
+  ポートは切れたタグを次の部分まで待って丸ごと書き換える(`OutboundAllowed`)。
+- **揃えていない・推測**: rewriteBeforeCache の規則を IIS は 404.0・要求フィルターの 404・OPTIONS・例外のページで動かさなかった(理由不明。
+  ポートは動かす: `SettingsAllowed`)。rewriteBeforeCache で書き換えた応答を出力キャッシュが保持した場合(ポートは書き換え前を保持)。
+  Shift_JIS など UTF-8 以外の charset を付けた応答の読み方(推測: charset によらず上記と同じ)。
+- **ついでに直した所**: System.Web が Flush した応答に自分で付けるチャンクの区切りを、圧縮(IisCompression)が本文ごと圧縮していた
+  (`ChunkedBody` で読み戻し、Kestrel がチャンクにする)。出力キャッシュが Response.Body を差し替えていたため、完了時の Flush で
+  後ろの段(圧縮・outbound)がチャンクになり Content-Length が消えた(本文の機能を包むように変更)。出力キャッシュのプロファイルの
+  location が既定(Server)の時の Cache-Control が private だった(IIS は no-cache)。
+- 変換レポート(IisFeatures)は outboundRules を「対応」に変えた。
 
 ### ホスト層の ASP.NET Core 化の土台: 元の IIS の設定の取り込みと、IIS の機能の報告(2026-10-15、ユーザーの指示)
 

@@ -3,7 +3,7 @@ namespace FrameworkOnCore.Runtime.Tests.Stress;
 /// <summary>
 /// The lifetime tests' site (LifetimeTests): the same files on IIS (its recording, compiled by ASP.NET 4.8's CodeDom: C# 5,
 /// no string interpolation, no "?.") and on the port. What the application does is written to App_Data/events.txt
-/// (Events.Note: "&lt;application&gt; &lt;what&gt;", the application a random name of each start, kept by a static field: an AppDomain
+/// (Trail.Note: "&lt;application&gt; &lt;what&gt;", the application a random name of each start, kept by a static field: an AppDomain
 /// on IIS, a worker process on the port), appended by whichever application writes it (two at once while one restarts);
 /// App_Data's changes restart neither.
 /// </summary>
@@ -46,27 +46,27 @@ static class LifetimeSite
             // later) and a background work item (it waits for its cancellation, then half a second).
             void Application_Start(object sender, EventArgs e)
             {
-                Events.Note("Application_Start");
-                Application["started"] = Events.App;
+                Trail.Note("Application_Start");
+                Application["started"] = Trail.App;
                 HostingEnvironment.RegisterObject(new Registered());
-                HostingEnvironment.QueueBackgroundWorkItem(new Func<CancellationToken, System.Threading.Tasks.Task>(Events.Background));
+                HostingEnvironment.QueueBackgroundWorkItem(new Func<CancellationToken, System.Threading.Tasks.Task>(Trail.Background));
                 Thread.Sleep(1000);
-                Events.Note("Application_Start ends");
+                Trail.Note("Application_Start ends");
             }
 
             void Application_End(object sender, EventArgs e)
             {
-                Events.Note("Application_End " + HostingEnvironment.ShutdownReason);
+                Trail.Note("Application_End " + HostingEnvironment.ShutdownReason);
             }
 
             void Session_Start(object sender, EventArgs e)
             {
-                Events.Note("Session_Start " + Session.SessionID);
+                Trail.Note("Session_Start " + Session.SessionID);
             }
 
             void Session_End(object sender, EventArgs e)
             {
-                Events.Note("Session_End " + Session.SessionID + " " + Session.Count + " items");
+                Trail.Note("Session_End " + Session.SessionID + " " + Session.Count + " items");
             }
             // version 0
         </script>
@@ -82,7 +82,7 @@ static class LifetimeSite
         using System.Web;
         using System.Web.Hosting;
 
-        public static class Events
+        public static class Trail
         {
             // This application's name (each start of it another).
             public static readonly string App = Guid.NewGuid().ToString("N").Substring(0, 8);
@@ -141,12 +141,12 @@ static class LifetimeSite
         {
             public void Stop(bool immediate)
             {
-                Events.Note("registered Stop(" + immediate + ")");
+                Trail.Note("registered Stop(" + immediate + ")");
                 if (immediate) { HostingEnvironment.UnregisterObject(this); return; }
                 ThreadPool.QueueUserWorkItem(delegate
                 {
                     Thread.Sleep(1000);
-                    Events.Note("registered unregisters");
+                    Trail.Note("registered unregisters");
                     HostingEnvironment.UnregisterObject(this);
                 });
             }
@@ -170,15 +170,15 @@ static class LifetimeSite
     {
         yield return ("web.config", webConfig ?? WebConfig);
         yield return ("Global.asax", GlobalAsax);
-        yield return ("App_Code/Events.cs", EventsCode);
+        yield return ("App_Code/Trail.cs", EventsCode);
         yield return ("App_Code/Version.cs", VersionCode(0));
         yield return ("bin/readme.txt", "the application's bin");
         yield return ("App_Data/readme.txt", "the events' folder");
         // The application, its static state, its application state and cache (?set=1 sets them); ?count=0 not counted.
         yield return ("hello.ashx", Handler("Hello", """
                     if (c.Request.QueryString["set"] == "1") { c.Application["x"] = "a"; c.Cache["x"] = "c"; }
-                    int n = c.Request.QueryString["count"] == "0" ? Events.Requests : Interlocked.Increment(ref Events.Requests);
-                    c.Response.Write("app=" + Events.App + " requests=" + n + " started=" + (c.Application["started"] != null) +
+                    int n = c.Request.QueryString["count"] == "0" ? Trail.Requests : Interlocked.Increment(ref Trail.Requests);
+                    c.Response.Write("app=" + Trail.App + " requests=" + n + " started=" + (c.Application["started"] != null) +
                         " application=" + (c.Application["x"] ?? "-") + " cache=" + (c.Cache["x"] ?? "-") + " version=" + Version.Value);
             """));
         // System.Web's codegen folder (the port's: StressServer deletes it).
@@ -187,47 +187,47 @@ static class LifetimeSite
             """));
         // A request that takes ?ms= (no session).
         yield return ("slow.ashx", Handler("Slow", """
-                    Events.Note(k + " start");
+                    Trail.Note(k + " start");
                     Thread.Sleep(ms);
-                    Events.Note(k + " end");
-                    c.Response.Write("app=" + Events.App + " " + k + " done");
+                    Trail.Note(k + " end");
+                    c.Response.Write("app=" + Trail.App + " " + k + " done");
             """));
         yield return ("unload.ashx", Handler("Unload", """
-                    Events.Note("UnloadAppDomain");
+                    Trail.Note("UnloadAppDomain");
                     HttpRuntime.UnloadAppDomain();
-                    c.Response.Write("app=" + Events.App + " unloading");
+                    c.Response.Write("app=" + Trail.App + " unloading");
             """));
         // The session: exclusive (a counter n, ?set=1 two items more), read-only, the lock's timeout (executionTimeout 2 s:
         // n + 10), Abandon.
         yield return ("sess.ashx", Handler("Sess", """
-                    Events.Note(k + " start");
+                    Trail.Note(k + " start");
                     object o = c.Session["n"];
                     int n = o == null ? 0 : (int)o;
                     Thread.Sleep(ms);
                     c.Session["n"] = n + 1;
                     if (c.Request.QueryString["set"] == "1") { c.Session["v"] = "x"; c.Session["w"] = "y"; }
-                    Events.Note(k + " end");
-                    c.Response.Write("app=" + Events.App + " n=" + n + " id=" + c.Session.SessionID + " new=" + c.Session.IsNewSession + " v=" + (c.Session["v"] ?? "-"));
+                    Trail.Note(k + " end");
+                    c.Response.Write("app=" + Trail.App + " n=" + n + " id=" + c.Session.SessionID + " new=" + c.Session.IsNewSession + " v=" + (c.Session["v"] ?? "-"));
             """, ", IRequiresSessionState"));
         yield return ("sessro.ashx", Handler("SessReadOnly", """
-                    Events.Note(k + " start");
+                    Trail.Note(k + " start");
                     Thread.Sleep(ms);
                     object o = c.Session["n"];
-                    Events.Note(k + " end v=" + (c.Session["v"] ?? "-"));
-                    c.Response.Write("app=" + Events.App + " n=" + (o == null ? 0 : (int)o) + " id=" + c.Session.SessionID + " new=" + c.Session.IsNewSession + " v=" + (c.Session["v"] ?? "-"));
+                    Trail.Note(k + " end v=" + (c.Session["v"] ?? "-"));
+                    c.Response.Write("app=" + Trail.App + " n=" + (o == null ? 0 : (int)o) + " id=" + c.Session.SessionID + " new=" + c.Session.IsNewSession + " v=" + (c.Session["v"] ?? "-"));
             """, ", IReadOnlySessionState"));
         yield return ("locktimeout.ashx", Handler("LockTimeout", """
-                    Events.Note(k + " start");
+                    Trail.Note(k + " start");
                     object o = c.Session["n"];
                     int n = o == null ? 0 : (int)o;
                     c.Session["n"] = n + 10;
-                    Events.Note(k + " end");
-                    c.Response.Write("app=" + Events.App + " n=" + n + " id=" + c.Session.SessionID);
+                    Trail.Note(k + " end");
+                    c.Response.Write("app=" + Trail.App + " n=" + n + " id=" + c.Session.SessionID);
             """, ", IRequiresSessionState"));
         yield return ("abandon.ashx", Handler("Abandon", """
-                    Events.Note("Abandon " + c.Session.SessionID);
+                    Trail.Note("Abandon " + c.Session.SessionID);
                     c.Session.Abandon();
-                    c.Response.Write("app=" + Events.App + " abandoned " + c.Session.SessionID);
+                    c.Response.Write("app=" + Trail.App + " abandoned " + c.Session.SessionID);
             """, ", IRequiresSessionState"));
         // The session's pages: exclusive and read-only, as sess.ashx and sessro.ashx.
         yield return ("sesspage.aspx", """
@@ -236,11 +236,11 @@ static class LifetimeSite
                 protected void Page_Load(object sender, EventArgs e)
                 {
                     string k = Request.QueryString["k"];
-                    Events.Note(k + " start");
+                    Trail.Note(k + " start");
                     System.Threading.Thread.Sleep(int.Parse(Request.QueryString["ms"] ?? "0"));
                     object o = Session["n"];
                     Session["n"] = (o == null ? 0 : (int)o) + 1;
-                    Events.Note(k + " end");
+                    Trail.Note(k + " end");
                 }
             </script>
             page n=<%= Session["n"] %>
@@ -251,9 +251,9 @@ static class LifetimeSite
                 protected void Page_Load(object sender, EventArgs e)
                 {
                     string k = Request.QueryString["k"];
-                    Events.Note(k + " start");
+                    Trail.Note(k + " start");
                     System.Threading.Thread.Sleep(int.Parse(Request.QueryString["ms"] ?? "0"));
-                    Events.Note(k + " end");
+                    Trail.Note(k + " end");
                 }
             </script>
             page n=<%= Session["n"] %>
@@ -341,14 +341,14 @@ static class LifetimeSite
                 int render;
                 protected void Page_Load(object sender, EventArgs e)
                 {
-                    render = Events.Render(Request.QueryString["run"]);
+                    render = Trail.Render(Request.QueryString["run"]);
                     System.Threading.Thread.Sleep(1000);
                 }
             </script>
             render <%= render %>
             """);
         yield return ("renders.ashx", Handler("RenderCount", """
-                    c.Response.Write("renders=" + Events.Renders(c.Request.QueryString["run"]));
+                    c.Response.Write("renders=" + Trail.Renders(c.Request.QueryString["run"]));
             """));
         // executionTimeout (2 s here): a page of 20 one-second steps.
         yield return ("timeout.aspx", """
@@ -357,9 +357,9 @@ static class LifetimeSite
                 protected void Page_Load(object sender, EventArgs e)
                 {
                     string k = Request.QueryString["k"];
-                    Events.Note(k + " start");
+                    Trail.Note(k + " start");
                     for (int i = 0; i < 20; i++) System.Threading.Thread.Sleep(1000);
-                    Events.Note(k + " end");
+                    Trail.Note(k + " end");
                 }
             </script>
             done

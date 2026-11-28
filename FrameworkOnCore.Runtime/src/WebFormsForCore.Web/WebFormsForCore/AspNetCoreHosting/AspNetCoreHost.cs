@@ -169,13 +169,23 @@ namespace System.Web.Hosting
             // the AppDomain (the requests still running then end with it; IIS's shutdownTimeLimit ends the worker). A
             // request that never ended (a call without a timeout, a deadlock in the application) held the shutdown for
             // ever: the application never restarted, every request answered 503 from then on.
-            WaitForPendingCallsToFinish(immediate ? TimeSpan.Zero : ShutdownTimeout());
-
-            HostingEnvironment.UnregisterObject(this);
-
-            Thread.Sleep(100);
-            HttpRuntime.Close();
-            Thread.Sleep(100);
+            //
+            // Not on the thread that calls it: HostingEnvironment calls its registered objects' Stop(false) one after another,
+            // and the application's own (an IRegisteredObject, QueueBackgroundWorkItem's scheduler) were told only once the
+            // requests had ended (IIS 10 tells them at once, while the requests run: LifetimeTests). HostingEnvironment waits for
+            // this object to unregister (at most its shutdownTimeout, then Stop(true)); HttpRuntime then releases the
+            // application (its Dispose: the cache, Application_End) and the process restarts (ProcessRestart). HttpRuntime.Close
+            // was called here: it marked the runtime's shutdown begun, and the release that calls Application_End never came.
+            if (immediate)
+            {
+                HostingEnvironment.UnregisterObject(this);
+                return;
+            }
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                WaitForPendingCallsToFinish(ShutdownTimeout());
+                HostingEnvironment.UnregisterObject(this);
+            });
         }
 
         #endregion

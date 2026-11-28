@@ -1,0 +1,230 @@
+{
+  "comment": "What the lifetime tests' scenarios (LifetimeTests, LifetimeScenarios) saw on IIS: recorded by record.ps1, do not edit.",
+  "server": "IIS Version 10.0 on Microsoft Windows NT 10.0.26200.0, .NET Framework 4.8, an application pool of its own (integrated)",
+  "scenarios": [
+    {
+      "name": "first requests together",
+      "observations": [
+        "answers: 200 app=app1 requests=n started=True application=- cache=- version=0",
+        "counts: 1,2,3,4,5,6,7,8",
+        "app1 events: Application_Start, work item starts, Application_Start ends"
+      ]
+    },
+    {
+      "name": "state after a restart",
+      "observations": [
+        "first: 200 app=app1 requests=1 started=True application=a cache=c version=0",
+        "second: 200 app=app1 requests=2 started=True application=a cache=c version=0",
+        "session: 200 app=app1 n=0 id=s1 new=True v=x",
+        "session again: 200 app=app1 n=1 id=s1 new=False v=x",
+        "after the restart: 200 app=app2 requests=1 started=True application=- cache=- version=0",
+        "the session after the restart: 200 app=app2 n=0 id=s1 new=True v=-",
+        "app1 events: Application_Start, work item starts, Application_Start ends, Session_Start s1, start start, start end, again start, again end, registered Stop(False), work item cancelled, work item ends, registered unregisters, Session_End s1 3 items, Application_End ConfigurationChange",
+        "app2 events: Application_Start, work item starts, Application_Start ends, Session_Start s1, after start, after end, registered Stop(False), work item cancelled, work item ends, registered unregisters, Session_End s1 1 items, Application_End ConfigurationChange",
+        "app3 events: Application_Start, work item starts, Application_Start ends"
+      ]
+    },
+    {
+      "name": "a restart while a request runs: web.config",
+      "observations": [
+        "N: 200 app=app2 N done",
+        "S: 200 app=app1 S done",
+        "after: 200 app=app2 requests=0 started=True application=- cache=- version=0",
+        "app1 events: Application_Start, work item starts, Application_Start ends, S start, registered Stop(False), work item cancelled, work item ends, registered unregisters, S end, Application_End ConfigurationChange",
+        "app2 events: Application_Start, work item starts, Application_Start ends, N start, N end, registered Stop(False), work item cancelled, work item ends, registered unregisters, Application_End ConfigurationChange",
+        "app3 events: Application_Start, work item starts, Application_Start ends",
+        "N end before S end: True",
+        "app2 Application_Start before app1 Application_End: True",
+        "app1 registered Stop(False) before S end: True"
+      ]
+    },
+    {
+      "name": "a restart while a request runs: bin",
+      "observations": [
+        "N: 200 app=app2 N done",
+        "S: 200 app=app1 S done",
+        "after: 200 app=app2 requests=0 started=True application=- cache=- version=0",
+        "app1 events: Application_Start, work item starts, Application_Start ends, S start, registered Stop(False), work item cancelled, work item ends, registered unregisters, S end, Application_End BinDirChangeOrDirectoryRename",
+        "app2 events: Application_Start, work item starts, Application_Start ends, N start, N end, registered Stop(False), work item cancelled, work item ends, registered unregisters, Application_End BinDirChangeOrDirectoryRename",
+        "N end before S end: False",
+        "app2 Application_Start before app1 Application_End: True",
+        "app1 registered Stop(False) before S end: True"
+      ]
+    },
+    {
+      "name": "a restart while a request runs: App_Code",
+      "observations": [
+        "N: 200 app=app2 N done",
+        "S: 200 app=app1 S done",
+        "after: 200 app=app2 requests=0 started=True application=- cache=- version=1",
+        "app1 events: Application_Start, work item starts, Application_Start ends, S start, registered Stop(False), work item cancelled, work item ends, registered unregisters, S end, Application_End CodeDirChangeOrDirectoryRename",
+        "app2 events: Application_Start, work item starts, Application_Start ends, N start, N end, work item cancelled, registered Stop(False), work item ends, registered unregisters, Application_End CodeDirChangeOrDirectoryRename",
+        "N end before S end: False",
+        "app2 Application_Start before app1 Application_End: True",
+        "app1 registered Stop(False) before S end: True"
+      ]
+    },
+    {
+      "name": "a restart while a request runs: Global.asax",
+      "observations": [
+        "N: 200 app=app2 N done",
+        "S: 200 app=app1 S done",
+        "after: 200 app=app2 requests=0 started=True application=- cache=- version=0",
+        "app1 events: Application_Start, work item starts, Application_Start ends, S start, work item cancelled, registered Stop(False), work item ends, S end, registered unregisters, Application_End ChangeInGlobalAsax",
+        "app2 events: Application_Start, work item starts, Application_Start ends, N start, N end, work item cancelled, registered Stop(False), work item ends, registered unregisters, Application_End ChangeInGlobalAsax",
+        "app3 events: Application_Start, work item starts, Application_Start ends",
+        "N end before S end: False",
+        "app2 Application_Start before app1 Application_End: False",
+        "app1 registered Stop(False) before S end: True"
+      ]
+    },
+    {
+      "name": "a restart while a request runs: UnloadAppDomain",
+      "observations": [
+        "unload: 200 app=app1 unloading",
+        "N: 200 app=app2 N done",
+        "S: 200 app=app1 S done",
+        "after: 200 app=app2 requests=0 started=True application=- cache=- version=0",
+        "app1 events: Application_Start, work item starts, Application_Start ends, S start, UnloadAppDomain, work item cancelled, registered Stop(False), work item ends, registered unregisters, S end, Application_End UnloadAppDomainCalled",
+        "app2 events: Application_Start, work item starts, Application_Start ends, N start, N end",
+        "N end before S end: True",
+        "app2 Application_Start before app1 Application_End: True",
+        "app1 registered Stop(False) before S end: True"
+      ]
+    },
+    {
+      "name": "session: a reader, then a writer",
+      "observations": [
+        "session: 200 app=app1 n=0 id=s1 new=True v=-",
+        "R: 200 app=app1 n=2 id=s1 new=False v=-",
+        "W: 200 app=app1 n=1 id=s1 new=False v=-",
+        "W2: 200 app=app1 n=2 id=s1 new=False v=-",
+        "R2: 200 app=app1 n=3 id=s1 new=False v=-",
+        "app1 events: Application_Start, work item starts, Application_Start ends, Session_Start s1, start start, start end, R start, W start, W end, R end v=-, W2 start, W2 end, R2 start, R2 end v=-",
+        "W end before R end v=-: True",
+        "W2 end before R2 start: True"
+      ]
+    },
+    {
+      "name": "session: pages and handlers",
+      "observations": [
+        "session: 200 app=app1 n=0 id=s1 new=True v=-",
+        "page: 200 page n=2",
+        "handler: 200 app=app1 n=2 id=s1 new=False v=-",
+        "read-only page: 200 page n=3",
+        "read-only handler: 200 app=app1 n=3 id=s1 new=False v=-",
+        "exclusive: 200 app=app1 n=3 id=s1 new=False v=-",
+        "no session: 200 app=app1 NS done",
+        "app1 events: Application_Start, work item starts, Application_Start ends, Session_Start s1, start start, start end, P start, P end, H start, H end, RP start, RH start, RH end v=-, RP end, X start, NS start, NS end, X end",
+        "P end before H start: True",
+        "RH end v=- before RP end: True",
+        "NS end before X end: True"
+      ]
+    },
+    {
+      "name": "session: a lock older than the executionTimeout",
+      "observations": [
+        "session: 200 app=app1 n=0 id=s1 new=True v=-",
+        "waiter: 200 app=app1 n=1 id=s1",
+        "holder: 200 app=app1 n=1 id=s1 new=False v=-",
+        "after: 200 app=app1 n=2 id=s1 new=False v=-",
+        "app1 events: Application_Start, work item starts, Application_Start ends, Session_Start s1, start start, start end, H start, L start, L end, H end, A start, A end v=-",
+        "L end before H end: True"
+      ]
+    },
+    {
+      "name": "session: Abandon while a reader runs",
+      "observations": [
+        "session: 200 app=app1 n=0 id=s1 new=True v=x",
+        "abandon: 200 app=app1 abandoned s1",
+        "reader: 200 app=app1 n=1 id=s1 new=False v=x",
+        "next: 200 app=app1 n=0 id=s1 new=True v=-",
+        "app1 events: Application_Start, work item starts, Application_Start ends, Session_Start s1, start start, start end, R start, Abandon s1, Session_End s1 3 items, R end v=x, Session_Start s1, next start, next end",
+        "Session_End s1 3 items before R end v=x: True"
+      ]
+    },
+    {
+      "name": "session: expiry",
+      "observations": [
+        "session: 200 app=app1 n=0 id=s1 new=True v=x",
+        "ended within 150 s: True",
+        "next: 200 app=app1 n=0 id=s1 new=True v=-",
+        "app1 events: Application_Start, work item starts, Application_Start ends, Session_Start s1, start start, start end, Session_End s1 3 items, Session_Start s1, next start, next end"
+      ]
+    },
+    {
+      "name": "cache: Add from requests at once",
+      "observations": [
+        "winners: 1",
+        "the others got one value: True",
+        "answered: 10",
+        "app1 events: Application_Start, work item starts, Application_Start ends"
+      ]
+    },
+    {
+      "name": "cache: Insert and Add from threads at once",
+      "observations": [
+        "race: 200 inserts=800 callbacks=800 reasons=Removed:800 last removed=True add winners=1 the others saw the winner's=True",
+        "app1 events: Application_Start, work item starts, Application_Start ends"
+      ]
+    },
+    {
+      "name": "cache: dependencies",
+      "observations": [
+        "inserted: 200 dep-later=L dep-folder=D dep-parent=P2 dep-child=- removed: dep-child(C) DependencyChanged, dep-parent(P) Removed",
+        "a while after: 200 dep-later=L dep-folder=D dep-parent=P2 dep-child=- removed: dep-child(C) DependencyChanged, dep-parent(P) Removed",
+        "the file made: 200 dep-later=- dep-folder=D dep-parent=P2 dep-child=- removed: dep-child(C) DependencyChanged, dep-parent(P) Removed, dep-later(L) DependencyChanged",
+        "a file added to the folder: 200 dep-later=- dep-folder=- dep-parent=P2 dep-child=- removed: dep-child(C) DependencyChanged, dep-parent(P) Removed, dep-later(L) DependencyChanged, dep-folder(D) DependencyChanged",
+        "app1 events: Application_Start, work item starts, Application_Start ends"
+      ]
+    },
+    {
+      "name": "cache: expirations",
+      "observations": [
+        "inserted: 200 update=v1 sliding=s calls:",
+        "the sliding one kept by gets (5 s): sliding=s",
+        "the sliding one left 6 s: sliding=?",
+        "at last: 200 update=- calls: exp-update update Expired -> v2, exp-update update Expired -> null, exp-sliding(s) Expired",
+        "app1 events: Application_Start, work item starts, Application_Start ends"
+      ]
+    },
+    {
+      "name": "output cache: first requests at once",
+      "observations": [
+        "renders: 200 renders=6",
+        "answers: 200 render 1,200 render 2,200 render 3,200 render 4,200 render 5,200 render 6",
+        "next: 200 render 7",
+        "renders after: 200 renders=7",
+        "app1 events: Application_Start, work item starts, Application_Start ends"
+      ]
+    },
+    {
+      "name": "executionTimeout under load",
+      "observations": [
+        "answers: 500 要求がタイムアウトしました",
+        "a request after: 200 app=app1 requests=1 started=True application=- cache=- version=0",
+        "ended: 0 of 4",
+        "app1 events: Application_Start, work item starts, Application_Start ends, T0 start, T3 start, T1 start, T2 start"
+      ]
+    },
+    {
+      "name": "idle timeout",
+      "observations": [
+        "first: 200 app=app1 requests=1 started=True application=- cache=- version=0",
+        "ended within 180 s: True",
+        "next: 200 app=app2 requests=1 started=True application=- cache=- version=0",
+        "app1 events: Application_Start, work item starts, Application_Start ends, work item cancelled, registered Stop(False), work item ends, registered unregisters, Application_End IdleTimeout",
+        "app2 events: Application_Start, work item starts, Application_Start ends, registered Stop(False), work item cancelled, work item ends, registered unregisters, Application_End ConfigurationChange",
+        "app3 events: Application_Start, work item starts, Application_Start ends"
+      ]
+    },
+    {
+      "name": "the host stops while a request runs",
+      "observations": [
+        "S: 200 app=app1 S done",
+        "app1 events: Application_Start, work item starts, Application_Start ends, S start, S end, registered Stop(False), work item cancelled, work item ends, registered unregisters, Application_End HostingEnvironment",
+        "app1 registered Stop(False) before S end: False"
+      ]
+    }
+  ]
+}

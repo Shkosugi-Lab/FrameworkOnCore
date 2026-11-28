@@ -2060,6 +2060,10 @@ namespace System.Web
 			catch
 			{
             }
+#if !NETFRAMEWORK
+            // (the host's stop waits for it: WebFormsMiddlewareExtensions)
+            ProcessRestart.Released.Set();
+#endif
 
             Thread.Sleep(250);
 

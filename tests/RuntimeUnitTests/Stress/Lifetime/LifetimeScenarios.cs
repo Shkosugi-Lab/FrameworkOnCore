@@ -164,9 +164,19 @@ sealed class LifetimeRun
     }
 
     /// <summary>What the scenario saw: its answers in order, each application's events, the facts.</summary>
-    public List<string> Finish()
+    public List<string> Finish() => Finish(target.Events());
+
+    /// <summary>The events now (before a scenario puts its site back: that restart's events are not the scenario's).</summary>
+    public List<string> Snapshot() => target.Events();
+
+    public List<string> Finish(List<string> events)
     {
-        var events = target.Events();
+        // The stop's two first calls come at once (HostingEnvironment cancels the background work items, the registered
+        // objects' Stop(false), in the order of a Hashtable's keys): in one order.
+        events = events.ToList();
+        for (var i = 1; i < events.Count; i++)
+            if (events[i - 1].EndsWith(" work item cancelled") && events[i].EndsWith(" registered Stop(False)") && events[i - 1].Split(' ')[0] == events[i].Split(' ')[0])
+                (events[i - 1], events[i]) = (events[i], events[i - 1]);
         var apps = new List<string>();
         foreach (var line in events)
         {
@@ -269,15 +279,16 @@ static class LifetimeScenarios
         await Task.Delay(1000);
         run.Say("after the restart", await run.Get("hello.ashx"));
         run.Say("the session after the restart", await run.Get("sess.ashx?k=after", cookies));
+        var events = run.Snapshot();
         target.Write("web.config", File.ReadAllText(Path.Combine(target.Root, "web.config")).Replace("<add key=\"change\" value=\"1\" />", "<add key=\"change\" value=\"0\" />"));
         var next = await run.Application();
         await run.WaitFor("^" + next + " Application_End", TimeSpan.FromSeconds(60));
         await Task.Delay(1000);
-        return run.Finish();
+        return run.Finish(events);
     }
 
     /// <summary>
-    /// A change while a request (S, 5 seconds) runs, and a request (N) after it: IIS's documented behaviour, an overlapped
+    /// A change while a request (S, 10 seconds: longer than the next application's compilation and start) runs, and a request (N) after it: IIS's documented behaviour, an overlapped
     /// recycle of the AppDomain (the requests in progress complete in the old one, the next ones go to the new one).
     /// </summary>
     static async Task<List<string>> RestartWhileARequestRuns(LifetimeTarget target, string what)
@@ -285,7 +296,7 @@ static class LifetimeScenarios
         var run = new LifetimeRun(target);
         await run.Fresh();
         var app = await run.Application();
-        var slow = run.Get("slow.ashx?k=S&ms=5000");
+        var slow = run.Get("slow.ashx?k=S&ms=10000");
         await Task.Delay(1000);
         var config = Path.Combine(target.Root, "web.config");
         switch (what)
@@ -306,6 +317,7 @@ static class LifetimeScenarios
         run.Fact(events => LifetimeRun.Before(events, "N end", "S end"));
         run.Fact(events => LifetimeRun.Before(events, "app2 Application_Start", "app1 Application_End"));
         run.Fact(events => LifetimeRun.Before(events, "app1 registered Stop(False)", "S end"));
+        var events = run.Snapshot();
         // (put back: the next scenario's site as it was)
         switch (what)
         {
@@ -320,7 +332,7 @@ static class LifetimeScenarios
             await run.WaitFor("^" + current + " Application_End", TimeSpan.FromSeconds(60));
             await Task.Delay(1000);
         }
-        return run.Finish();
+        return run.Finish(events);
     }
 
     /// <summary>A read-only request runs (no lock); an exclusive one that comes meanwhile.</summary>
@@ -515,12 +527,14 @@ static class LifetimeScenarios
         await run.Fresh();
         await run.Get("hello.ashx");
         var answers = await Task.WhenAll(Together(run, Enumerable.Range(0, 4).Select(i => "timeout.aspx?k=T" + i)));
-        run.Say("answers", string.Join(" | ", answers.Distinct()));
+        // (the status: the error page's text is in the language of the server's)
+        run.Say("answers", string.Join(" | ", answers.Select(a => a.Split(' ')[0]).Distinct()));
         await Task.Delay(1000);
         run.Say("a request after", await run.Get("hello.ashx?count=0"));
         var events = target.Events();
         run.Say("ended", events.Count(l => Regex.IsMatch(l, " T\\d end$")) + " of " + events.Count(l => Regex.IsMatch(l, " T\\d start$")));
-        return run.Finish();
+        // (the requests' starts in the order they came)
+        return run.Finish(events.Select(l => Regex.Replace(l, " T\\d ", " T ")).ToList());
     }
 
     /// <summary>hostingEnvironment's idleTimeout (1 minute): the application ends after that without requests (within three
@@ -535,12 +549,13 @@ static class LifetimeScenarios
         run.Say("ended within 180 s", (await run.WaitFor(" Application_End ", TimeSpan.FromSeconds(180))).ToString());
         await Task.Delay(1000);
         run.Say("next", await run.Get("hello.ashx"));
+        var events = run.Snapshot();
         target.Write("web.config", original);
         await Task.Delay(500);
         var app = await run.Application();
         await run.WaitFor("^" + app + " Application_End", TimeSpan.FromSeconds(60));
         await Task.Delay(1000);
-        return run.Finish();
+        return run.Finish(events);
     }
 
     /// <summary>The host stops (IIS: its application pool recycled; the port: its process stopped) while a request runs.</summary>

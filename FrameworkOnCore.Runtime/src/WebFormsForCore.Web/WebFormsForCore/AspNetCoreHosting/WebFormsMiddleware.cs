@@ -516,6 +516,18 @@ namespace Microsoft.AspNetCore.Builder
 			{
 				ProcessRestart.StopHost = lifetime.StopApplication;
 				ProcessRestart.HostStopping = () => lifetime.ApplicationStopping.IsCancellationRequested;
+				// The host stops (Ctrl+C, SIGTERM, a service manager): the application shuts down as IIS shuts it down when its
+				// worker stops (an application pool recycled or stopped; IIS 10: the requests in progress complete, then the
+				// registered objects' Stop, the background work items' cancellation, Application_End with the reason
+				// HostingEnvironment). The process ended without any of them. After the server's stop (its requests drained),
+				// before the process ends: at most hostingEnvironment's shutdownTimeout and a little more.
+				lifetime.ApplicationStopped.Register(() =>
+				{
+					// (a restart's stop: the application shut down already)
+					if (!HostingEnvironment.IsHosted || HostingEnvironment.ShutdownInitiated) return;
+					HostingEnvironment.InitiateShutdownWithoutDemand();
+					ProcessRestart.Released.Wait(TimeSpan.FromSeconds(System.Web.Configuration.HostingEnvironmentSection.DefaultShutdownTimeout + 10));
+				});
 			}
 			return builder.UseMiddleware<WebFormsMiddleware>(optionsBuilder, WebFormsPipeline.Of(builder));
         }

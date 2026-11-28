@@ -31,6 +31,11 @@ public sealed record ProjectInput
     /// <summary>The code page its sources without a byte order mark that are not UTF-8 are in (csc /codepage), when it says
     /// (CodePage); else the machine's (SourceEncoding).</summary>
     public int? CodePage { get; init; }
+    /// <summary>The language's label where the project is not C# or Visual Basic (F#, C++): read otherwise (LoadOther).</summary>
+    public string? Language { get; init; }
+    /// <summary>The assembly the original's build made of a project whose sources are not read (F#, C++/CLI): the projects
+    /// referencing it are compiled against it, and it is read as a DLL where .NET loads it.</summary>
+    public string? Output { get; init; }
 }
 
 public sealed record VisualBasicOptions(string RootNamespace, IReadOnlyList<string> Imports, string? OptionStrict, string? OptionExplicit,
@@ -61,11 +66,17 @@ public sealed class ProjectLoader(string root, string configuration, string plat
         var name = System.IO.Path.GetFileNameWithoutExtension(projectPath);
         var visualBasic = projectPath.EndsWith(".vbproj", StringComparison.OrdinalIgnoreCase);
         if (!loading.Add(projectPath)) return new ProjectInput { Path = projectPath, Name = name, AssemblyName = name, VisualBasic = visualBasic, Skipped = "cyclic reference" };
-        var document = XDocument.Load(projectPath);
-        var project = document.Root!;
-        var result = project.Attribute("Sdk") != null || project.Name.Namespace != msbuild
-            ? LoadSdk(projectPath, name, visualBasic, project)
-            : LoadOld(projectPath, name, visualBasic, project);
+        var kind = ProjectKinds.Of(projectPath);
+        ProjectInput result;
+        if (kind is not (ProjectKind.CSharp or ProjectKind.VisualBasic)) result = LoadOther(projectPath, name, kind);
+        else
+        {
+            var document = XDocument.Load(projectPath);
+            var project = document.Root!;
+            result = project.Attribute("Sdk") != null || project.Name.Namespace != msbuild
+                ? LoadSdk(projectPath, name, visualBasic, project)
+                : LoadOld(projectPath, name, visualBasic, project);
+        }
         loaded[projectPath] = result;
         loading.Remove(projectPath);
         return result;
@@ -78,6 +89,8 @@ public sealed class ProjectLoader(string root, string configuration, string plat
         // it compiles. By hand (MSBuildCondition) where MSBuild cannot.
         var evaluated = MSBuildEvaluation.Evaluate(projectPath, configuration, platform, root, out var notEvaluated);
         if (evaluated == null) Warnings.Add($"{name}: MSBuild did not read the project ({notEvaluated}): read by hand");
+        // (by hand, the items of the shared projects it imports too: MSBuild's evaluation has them as its own)
+        if (evaluated == null) project = ProjectKinds.WithSharedItems(project, projectPath);
         var properties = evaluated != null ? new Dictionary<string, string>(evaluated.Properties, StringComparer.OrdinalIgnoreCase) : Properties(project, projectPath, msbuild);
         string? Property(string p) => properties.TryGetValue(p, out var v) && v.Length > 0 ? v : null;
         // The references as MSBuild evaluated them too (those of a Choose, of an imported file, updated, removed, the
@@ -141,6 +154,8 @@ public sealed class ProjectLoader(string root, string configuration, string plat
                 path = (guid != null ? ProjectOfGuid(guid) : null) ?? ProjectOfFileName(System.IO.Path.GetFileName(path)) ?? path;
             }
             if (File.Exists(path) && IsProject(path)) references.Add(Load(path));
+            // A project that builds no assembly (a database project, an installer, a shared project): nothing compiled against.
+            else if (File.Exists(path)) Warnings.Add($"{name}: project reference {reference.Attribute("Include")?.Value}: {ProjectKinds.Describe(path)}, no assembly to compile against (not analyzed)");
             else Warnings.Add($"{name}: project reference {reference.Attribute("Include")?.Value} not found");
         }
         foreach (var package in Items("PackageReference")) binaries.AddRange(PackageAssemblies(name, package, msbuild));
@@ -353,7 +368,85 @@ public sealed class ProjectLoader(string root, string configuration, string plat
     static string Full(string directory, string path) =>
         System.IO.Path.GetFullPath(System.IO.Path.Combine(directory, path.Replace('\\', System.IO.Path.DirectorySeparatorChar)));
 
-    static bool IsProject(string path) => path.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".vbproj", StringComparison.OrdinalIgnoreCase);
+    // A project that builds an assembly another may reference: C#, Visual Basic, and F# and C++ (LoadOther). Only C# and
+    // Visual Basic were: an F# library's reference was "not found", and a HintPath to its output not known as its.
+    static bool IsProject(string path) => ProjectKinds.BuildsAssembly(ProjectKinds.Of(path));
+
+    /// <summary>
+    /// A project of a language the analysis does not compile (F#, C++): its sources are not read; the assembly its build
+    /// made (its output folder, when the original was built there) is what the projects referencing it are compiled
+    /// against, and is read as a DLL (BinaryScanner) where .NET loads it: an F# assembly, a C++/CLI /clr:safe one. A C++/CLI
+    /// mixed-mode or /clr:pure one is compiled against only (.NET does not load it: ProjectKinds.NotLoaded); a native C++
+    /// project is no reference at all.
+    /// </summary>
+    ProjectInput LoadOther(string projectPath, string name, ProjectKind kind)
+    {
+        var assembly = ProjectKinds.AssemblyNameOf(projectPath);
+        var output = BuiltOutput(projectPath, assembly, kind);
+        var relative = output != null ? System.IO.Path.GetRelativePath(root, output) : null;
+        string skipped;
+        switch (kind)
+        {
+            case ProjectKind.FSharp:
+                skipped = output != null
+                    ? $"F# project: its sources are not read (the analysis compiles C# and Visual Basic); its build's assembly ({relative}) is read as a DLL"
+                    : $"F# project: its sources are not read (the analysis compiles C# and Visual Basic), and it is not built ({assembly}.dll is not in its output folder): what the projects referencing it use of it is not resolved";
+                break;
+            case ProjectKind.Cpp:
+                var clr = ProjectKinds.ClrSupportOf(projectPath, configuration);
+                if (clr == ClrSupport.Native) { skipped = "C++ project without CLR support: a native DLL, not a .NET assembly (called by P/Invoke, if at all)"; output = null; break; }
+                var image = output != null ? ProjectKinds.ImageOf(output) : null;
+                skipped = image switch
+                {
+                    ImageKind.ILOnly => $"C++/CLI project ({clr}): its build's assembly ({relative}) is IL only, read as a DLL",
+                    { } other => $"C++/CLI project ({clr}): its build's assembly ({relative}) is {ProjectKinds.NotLoaded(other)}",
+                    null => $"C++/CLI project ({clr}): not built ({assembly}.dll is not in its output folder): what the projects referencing it use of it is not resolved",
+                };
+                break;
+            default:
+                skipped = $"{ProjectKinds.Describe(projectPath)}: not analyzed";
+                output = null;
+                break;
+        }
+        if (output == null && kind is ProjectKind.FSharp or ProjectKind.Cpp) Warnings.Add($"{name}: {skipped}");
+        return new ProjectInput
+        {
+            Path = projectPath, Name = name, AssemblyName = assembly, VisualBasic = false, Language = ProjectKinds.Label(kind),
+            Skipped = skipped, Output = output,
+        };
+    }
+
+    // The assembly the original's build put in a project's output folder, for the configuration: MSBuild's TargetPath (an
+    // SDK-style project's, with its target framework's folder), else its OutputPath (OutDir) and name; a C++ project's
+    // default folders ($(SolutionDir)$(Configuration), $(SolutionDir)$(Platform)\$(Configuration), and the project's).
+    // Null: not built.
+    string? BuiltOutput(string projectPath, string assembly, ProjectKind kind)
+    {
+        var directory = System.IO.Path.GetDirectoryName(projectPath)!;
+        var candidates = new List<string>();
+        foreach (var built in kind == ProjectKind.Cpp ? new[] { "Win32", "x64" } : new[] { platform })
+        {
+            var evaluated = MSBuildEvaluation.Evaluate(projectPath, configuration, built, root, out _);
+            if (evaluated == null) continue;
+            var extension = (evaluated.Property("OutputType") ?? "").Equals("Exe", StringComparison.OrdinalIgnoreCase) || (evaluated.Property("OutputType") ?? "").Equals("WinExe", StringComparison.OrdinalIgnoreCase) ? ".exe" : ".dll";
+            var name = evaluated.Property(kind == ProjectKind.Cpp ? "TargetName" : "AssemblyName") ?? assembly;
+            if (evaluated.Property("TargetPath") is { } target) candidates.Add(Full(directory, target));
+            foreach (var folder in new[] { evaluated.Property("OutDir"), evaluated.Property("OutputPath") }.OfType<string>())
+            {
+                candidates.Add(Full(directory, System.IO.Path.Combine(folder, name + extension)));
+                // (an SDK-style project's, in its target framework's folder)
+                if (evaluated.Property("TargetFramework") is { } framework) candidates.Add(Full(directory, System.IO.Path.Combine(folder, framework, name + extension)));
+                foreach (var framework2 in (evaluated.Property("TargetFrameworks") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Where(f => f.StartsWith("net4", StringComparison.Ordinal)))
+                    candidates.Add(Full(directory, System.IO.Path.Combine(folder, framework2, name + extension)));
+            }
+        }
+        if (kind == ProjectKind.Cpp)
+            foreach (var folder in new[] { root, directory })
+                foreach (var sub in new[] { configuration, System.IO.Path.Combine("x64", configuration), System.IO.Path.Combine("Win32", configuration) })
+                    candidates.Add(System.IO.Path.Combine(folder, sub, assembly + ".dll"));
+        candidates.Add(System.IO.Path.Combine(directory, "bin", configuration, assembly + ".dll"));
+        return candidates.FirstOrDefault(File.Exists);
+    }
 
     // MSBuild's conditions, for the configuration: comparisons joined by and/or; one not understood holds (reported).
     // An element's condition, as MSBuild evaluates it with the project's properties so far (MSBuildCondition). Only
@@ -382,8 +475,7 @@ public sealed class ProjectLoader(string root, string configuration, string plat
         {
             string text;
             try { text = File.ReadAllText(file); } catch (IOException) { continue; }
-            var assembly = Regex.Match(text, @"<AssemblyName>\s*([^<$]+?)\s*</AssemblyName>");
-            byAssembly.TryAdd(assembly.Success ? assembly.Groups[1].Value : System.IO.Path.GetFileNameWithoutExtension(file), file);
+            byAssembly.TryAdd(ProjectKinds.AssemblyNameOf(file), file);
             var guid = Regex.Match(text, @"<ProjectGuid>\s*(\{[^<]+\})\s*</ProjectGuid>");
             if (guid.Success) byGuid.TryAdd(guid.Groups[1].Value, file);
             byFileName.TryAdd(System.IO.Path.GetFileName(file), file);

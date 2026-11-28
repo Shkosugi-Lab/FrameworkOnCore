@@ -52,7 +52,11 @@
     // Before 1.0.116 the native SQLite.Interop.dll is Windows only (x86/x64 folders). 1.0.119 has .NET's
     // runtimes (win, linux-x64, osx-x64); 2.x ships no native library.
     "System.Data.SQLite.Core": [ "System.Data.SQLite.Core", "1.0.119" ],
-    "System.Data.SQLite": [ "System.Data.SQLite", "1.0.119" ]
+    "System.Data.SQLite": [ "System.Data.SQLite", "1.0.119" ],
+    // F#'s library (4.x for .NET Framework): .NET 10's first, which every .NET 10 SDK's F# compiler compiles against. One
+    // version in every project (the F# ones and the C# or Visual Basic ones that reference it), or a project's lower one is a
+    // downgrade of the other's (NU1605). It keeps what its earlier versions had (packageRaises: growing).
+    "FSharp.Core": [ "FSharp.Core", "10.0.100" ]
   },
 
   "$comment_shimPackages": "Packages that work on Windows only, whose API a shim gives on .NET (experiments/wf4c/shims, referenced by every converted project): removed from the projects, id -> why.",
@@ -72,6 +76,8 @@
   "$comment_frameworkReferences": ".NET Framework assembly references (no HintPath) with a .NET 10 answer. Others are in the box or have none.",
   "frameworkReferences": {
     "System.Web": [ "FrameworkOnCore.Web", "$frameworkoncore" ],
+    // (an F# project names it by name, from the F# installation's Reference Assemblies: replacedPackages' version)
+    "FSharp.Core": [ "FSharp.Core", "10.0.100" ],
     "System.Web.Extensions": [ "FrameworkOnCore.Web.Extensions", "$frameworkoncore" ],
     "System.Web.ApplicationServices": [ "FrameworkOnCore.Web.ApplicationServices", "$frameworkoncore" ],
     "System.Web.Services": [ "FrameworkOnCore.Web.Services", "$frameworkoncore" ],
@@ -234,7 +240,7 @@
     "growing": [
       "Microsoft.Extensions.*", "System.*", "Microsoft.Bcl.*", "Microsoft.CSharp*", "Microsoft.Win32.*", "Microsoft.NETCore.*",
       "Microsoft.CodeAnalysis.*", "Microsoft.Owin*", "Owin*", "FrameworkOnCore.*", "Microsoft.AspNet.*", "Microsoft.Web.Infrastructure*",
-      "Microsoft.CodeDom.Providers.*", "Microsoft.Build.*"
+      "Microsoft.CodeDom.Providers.*", "Microsoft.Build.*", "FSharp.Core"
     ],
     "notes": {
       "System.IdentityModel.Tokens.Jwt": "from 5.0 its types are in System.IdentityModel.Tokens.Jwt and Microsoft.IdentityModel.Tokens (4.x: System.IdentityModel.Tokens); the other Microsoft.IdentityModel.* packages must be of the same version",

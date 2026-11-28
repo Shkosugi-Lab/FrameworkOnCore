@@ -84,11 +84,17 @@ public sealed partial class OriginalBuild
         UpgradeWebApplicationTargets(root, order, msbuild);
         WriteMissingAssemblyInfo(root, order);
         report.Add(Report.Kind.Project, "original build", $"{order.Count} project(s) in the solution configuration, built one by one");
+        foreach (var (other, what) in Others(solution))
+            report.Add(Report.Kind.Project, "original build", $"{Path.GetRelativePath(root, other)}: {what}: not built (nothing of the application the conversion runs)");
+        var solutionText = File.ReadAllText(solution);
+        var guids = SolutionProjects(solution).GroupBy(p => p.Path, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First().Guid, StringComparer.OrdinalIgnoreCase);
+        // (a C++ project for the platform the solution builds it for: it has no AnyCPU)
+        string PlatformOf(string project) => guids.TryGetValue(project, out var guid) && CppPlatform(solutionText, project, guid, configuration) is { } cpp ? cpp : "AnyCPU";
         // RestorePackages=false: NuGet's old package restore in the build (.nuget\NuGet.targets, a project's RestorePackages
         // true) is not run: the packages are restored above, and its NuGet.exe is not in the repositories that have it
         // ("Unable to locate ...\.nuget\NuGet.exe": Bootstrap2-VB-MVC), as Visual Studio's own restore made it unneeded.
         string Arguments(string project) =>
-            $"\"{project}\" /restore /p:Configuration={configuration} /p:Platform=AnyCPU /p:RestorePackages=false \"/p:SolutionDir={solutionDirectory}\\\\\" " +
+            $"\"{project}\" /restore /p:Configuration={configuration} /p:Platform={PlatformOf(project)} /p:RestorePackages=false \"/p:SolutionDir={solutionDirectory}\\\\\" " +
             $"\"/p:TargetFrameworkRootPath={referenceRoot}\\\\\" \"/p:CscToolPath={compiler}\" /p:CscToolExe=csc.exe " +
             $"\"/p:CustomAfterMicrosoftCommonTargets={afterCommon}\" /p:BypassFrameworkInstallChecks=true /p:BuildingInsideVisualStudio=true /p:ShouldUnsetParentConfigurationAndPlatform=false /m:1 /v:m /nologo";
         var failed = order.Where(p => RunProcess(msbuild, Arguments(p), root, quiet: true) != 0).ToList();
@@ -152,7 +158,13 @@ public sealed partial class OriginalBuild
             var guid = XDocument.Load(project).Descendants().FirstOrDefault(e => e.Name.LocalName == "ProjectGuid")?.Value.Trim().ToUpperInvariant() is { Length: > 0 } own
                 ? own : "{" + Guid.NewGuid().ToString().ToUpperInvariant() + "}";
             guids.Add(guid);
-            var type = project.EndsWith(".vbproj", StringComparison.OrdinalIgnoreCase) ? "{F184B08F-C81C-45F6-A57F-5ABD9991F28F}" : "{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}";
+            var type = FrameworkOnCore.Analysis.ProjectKinds.Of(project) switch
+            {
+                FrameworkOnCore.Analysis.ProjectKind.VisualBasic => "{F184B08F-C81C-45F6-A57F-5ABD9991F28F}",
+                FrameworkOnCore.Analysis.ProjectKind.FSharp => "{F2A71F9B-5D33-465A-A702-920D77279786}",
+                FrameworkOnCore.Analysis.ProjectKind.Cpp => "{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}",
+                _ => "{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}",
+            };
             text.Append($"Project(\"{type}\") = \"{Path.GetFileNameWithoutExtension(project)}\", \"{Path.GetRelativePath(directory, project)}\", \"{guid}\"\r\nEndProject\r\n");
         }
         text.Append($"Global\r\n\tGlobalSection(SolutionConfigurationPlatforms) = preSolution\r\n\t\t{configuration}|Any CPU = {configuration}|Any CPU\r\n\tEndGlobalSection\r\n");
@@ -187,11 +199,41 @@ public sealed partial class OriginalBuild
         }
     }
 
-    static List<(string Name, string Path, string Guid)> SolutionProjects(string solution)
+    // The solution's projects the original's build builds: the ones that make the application's assemblies, C# and Visual
+    // Basic, F# and C++ (an F# library, a C++/CLI one the web project references: only C# and Visual Basic were built, and
+    // the web project's build failed on the reference). Not the build tooling (a database project, an installer: Others).
+    static List<(string Name, string Path, string Guid)> SolutionProjects(string solution) =>
+        AllSolutionProjects(solution).Where(p => Built(p.Path)).ToList();
+
+    // (Visual Studio 2008's C++ .vcproj: MSBuild does not build one, Visual Studio upgrades it to a .vcxproj)
+    static bool Built(string project) =>
+        FrameworkOnCore.Analysis.ProjectKinds.BuildsAssembly(FrameworkOnCore.Analysis.ProjectKinds.Of(project)) && !project.EndsWith(".vcproj", StringComparison.OrdinalIgnoreCase);
+
+    static List<(string Name, string Path, string Guid)> AllSolutionProjects(string solution)
     {
         var directory = Path.GetDirectoryName(solution)!;
-        return Regex.Matches(File.ReadAllText(solution), @"Project\(""\{[^}]+\}""\)\s*=\s*""([^""]*)"",\s*""([^""]+\.(?:cs|vb)proj)"",\s*""(\{[^}]+\})""")
-            .Select(m => (m.Groups[1].Value, Path.GetFullPath(Path.Combine(directory, m.Groups[2].Value)), m.Groups[3].Value.ToUpperInvariant())).ToList();
+        return Regex.Matches(File.ReadAllText(solution), @"Project\(""\{[^}]+\}""\)\s*=\s*""([^""]*)"",\s*""([^""]+\.\w*proj)"",\s*""(\{[^}]+\})""")
+            .Select(m => (m.Groups[1].Value, Path.GetFullPath(Path.Combine(directory, m.Groups[2].Value.Replace('\\', Path.DirectorySeparatorChar))), m.Groups[3].Value.ToUpperInvariant())).ToList();
+    }
+
+    /// <summary>The solution's projects the original's build leaves (ProjectKinds: build tooling, shared projects, other
+    /// runtimes'), each with what it is: they make nothing the application runs.</summary>
+    internal static List<(string Path, string What)> Others(string solution) =>
+        AllSolutionProjects(solution).Where(p => !Built(p.Path))
+            .Select(p => (p.Path, FrameworkOnCore.Analysis.ProjectKinds.Describe(p.Path) +
+                (p.Path.EndsWith(".vcproj", StringComparison.OrdinalIgnoreCase) ? ", which MSBuild does not build (Visual Studio upgrades it to a .vcxproj)" : ""))).ToList();
+
+    /// <summary>
+    /// The platform a project is built for in the solution's platform (its ProjectConfigurationPlatforms' ActiveCfg:
+    /// "{guid}.Release|Any CPU.ActiveCfg = Release|Win32"), for a C++ project, which has no AnyCPU (MSB8013); null: AnyCPU,
+    /// as the others are built.
+    /// </summary>
+    internal static string? CppPlatform(string solutionText, string project, string guid, string configuration)
+    {
+        if (FrameworkOnCore.Analysis.ProjectKinds.Of(project) != FrameworkOnCore.Analysis.ProjectKind.Cpp) return null;
+        var active = Regex.Matches(solutionText, $@"(?m)^\s*{Regex.Escape(guid)}\.{Regex.Escape(configuration)}\|(?<solution>[^.=]+?)\.ActiveCfg\s*=\s*[^|\r\n]+\|(?<platform>[^\r\n]+?)\s*$", RegexOptions.IgnoreCase)
+            .Select(m => (Solution: m.Groups["solution"].Value.Trim(), Platform: m.Groups["platform"].Value.Trim())).ToList();
+        return active.OrderBy(a => a.Solution is "Any CPU" or "Mixed Platforms" ? 0 : 1).Select(a => a.Platform).FirstOrDefault() ?? "Win32";
     }
 
     // The projects the configuration builds, in dependency order (project references, the solution's

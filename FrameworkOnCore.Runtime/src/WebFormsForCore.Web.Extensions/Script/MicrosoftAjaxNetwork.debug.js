@@ -1,5 +1,901 @@
-//----------------------------------------------------------
+//-----------------------------------------------------------------------
 // Copyright (C) Microsoft Corporation. All rights reserved.
-//----------------------------------------------------------
+//-----------------------------------------------------------------------
 // MicrosoftAjaxNetwork.js
-Type._registerScript("MicrosoftAjaxNetwork.js",["MicrosoftAjaxSerialization.js"]);if(!window.XMLHttpRequest)window.XMLHttpRequest=function(){var b=["Msxml2.XMLHTTP.3.0","Msxml2.XMLHTTP"];for(var a=0,c=b.length;a<c;a++)try{return new ActiveXObject(b[a])}catch(d){}return null};Type.registerNamespace("Sys.Net");Sys.Net.WebRequestExecutor=function(){this._webRequest=null;this._resultObject=null};Sys.Net.WebRequestExecutor.prototype={get_webRequest:function(){return this._webRequest},_set_webRequest:function(a){this._webRequest=a},get_started:function(){throw Error.notImplemented()},get_responseAvailable:function(){throw Error.notImplemented()},get_timedOut:function(){throw Error.notImplemented()},get_aborted:function(){throw Error.notImplemented()},get_responseData:function(){throw Error.notImplemented()},get_statusCode:function(){throw Error.notImplemented()},get_statusText:function(){throw Error.notImplemented()},get_xml:function(){throw Error.notImplemented()},get_object:function(){if(!this._resultObject)this._resultObject=Sys.Serialization.JavaScriptSerializer.deserialize(this.get_responseData());return this._resultObject},executeRequest:function(){throw Error.notImplemented()},abort:function(){throw Error.notImplemented()},getResponseHeader:function(){throw Error.notImplemented()},getAllResponseHeaders:function(){throw Error.notImplemented()}};Sys.Net.WebRequestExecutor.registerClass("Sys.Net.WebRequestExecutor");Sys.Net.XMLDOM=function(d){if(!window.DOMParser){var c=["Msxml2.DOMDocument.3.0","Msxml2.DOMDocument"];for(var b=0,f=c.length;b<f;b++)try{var a=new ActiveXObject(c[b]);a.async=false;a.loadXML(d);a.setProperty("SelectionLanguage","XPath");return a}catch(g){}}else try{var e=new window.DOMParser;return e.parseFromString(d,"text/xml")}catch(g){}return null};Sys.Net.XMLHttpExecutor=function(){Sys.Net.XMLHttpExecutor.initializeBase(this);var a=this;this._xmlHttpRequest=null;this._webRequest=null;this._responseAvailable=false;this._timedOut=false;this._timer=null;this._aborted=false;this._started=false;this._onReadyStateChange=function(){if(a._xmlHttpRequest.readyState===4){try{if(typeof a._xmlHttpRequest.status==="undefined"||a._xmlHttpRequest.status===0)return}catch(b){return}a._clearTimer();a._responseAvailable=true;try{a._webRequest.completed(Sys.EventArgs.Empty)}finally{if(a._xmlHttpRequest!=null){a._xmlHttpRequest.onreadystatechange=Function.emptyMethod;a._xmlHttpRequest=null}}}};this._clearTimer=function(){if(a._timer!=null){window.clearTimeout(a._timer);a._timer=null}};this._onTimeout=function(){if(!a._responseAvailable){a._clearTimer();a._timedOut=true;a._xmlHttpRequest.onreadystatechange=Function.emptyMethod;a._xmlHttpRequest.abort();a._webRequest.completed(Sys.EventArgs.Empty);a._xmlHttpRequest=null}}};Sys.Net.XMLHttpExecutor.prototype={get_timedOut:function(){return this._timedOut},get_started:function(){return this._started},get_responseAvailable:function(){return this._responseAvailable},get_aborted:function(){return this._aborted},executeRequest:function(){this._webRequest=this.get_webRequest();var c=this._webRequest.get_body(),a=this._webRequest.get_headers();this._xmlHttpRequest=new XMLHttpRequest;this._xmlHttpRequest.onreadystatechange=this._onReadyStateChange;var e=this._webRequest.get_httpVerb();this._xmlHttpRequest.open(e,this._webRequest.getResolvedUrl(),true);this._xmlHttpRequest.setRequestHeader("X-Requested-With","XMLHttpRequest");if(a)for(var b in a){var f=a[b];if(typeof f!=="function")this._xmlHttpRequest.setRequestHeader(b,f)}if(e.toLowerCase()==="post"){if(a===null||!a["Content-Type"])this._xmlHttpRequest.setRequestHeader("Content-Type","application/x-www-form-urlencoded; charset=utf-8");if(!c)c=""}var d=this._webRequest.get_timeout();if(d>0)this._timer=window.setTimeout(Function.createDelegate(this,this._onTimeout),d);this._xmlHttpRequest.send(c);this._started=true},getResponseHeader:function(b){var a;try{a=this._xmlHttpRequest.getResponseHeader(b)}catch(c){}if(!a)a="";return a},getAllResponseHeaders:function(){return this._xmlHttpRequest.getAllResponseHeaders()},get_responseData:function(){return this._xmlHttpRequest.responseText},get_statusCode:function(){var a=0;try{a=this._xmlHttpRequest.status}catch(b){}return a},get_statusText:function(){return this._xmlHttpRequest.statusText},get_xml:function(){var a=this._xmlHttpRequest.responseXML;if(!a||!a.documentElement){a=Sys.Net.XMLDOM(this._xmlHttpRequest.responseText);if(!a||!a.documentElement)return null}else if(navigator.userAgent.indexOf("MSIE")!==-1&&typeof a.setProperty!="undefined")a.setProperty("SelectionLanguage","XPath");if(a.documentElement.namespaceURI==="http://www.mozilla.org/newlayout/xml/parsererror.xml"&&a.documentElement.tagName==="parsererror")return null;if(a.documentElement.firstChild&&a.documentElement.firstChild.tagName==="parsererror")return null;return a},abort:function(){if(this._aborted||this._responseAvailable||this._timedOut)return;this._aborted=true;this._clearTimer();if(this._xmlHttpRequest&&!this._responseAvailable){this._xmlHttpRequest.onreadystatechange=Function.emptyMethod;this._xmlHttpRequest.abort();this._xmlHttpRequest=null;this._webRequest.completed(Sys.EventArgs.Empty)}}};Sys.Net.XMLHttpExecutor.registerClass("Sys.Net.XMLHttpExecutor",Sys.Net.WebRequestExecutor);Sys.Net._WebRequestManager=function(){this._defaultTimeout=0;this._defaultExecutorType="Sys.Net.XMLHttpExecutor"};Sys.Net._WebRequestManager.prototype={add_invokingRequest:function(a){this._get_eventHandlerList().addHandler("invokingRequest",a)},remove_invokingRequest:function(a){this._get_eventHandlerList().removeHandler("invokingRequest",a)},add_completedRequest:function(a){this._get_eventHandlerList().addHandler("completedRequest",a)},remove_completedRequest:function(a){this._get_eventHandlerList().removeHandler("completedRequest",a)},_get_eventHandlerList:function(){if(!this._events)this._events=new Sys.EventHandlerList;return this._events},get_defaultTimeout:function(){return this._defaultTimeout},set_defaultTimeout:function(a){this._defaultTimeout=a},get_defaultExecutorType:function(){return this._defaultExecutorType},set_defaultExecutorType:function(a){this._defaultExecutorType=a},executeRequest:function(webRequest){var executor=webRequest.get_executor();if(!executor){var failed=false;try{var executorType=eval(this._defaultExecutorType);executor=new executorType}catch(a){failed=true}webRequest.set_executor(executor)}if(executor.get_aborted())return;var evArgs=new Sys.Net.NetworkRequestEventArgs(webRequest),handler=this._get_eventHandlerList().getHandler("invokingRequest");if(handler)handler(this,evArgs);if(!evArgs.get_cancel())executor.executeRequest()}};Sys.Net._WebRequestManager.registerClass("Sys.Net._WebRequestManager");Sys.Net.WebRequestManager=new Sys.Net._WebRequestManager;Sys.Net.NetworkRequestEventArgs=function(a){Sys.Net.NetworkRequestEventArgs.initializeBase(this);this._webRequest=a};Sys.Net.NetworkRequestEventArgs.prototype={get_webRequest:function(){return this._webRequest}};Sys.Net.NetworkRequestEventArgs.registerClass("Sys.Net.NetworkRequestEventArgs",Sys.CancelEventArgs);Sys.Net.WebRequest=function(){this._url="";this._headers={};this._body=null;this._userContext=null;this._httpVerb=null;this._executor=null;this._invokeCalled=false;this._timeout=0};Sys.Net.WebRequest.prototype={add_completed:function(a){this._get_eventHandlerList().addHandler("completed",a)},remove_completed:function(a){this._get_eventHandlerList().removeHandler("completed",a)},completed:function(b){var a=Sys.Net.WebRequestManager._get_eventHandlerList().getHandler("completedRequest");if(a)a(this._executor,b);a=this._get_eventHandlerList().getHandler("completed");if(a)a(this._executor,b)},_get_eventHandlerList:function(){if(!this._events)this._events=new Sys.EventHandlerList;return this._events},get_url:function(){return this._url},set_url:function(a){this._url=a},get_headers:function(){return this._headers},get_httpVerb:function(){if(this._httpVerb===null){if(this._body===null)return "GET";return "POST"}return this._httpVerb},set_httpVerb:function(a){this._httpVerb=a},get_body:function(){return this._body},set_body:function(a){this._body=a},get_userContext:function(){return this._userContext},set_userContext:function(a){this._userContext=a},get_executor:function(){return this._executor},set_executor:function(a){this._executor=a;this._executor._set_webRequest(this)},get_timeout:function(){if(this._timeout===0)return Sys.Net.WebRequestManager.get_defaultTimeout();return this._timeout},set_timeout:function(a){this._timeout=a},getResolvedUrl:function(){return Sys.Net.WebRequest._resolveUrl(this._url)},invoke:function(){Sys.Net.WebRequestManager.executeRequest(this);this._invokeCalled=true}};Sys.Net.WebRequest._resolveUrl=function(b,a){if(b&&b.indexOf("://")!==-1)return b;if(!a||a.length===0){var d=document.getElementsByTagName("base")[0];if(d&&d.href&&d.href.length>0)a=d.href;else a=document.URL}var c=a.indexOf("?");if(c!==-1)a=a.substr(0,c);c=a.indexOf("#");if(c!==-1)a=a.substr(0,c);a=a.substr(0,a.lastIndexOf("/")+1);if(!b||b.length===0)return a;if(b.charAt(0)==="/"){var e=a.indexOf("://"),g=a.indexOf("/",e+3);return a.substr(0,g)+b}else{var f=a.lastIndexOf("/");return a.substr(0,f+1)+b}};Sys.Net.WebRequest._createQueryString=function(c,b,f){b=b||encodeURIComponent;var h=0,e,g,d,a=new Sys.StringBuilder;if(c)for(d in c){e=c[d];if(typeof e==="function")continue;g=Sys.Serialization.JavaScriptSerializer.serialize(e);if(h++)a.append("&");a.append(d);a.append("=");a.append(b(g))}if(f){if(h)a.append("&");a.append(f)}return a.toString()};Sys.Net.WebRequest._createUrl=function(a,b,c){if(!b&&!c)return a;var d=Sys.Net.WebRequest._createQueryString(b,null,c);return d.length?a+(a&&a.indexOf("?")>=0?"&":"?")+d:a};Sys.Net.WebRequest.registerClass("Sys.Net.WebRequest");Sys._ScriptLoaderTask=function(b,a){this._scriptElement=b;this._completedCallback=a};Sys._ScriptLoaderTask.prototype={get_scriptElement:function(){return this._scriptElement},dispose:function(){if(this._disposed)return;this._disposed=true;this._removeScriptElementHandlers();Sys._ScriptLoaderTask._clearScript(this._scriptElement);this._scriptElement=null},execute:function(){if(this._ensureReadyStateLoaded())this._executeInternal()},_executeInternal:function(){this._addScriptElementHandlers();document.getElementsByTagName("head")[0].appendChild(this._scriptElement)},_ensureReadyStateLoaded:function(){if(this._useReadyState()&&this._scriptElement.readyState!=="loaded"&&this._scriptElement.readyState!=="complete"){this._scriptDownloadDelegate=Function.createDelegate(this,this._executeInternal);$addHandler(this._scriptElement,"readystatechange",this._scriptDownloadDelegate);return false}return true},_addScriptElementHandlers:function(){if(this._scriptDownloadDelegate){$removeHandler(this._scriptElement,"readystatechange",this._scriptDownloadDelegate);this._scriptDownloadDelegate=null}this._scriptLoadDelegate=Function.createDelegate(this,this._scriptLoadHandler);if(this._useReadyState())$addHandler(this._scriptElement,"readystatechange",this._scriptLoadDelegate);else $addHandler(this._scriptElement,"load",this._scriptLoadDelegate);if(this._scriptElement.addEventListener){this._scriptErrorDelegate=Function.createDelegate(this,this._scriptErrorHandler);this._scriptElement.addEventListener("error",this._scriptErrorDelegate,false)}},_removeScriptElementHandlers:function(){if(this._scriptLoadDelegate){var a=this.get_scriptElement();if(this._scriptDownloadDelegate){$removeHandler(this._scriptElement,"readystatechange",this._scriptDownloadDelegate);this._scriptDownloadDelegate=null}if(this._useReadyState()&&this._scriptLoadDelegate)$removeHandler(a,"readystatechange",this._scriptLoadDelegate);else $removeHandler(a,"load",this._scriptLoadDelegate);if(this._scriptErrorDelegate){this._scriptElement.removeEventListener("error",this._scriptErrorDelegate,false);this._scriptErrorDelegate=null}this._scriptLoadDelegate=null}},_scriptErrorHandler:function(){if(this._disposed)return;this._completedCallback(this.get_scriptElement(),false)},_scriptLoadHandler:function(){if(this._disposed)return;var a=this.get_scriptElement();if(this._useReadyState()&&a.readyState!=="complete")return;this._completedCallback(a,true)},_useReadyState:function(){return Sys.Browser.agent===Sys.Browser.InternetExplorer&&(Sys.Browser.version<9||(document.documentMode||0)<9)}};Sys._ScriptLoaderTask.registerClass("Sys._ScriptLoaderTask",null,Sys.IDisposable);Sys._ScriptLoaderTask._clearScript=function(a){if(!Sys.Debug.isDebug&&a.parentNode)a.parentNode.removeChild(a)};
+// Microsoft AJAX Framework Networking.
+/// <reference name="MicrosoftAjaxSerialization.js" />
+Type._registerScript("MicrosoftAjaxNetwork.js", ["MicrosoftAjaxSerialization.js"]);
+ 
+if (!window.XMLHttpRequest) {
+    window.XMLHttpRequest = function window$XMLHttpRequest() {
+        var progIDs = [ 'Msxml2.XMLHTTP.3.0', 'Msxml2.XMLHTTP' ];
+        for (var i = 0, l = progIDs.length; i < l; i++) {
+            try {
+                return new ActiveXObject(progIDs[i]);
+            }
+            catch (ex) {
+            }
+        }
+        return null;
+    }
+}
+Type.registerNamespace('Sys.Net');
+ 
+Sys.Net.WebRequestExecutor = function Sys$Net$WebRequestExecutor() {
+    /// <summary locid="M:J#Sys.Net.WebRequestExecutor.#ctor" />
+    if (arguments.length !== 0) throw Error.parameterCount();
+    this._webRequest = null;
+    this._resultObject = null;
+}
+    function Sys$Net$WebRequestExecutor$get_webRequest() {
+        /// <value type="Sys.Net.WebRequest" locid="P:J#Sys.Net.WebRequestExecutor.webRequest"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        return this._webRequest;
+    }
+    function Sys$Net$WebRequestExecutor$_set_webRequest(value) {
+        if (this.get_started()) {
+            throw Error.invalidOperation(String.format(Sys.Res.cannotCallOnceStarted, 'set_webRequest'));
+        }
+        this._webRequest = value;
+    }
+    function Sys$Net$WebRequestExecutor$get_started() {
+        /// <value type="Boolean" locid="P:J#Sys.Net.WebRequestExecutor.started"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        throw Error.notImplemented();
+    }
+    function Sys$Net$WebRequestExecutor$get_responseAvailable() {
+        /// <value type="Boolean" locid="P:J#Sys.Net.WebRequestExecutor.responseAvailable"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        throw Error.notImplemented();
+    }
+    function Sys$Net$WebRequestExecutor$get_timedOut() {
+        /// <value type="Boolean" locid="P:J#Sys.Net.WebRequestExecutor.timedOut"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        throw Error.notImplemented();
+    }
+    function Sys$Net$WebRequestExecutor$get_aborted() {
+        /// <value type="Boolean" locid="P:J#Sys.Net.WebRequestExecutor.aborted"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        throw Error.notImplemented();
+    }
+    function Sys$Net$WebRequestExecutor$get_responseData() {
+        /// <value type="String" locid="P:J#Sys.Net.WebRequestExecutor.responseData"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        throw Error.notImplemented();
+    }
+    function Sys$Net$WebRequestExecutor$get_statusCode() {
+        /// <value type="Number" locid="P:J#Sys.Net.WebRequestExecutor.statusCode"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        throw Error.notImplemented();
+    }
+    function Sys$Net$WebRequestExecutor$get_statusText() {
+        /// <value type="String" locid="P:J#Sys.Net.WebRequestExecutor.statusText"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        throw Error.notImplemented();
+    }
+    function Sys$Net$WebRequestExecutor$get_xml() {
+        /// <value locid="P:J#Sys.Net.WebRequestExecutor.xml"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        throw Error.notImplemented();
+    }
+    function Sys$Net$WebRequestExecutor$get_object() {
+        /// <value locid="P:J#Sys.Net.WebRequestExecutor.object"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        if (!this._resultObject) {
+            this._resultObject = Sys.Serialization.JavaScriptSerializer.deserialize(this.get_responseData());
+        }
+        return this._resultObject;
+    }
+    function Sys$Net$WebRequestExecutor$executeRequest() {
+        /// <summary locid="M:J#Sys.Net.WebRequestExecutor.executeRequest" />
+        if (arguments.length !== 0) throw Error.parameterCount();
+        throw Error.notImplemented();
+    }
+    function Sys$Net$WebRequestExecutor$abort() {
+        /// <summary locid="M:J#Sys.Net.WebRequestExecutor.abort" />
+        if (arguments.length !== 0) throw Error.parameterCount();
+        throw Error.notImplemented();
+    }
+    function Sys$Net$WebRequestExecutor$getResponseHeader(header) {
+        /// <summary locid="M:J#Sys.Net.WebRequestExecutor.getResponseHeader" />
+        /// <param name="header" type="String"></param>
+        var e = Function._validateParams(arguments, [
+            {name: "header", type: String}
+        ]);
+        if (e) throw e;
+        throw Error.notImplemented();
+    }
+    function Sys$Net$WebRequestExecutor$getAllResponseHeaders() {
+        /// <summary locid="M:J#Sys.Net.WebRequestExecutor.getAllResponseHeaders" />
+        if (arguments.length !== 0) throw Error.parameterCount();
+        throw Error.notImplemented();
+    }
+Sys.Net.WebRequestExecutor.prototype = {
+    get_webRequest: Sys$Net$WebRequestExecutor$get_webRequest,
+    _set_webRequest: Sys$Net$WebRequestExecutor$_set_webRequest,
+    get_started: Sys$Net$WebRequestExecutor$get_started,
+    get_responseAvailable: Sys$Net$WebRequestExecutor$get_responseAvailable,
+    get_timedOut: Sys$Net$WebRequestExecutor$get_timedOut,
+    get_aborted: Sys$Net$WebRequestExecutor$get_aborted,
+    get_responseData: Sys$Net$WebRequestExecutor$get_responseData,
+    get_statusCode: Sys$Net$WebRequestExecutor$get_statusCode,
+    get_statusText: Sys$Net$WebRequestExecutor$get_statusText,
+    get_xml: Sys$Net$WebRequestExecutor$get_xml,
+    get_object: Sys$Net$WebRequestExecutor$get_object,
+    executeRequest: Sys$Net$WebRequestExecutor$executeRequest,
+    abort: Sys$Net$WebRequestExecutor$abort,
+    getResponseHeader: Sys$Net$WebRequestExecutor$getResponseHeader,
+    getAllResponseHeaders: Sys$Net$WebRequestExecutor$getAllResponseHeaders
+}
+Sys.Net.WebRequestExecutor.registerClass('Sys.Net.WebRequestExecutor');
+ 
+Sys.Net.XMLDOM = function Sys$Net$XMLDOM(markup) {
+    /// <summary locid="M:J#Sys.Net.XMLDOM.#ctor" />
+    /// <param name="markup" type="String"></param>
+    var e = Function._validateParams(arguments, [
+        {name: "markup", type: String}
+    ]);
+    if (e) throw e;
+    if (!window.DOMParser) {
+        var progIDs = [ 'Msxml2.DOMDocument.3.0', 'Msxml2.DOMDocument' ];
+        for (var i = 0, l = progIDs.length; i < l; i++) {
+            try {
+                var xmlDOM = new ActiveXObject(progIDs[i]);
+                xmlDOM.async = false;
+                xmlDOM.loadXML(markup);
+                xmlDOM.setProperty('SelectionLanguage', 'XPath');
+                return xmlDOM;
+            }
+            catch (ex) {
+            }
+        }
+    }
+    else {
+        try {
+            var domParser = new window.DOMParser();
+            return domParser.parseFromString(markup, 'text/xml');
+        }
+        catch (ex) {
+        }
+    }
+    return null;
+}
+Sys.Net.XMLHttpExecutor = function Sys$Net$XMLHttpExecutor() {
+    /// <summary locid="M:J#Sys.Net.XMLHttpExecutor.#ctor" />
+    if (arguments.length !== 0) throw Error.parameterCount();
+    Sys.Net.XMLHttpExecutor.initializeBase(this);
+    var _this = this;
+    this._xmlHttpRequest = null;
+    this._webRequest = null;
+    this._responseAvailable = false;
+    this._timedOut = false;
+    this._timer = null;
+    this._aborted = false;
+    this._started = false;
+    this._onReadyStateChange = (function () {
+        
+        if (_this._xmlHttpRequest.readyState === 4 ) {
+            try {
+                if (typeof(_this._xmlHttpRequest.status) === "undefined" || _this._xmlHttpRequest.status === 0) {
+                    return;
+                }
+            }
+            catch(ex) {
+                return;
+            }
+            
+            _this._clearTimer();
+            _this._responseAvailable = true;
+                _this._webRequest.completed(Sys.EventArgs.Empty);
+                if (_this._xmlHttpRequest != null) {
+                    _this._xmlHttpRequest.onreadystatechange = Function.emptyMethod;
+                    _this._xmlHttpRequest = null;
+                }
+        }
+    });
+    this._clearTimer = (function() {
+        if (_this._timer != null) {
+            window.clearTimeout(_this._timer);
+            _this._timer = null;
+        }
+    });
+    this._onTimeout = (function() {
+        if (!_this._responseAvailable) {
+            _this._clearTimer();
+            _this._timedOut = true;
+            _this._xmlHttpRequest.onreadystatechange = Function.emptyMethod;
+            _this._xmlHttpRequest.abort();
+            _this._webRequest.completed(Sys.EventArgs.Empty);
+            _this._xmlHttpRequest = null;
+        }
+    });
+}
+    function Sys$Net$XMLHttpExecutor$get_timedOut() {
+        /// <value type="Boolean" locid="P:J#Sys.Net.XMLHttpExecutor.timedOut"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        return this._timedOut;
+    }
+    function Sys$Net$XMLHttpExecutor$get_started() {
+        /// <value type="Boolean" locid="P:J#Sys.Net.XMLHttpExecutor.started"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        return this._started;
+    }
+    function Sys$Net$XMLHttpExecutor$get_responseAvailable() {
+        /// <value type="Boolean" locid="P:J#Sys.Net.XMLHttpExecutor.responseAvailable"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        return this._responseAvailable;
+    }
+    function Sys$Net$XMLHttpExecutor$get_aborted() {
+        /// <value type="Boolean" locid="P:J#Sys.Net.XMLHttpExecutor.aborted"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        return this._aborted;
+    }
+    function Sys$Net$XMLHttpExecutor$executeRequest() {
+        /// <summary locid="M:J#Sys.Net.XMLHttpExecutor.executeRequest" />
+        if (arguments.length !== 0) throw Error.parameterCount();
+        this._webRequest = this.get_webRequest();
+        if (this._started) {
+            throw Error.invalidOperation(String.format(Sys.Res.cannotCallOnceStarted, 'executeRequest'));
+        }
+        if (this._webRequest === null) {
+            throw Error.invalidOperation(Sys.Res.nullWebRequest);
+        }
+        var body = this._webRequest.get_body();
+        var headers = this._webRequest.get_headers();
+        this._xmlHttpRequest = new XMLHttpRequest();
+        this._xmlHttpRequest.onreadystatechange = this._onReadyStateChange;
+        var verb = this._webRequest.get_httpVerb();
+        this._xmlHttpRequest.open(verb, this._webRequest.getResolvedUrl(), true );
+        this._xmlHttpRequest.setRequestHeader("X-Requested-With", "XMLHttpRequest");
+        if (headers) {
+            for (var header in headers) {
+                var val = headers[header];
+                if (typeof(val) !== "function")
+                    this._xmlHttpRequest.setRequestHeader(header, val);
+            }
+        }
+        if (verb.toLowerCase() === "post") {
+            if ((headers === null) || !headers['Content-Type']) {
+                this._xmlHttpRequest.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded; charset=utf-8');
+            }
+            if (!body) {
+                body = "";
+            }
+        }
+        var timeout = this._webRequest.get_timeout();
+        if (timeout > 0) {
+            this._timer = window.setTimeout(Function.createDelegate(this, this._onTimeout), timeout);
+        }
+        this._xmlHttpRequest.send(body);
+        this._started = true;
+    }
+    function Sys$Net$XMLHttpExecutor$getResponseHeader(header) {
+        /// <summary locid="M:J#Sys.Net.XMLHttpExecutor.getResponseHeader" />
+        /// <param name="header" type="String"></param>
+        /// <returns type="String"></returns>
+        var e = Function._validateParams(arguments, [
+            {name: "header", type: String}
+        ]);
+        if (e) throw e;
+        if (!this._responseAvailable) {
+            throw Error.invalidOperation(String.format(Sys.Res.cannotCallBeforeResponse, 'getResponseHeader'));
+        }
+        if (!this._xmlHttpRequest) {
+            throw Error.invalidOperation(String.format(Sys.Res.cannotCallOutsideHandler, 'getResponseHeader'));
+        }
+        var result;
+        try {
+            result = this._xmlHttpRequest.getResponseHeader(header);
+        } catch (e) {
+        }
+        if (!result) result = "";
+        return result;
+    }
+    function Sys$Net$XMLHttpExecutor$getAllResponseHeaders() {
+        /// <summary locid="M:J#Sys.Net.XMLHttpExecutor.getAllResponseHeaders" />
+        /// <returns type="String"></returns>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        if (!this._responseAvailable) {
+            throw Error.invalidOperation(String.format(Sys.Res.cannotCallBeforeResponse, 'getAllResponseHeaders'));
+        }
+        if (!this._xmlHttpRequest) {
+            throw Error.invalidOperation(String.format(Sys.Res.cannotCallOutsideHandler, 'getAllResponseHeaders'));
+        }
+        return this._xmlHttpRequest.getAllResponseHeaders();
+    }
+    function Sys$Net$XMLHttpExecutor$get_responseData() {
+        /// <value type="String" locid="P:J#Sys.Net.XMLHttpExecutor.responseData"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        if (!this._responseAvailable) {
+            throw Error.invalidOperation(String.format(Sys.Res.cannotCallBeforeResponse, 'get_responseData'));
+        }
+        if (!this._xmlHttpRequest) {
+            throw Error.invalidOperation(String.format(Sys.Res.cannotCallOutsideHandler, 'get_responseData'));
+        }
+        return this._xmlHttpRequest.responseText;
+    }
+    function Sys$Net$XMLHttpExecutor$get_statusCode() {
+        /// <value type="Number" locid="P:J#Sys.Net.XMLHttpExecutor.statusCode"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        if (!this._responseAvailable) {
+            throw Error.invalidOperation(String.format(Sys.Res.cannotCallBeforeResponse, 'get_statusCode'));
+        }
+        if (!this._xmlHttpRequest) {
+            throw Error.invalidOperation(String.format(Sys.Res.cannotCallOutsideHandler, 'get_statusCode'));
+        }
+        var result = 0;
+        try {
+            result = this._xmlHttpRequest.status;
+        }
+        catch(ex) {
+        }
+        return result;
+    }
+    function Sys$Net$XMLHttpExecutor$get_statusText() {
+        /// <value type="String" locid="P:J#Sys.Net.XMLHttpExecutor.statusText"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        if (!this._responseAvailable) {
+            throw Error.invalidOperation(String.format(Sys.Res.cannotCallBeforeResponse, 'get_statusText'));
+        }
+        if (!this._xmlHttpRequest) {
+            throw Error.invalidOperation(String.format(Sys.Res.cannotCallOutsideHandler, 'get_statusText'));
+        }
+        return this._xmlHttpRequest.statusText;
+    }
+    function Sys$Net$XMLHttpExecutor$get_xml() {
+        /// <value locid="P:J#Sys.Net.XMLHttpExecutor.xml"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        if (!this._responseAvailable) {
+            throw Error.invalidOperation(String.format(Sys.Res.cannotCallBeforeResponse, 'get_xml'));
+        }
+        if (!this._xmlHttpRequest) {
+            throw Error.invalidOperation(String.format(Sys.Res.cannotCallOutsideHandler, 'get_xml'));
+        }
+        var xml = this._xmlHttpRequest.responseXML;
+        if (!xml || !xml.documentElement) {
+            xml = Sys.Net.XMLDOM(this._xmlHttpRequest.responseText);
+            if (!xml || !xml.documentElement)
+                return null;
+        }
+        else if (navigator.userAgent.indexOf('MSIE') !== -1 && typeof(xml.setProperty) != 'undefined') {
+            xml.setProperty('SelectionLanguage', 'XPath');
+        }
+        if (xml.documentElement.namespaceURI === "http://www.mozilla.org/newlayout/xml/parsererror.xml" &&
+            xml.documentElement.tagName === "parsererror") {
+            return null;
+        }
+        
+        if (xml.documentElement.firstChild && xml.documentElement.firstChild.tagName === "parsererror") {
+            return null;
+        }
+        
+        return xml;
+    }
+    function Sys$Net$XMLHttpExecutor$abort() {
+        /// <summary locid="M:J#Sys.Net.XMLHttpExecutor.abort" />
+        if (arguments.length !== 0) throw Error.parameterCount();
+        if (!this._started) {
+            throw Error.invalidOperation(Sys.Res.cannotAbortBeforeStart);
+        }
+        if (this._aborted || this._responseAvailable || this._timedOut)
+            return;
+        this._aborted = true;
+        this._clearTimer();
+        if (this._xmlHttpRequest && !this._responseAvailable) {
+            this._xmlHttpRequest.onreadystatechange = Function.emptyMethod;
+            this._xmlHttpRequest.abort();
+            
+            this._xmlHttpRequest = null;            
+            this._webRequest.completed(Sys.EventArgs.Empty);
+        }
+    }
+Sys.Net.XMLHttpExecutor.prototype = {
+    get_timedOut: Sys$Net$XMLHttpExecutor$get_timedOut,
+    get_started: Sys$Net$XMLHttpExecutor$get_started,
+    get_responseAvailable: Sys$Net$XMLHttpExecutor$get_responseAvailable,
+    get_aborted: Sys$Net$XMLHttpExecutor$get_aborted,
+    executeRequest: Sys$Net$XMLHttpExecutor$executeRequest,
+    getResponseHeader: Sys$Net$XMLHttpExecutor$getResponseHeader,
+    getAllResponseHeaders: Sys$Net$XMLHttpExecutor$getAllResponseHeaders,
+    get_responseData: Sys$Net$XMLHttpExecutor$get_responseData,
+    get_statusCode: Sys$Net$XMLHttpExecutor$get_statusCode,
+    get_statusText: Sys$Net$XMLHttpExecutor$get_statusText,
+    get_xml: Sys$Net$XMLHttpExecutor$get_xml,
+    abort: Sys$Net$XMLHttpExecutor$abort
+}
+Sys.Net.XMLHttpExecutor.registerClass('Sys.Net.XMLHttpExecutor', Sys.Net.WebRequestExecutor);
+ 
+Sys.Net._WebRequestManager = function Sys$Net$_WebRequestManager() {
+    /// <summary locid="P:J#Sys.Net.WebRequestManager.#ctor" />
+    if (arguments.length !== 0) throw Error.parameterCount();
+    this._defaultTimeout = 0;
+    this._defaultExecutorType = "Sys.Net.XMLHttpExecutor";
+}
+    function Sys$Net$_WebRequestManager$add_invokingRequest(handler) {
+        /// <summary locid="E:J#Sys.Net.WebRequestManager.invokingRequest" />
+        var e = Function._validateParams(arguments, [{name: "handler", type: Function}]);
+        if (e) throw e;
+        this._get_eventHandlerList().addHandler("invokingRequest", handler);
+    }
+    function Sys$Net$_WebRequestManager$remove_invokingRequest(handler) {
+        var e = Function._validateParams(arguments, [{name: "handler", type: Function}]);
+        if (e) throw e;
+        this._get_eventHandlerList().removeHandler("invokingRequest", handler);
+    }
+    function Sys$Net$_WebRequestManager$add_completedRequest(handler) {
+        /// <summary locid="E:J#Sys.Net.WebRequestManager.completedRequest" />
+        var e = Function._validateParams(arguments, [{name: "handler", type: Function}]);
+        if (e) throw e;
+        this._get_eventHandlerList().addHandler("completedRequest", handler);
+    }
+    function Sys$Net$_WebRequestManager$remove_completedRequest(handler) {
+        var e = Function._validateParams(arguments, [{name: "handler", type: Function}]);
+        if (e) throw e;
+        this._get_eventHandlerList().removeHandler("completedRequest", handler);
+    }
+    function Sys$Net$_WebRequestManager$_get_eventHandlerList() {
+        if (!this._events) {
+            this._events = new Sys.EventHandlerList();
+        }
+        return this._events;
+    }
+    function Sys$Net$_WebRequestManager$get_defaultTimeout() {
+        /// <value type="Number" locid="P:J#Sys.Net.WebRequestManager.defaultTimeout"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        return this._defaultTimeout;
+    }
+    function Sys$Net$_WebRequestManager$set_defaultTimeout(value) {
+        var e = Function._validateParams(arguments, [{name: "value", type: Number}]);
+        if (e) throw e;
+        if (value < 0) {
+            throw Error.argumentOutOfRange("value", value, Sys.Res.invalidTimeout);
+        }
+        this._defaultTimeout = value;
+    }
+    function Sys$Net$_WebRequestManager$get_defaultExecutorType() {
+        /// <value type="String" locid="P:J#Sys.Net.WebRequestManager.defaultExecutorType"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        return this._defaultExecutorType;
+    }
+    function Sys$Net$_WebRequestManager$set_defaultExecutorType(value) {
+        var e = Function._validateParams(arguments, [{name: "value", type: String}]);
+        if (e) throw e;
+        this._defaultExecutorType = value;
+    }
+    function Sys$Net$_WebRequestManager$executeRequest(webRequest) {
+        /// <summary locid="M:J#Sys.Net.WebRequestManager.executeRequest" />
+        /// <param name="webRequest" type="Sys.Net.WebRequest"></param>
+        var e = Function._validateParams(arguments, [
+            {name: "webRequest", type: Sys.Net.WebRequest}
+        ]);
+        if (e) throw e;
+        var executor = webRequest.get_executor();
+        if (!executor) {
+            var failed = false;
+            try {
+                var executorType = eval(this._defaultExecutorType);
+                executor = new executorType();
+            } catch (e) {
+                failed = true;
+            }
+            if (failed  || !Sys.Net.WebRequestExecutor.isInstanceOfType(executor) || !executor) {
+                throw Error.argument("defaultExecutorType", String.format(Sys.Res.invalidExecutorType, this._defaultExecutorType));
+            }
+            webRequest.set_executor(executor);
+        }
+        if (executor.get_aborted()) {
+            return;
+        }
+        var evArgs = new Sys.Net.NetworkRequestEventArgs(webRequest);
+        var handler = this._get_eventHandlerList().getHandler("invokingRequest");
+        if (handler) {
+            handler(this, evArgs);
+        }
+        if (!evArgs.get_cancel()) {
+            executor.executeRequest();
+        }
+    }
+Sys.Net._WebRequestManager.prototype = {
+    add_invokingRequest: Sys$Net$_WebRequestManager$add_invokingRequest,
+    remove_invokingRequest: Sys$Net$_WebRequestManager$remove_invokingRequest,
+    add_completedRequest: Sys$Net$_WebRequestManager$add_completedRequest,
+    remove_completedRequest: Sys$Net$_WebRequestManager$remove_completedRequest,
+    _get_eventHandlerList: Sys$Net$_WebRequestManager$_get_eventHandlerList,
+    get_defaultTimeout: Sys$Net$_WebRequestManager$get_defaultTimeout,
+    set_defaultTimeout: Sys$Net$_WebRequestManager$set_defaultTimeout,
+    get_defaultExecutorType: Sys$Net$_WebRequestManager$get_defaultExecutorType,
+    set_defaultExecutorType: Sys$Net$_WebRequestManager$set_defaultExecutorType,
+    executeRequest: Sys$Net$_WebRequestManager$executeRequest
+}
+Sys.Net._WebRequestManager.registerClass('Sys.Net._WebRequestManager');
+Sys.Net.WebRequestManager = new Sys.Net._WebRequestManager();
+ 
+Sys.Net.NetworkRequestEventArgs = function Sys$Net$NetworkRequestEventArgs(webRequest) {
+    /// <summary locid="M:J#Sys.Net.NetworkRequestEventArgs.#ctor" />
+    /// <param name="webRequest" type="Sys.Net.WebRequest"></param>
+    var e = Function._validateParams(arguments, [
+        {name: "webRequest", type: Sys.Net.WebRequest}
+    ]);
+    if (e) throw e;
+    Sys.Net.NetworkRequestEventArgs.initializeBase(this);
+    this._webRequest = webRequest;
+}
+    function Sys$Net$NetworkRequestEventArgs$get_webRequest() {
+        /// <value type="Sys.Net.WebRequest" locid="P:J#Sys.Net.NetworkRequestEventArgs.webRequest"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        return this._webRequest;
+    }
+Sys.Net.NetworkRequestEventArgs.prototype = {
+    get_webRequest: Sys$Net$NetworkRequestEventArgs$get_webRequest
+}
+Sys.Net.NetworkRequestEventArgs.registerClass('Sys.Net.NetworkRequestEventArgs', Sys.CancelEventArgs);
+ 
+Sys.Net.WebRequest = function Sys$Net$WebRequest() {
+    /// <summary locid="M:J#Sys.Net.WebRequest.#ctor" />
+    if (arguments.length !== 0) throw Error.parameterCount();
+    this._url = "";
+    this._headers = { };
+    this._body = null;
+    this._userContext = null;
+    this._httpVerb = null;
+    this._executor = null;
+    this._invokeCalled = false;
+    this._timeout = 0;
+}
+    function Sys$Net$WebRequest$add_completed(handler) {
+    /// <summary locid="E:J#Sys.Net.WebRequest.completed" />
+    var e = Function._validateParams(arguments, [{name: "handler", type: Function}]);
+    if (e) throw e;
+        this._get_eventHandlerList().addHandler("completed", handler);
+    }
+    function Sys$Net$WebRequest$remove_completed(handler) {
+    var e = Function._validateParams(arguments, [{name: "handler", type: Function}]);
+    if (e) throw e;
+        this._get_eventHandlerList().removeHandler("completed", handler);
+    }
+    function Sys$Net$WebRequest$completed(eventArgs) {
+        /// <summary locid="M:J#Sys.Net.WebRequest.completed" />
+        /// <param name="eventArgs" type="Sys.EventArgs"></param>
+        var e = Function._validateParams(arguments, [
+            {name: "eventArgs", type: Sys.EventArgs}
+        ]);
+        if (e) throw e;
+        var handler = Sys.Net.WebRequestManager._get_eventHandlerList().getHandler("completedRequest");
+        if (handler) {
+            handler(this._executor, eventArgs);
+        }
+        handler = this._get_eventHandlerList().getHandler("completed");
+        if (handler) {
+            handler(this._executor, eventArgs);
+        }
+    }
+    function Sys$Net$WebRequest$_get_eventHandlerList() {
+        if (!this._events) {
+            this._events = new Sys.EventHandlerList();
+        }
+        return this._events;
+    }
+    function Sys$Net$WebRequest$get_url() {
+        /// <value type="String" locid="P:J#Sys.Net.WebRequest.url"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        return this._url;
+    }
+    function Sys$Net$WebRequest$set_url(value) {
+        var e = Function._validateParams(arguments, [{name: "value", type: String}]);
+        if (e) throw e;
+        this._url = value;
+    }
+    function Sys$Net$WebRequest$get_headers() {
+        /// <value locid="P:J#Sys.Net.WebRequest.headers"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        return this._headers;
+    }
+    function Sys$Net$WebRequest$get_httpVerb() {
+        /// <value type="String" locid="P:J#Sys.Net.WebRequest.httpVerb"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        if (this._httpVerb === null) {
+            if (this._body === null) {
+                return "GET";
+            }
+            return "POST";
+        }
+        return this._httpVerb;
+    }
+    function Sys$Net$WebRequest$set_httpVerb(value) {
+        var e = Function._validateParams(arguments, [{name: "value", type: String}]);
+        if (e) throw e;
+        if (value.length === 0) {
+            throw Error.argument('value', Sys.Res.invalidHttpVerb);
+        }
+        this._httpVerb = value;
+    }
+    function Sys$Net$WebRequest$get_body() {
+        /// <value mayBeNull="true" locid="P:J#Sys.Net.WebRequest.body"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        return this._body;
+    }
+    function Sys$Net$WebRequest$set_body(value) {
+        var e = Function._validateParams(arguments, [{name: "value", mayBeNull: true}]);
+        if (e) throw e;
+        this._body = value;
+    }
+    function Sys$Net$WebRequest$get_userContext() {
+        /// <value mayBeNull="true" locid="P:J#Sys.Net.WebRequest.userContext"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        return this._userContext;
+    }
+    function Sys$Net$WebRequest$set_userContext(value) {
+        var e = Function._validateParams(arguments, [{name: "value", mayBeNull: true}]);
+        if (e) throw e;
+        this._userContext = value;
+    }
+    function Sys$Net$WebRequest$get_executor() {
+        /// <value type="Sys.Net.WebRequestExecutor" locid="P:J#Sys.Net.WebRequest.executor"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        return this._executor;
+    }
+    function Sys$Net$WebRequest$set_executor(value) {
+        var e = Function._validateParams(arguments, [{name: "value", type: Sys.Net.WebRequestExecutor}]);
+        if (e) throw e;
+        if (this._executor !== null && this._executor.get_started()) {
+            throw Error.invalidOperation(Sys.Res.setExecutorAfterActive);
+        }
+        this._executor = value;
+        this._executor._set_webRequest(this);
+    }
+    function Sys$Net$WebRequest$get_timeout() {
+        /// <value type="Number" locid="P:J#Sys.Net.WebRequest.timeout"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        if (this._timeout === 0) {
+            return Sys.Net.WebRequestManager.get_defaultTimeout();
+        }
+        return this._timeout;
+    }
+    function Sys$Net$WebRequest$set_timeout(value) {
+        var e = Function._validateParams(arguments, [{name: "value", type: Number}]);
+        if (e) throw e;
+        if (value < 0) {
+            throw Error.argumentOutOfRange("value", value, Sys.Res.invalidTimeout);
+        }
+        this._timeout = value;
+    }
+    function Sys$Net$WebRequest$getResolvedUrl() {
+        /// <summary locid="M:J#Sys.Net.WebRequest.getResolvedUrl" />
+        /// <returns type="String"></returns>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        return Sys.Net.WebRequest._resolveUrl(this._url);
+    }
+    function Sys$Net$WebRequest$invoke() {
+        /// <summary locid="M:J#Sys.Net.WebRequest.invoke" />
+        if (arguments.length !== 0) throw Error.parameterCount();
+        if (this._invokeCalled) {
+            throw Error.invalidOperation(Sys.Res.invokeCalledTwice);
+        }
+        Sys.Net.WebRequestManager.executeRequest(this);
+        this._invokeCalled = true;
+    }
+Sys.Net.WebRequest.prototype = {
+    add_completed: Sys$Net$WebRequest$add_completed,
+    remove_completed: Sys$Net$WebRequest$remove_completed,
+    completed: Sys$Net$WebRequest$completed,
+    _get_eventHandlerList: Sys$Net$WebRequest$_get_eventHandlerList,
+    get_url: Sys$Net$WebRequest$get_url,
+    set_url: Sys$Net$WebRequest$set_url,
+    get_headers: Sys$Net$WebRequest$get_headers,
+    get_httpVerb: Sys$Net$WebRequest$get_httpVerb,
+    set_httpVerb: Sys$Net$WebRequest$set_httpVerb,
+    get_body: Sys$Net$WebRequest$get_body,
+    set_body: Sys$Net$WebRequest$set_body,
+    get_userContext: Sys$Net$WebRequest$get_userContext,
+    set_userContext: Sys$Net$WebRequest$set_userContext,
+    get_executor: Sys$Net$WebRequest$get_executor,
+    set_executor: Sys$Net$WebRequest$set_executor,
+    get_timeout: Sys$Net$WebRequest$get_timeout,
+    set_timeout: Sys$Net$WebRequest$set_timeout,
+    getResolvedUrl: Sys$Net$WebRequest$getResolvedUrl,
+    invoke: Sys$Net$WebRequest$invoke
+}
+Sys.Net.WebRequest._resolveUrl = function Sys$Net$WebRequest$_resolveUrl(url, baseUrl) {
+    if (url && url.indexOf('://') !== -1) {
+        return url;
+    }
+    if (!baseUrl || baseUrl.length === 0) {
+        var baseElement = document.getElementsByTagName('base')[0];
+        if (baseElement && baseElement.href && baseElement.href.length > 0) {
+            baseUrl = baseElement.href;
+        }
+        else {
+            baseUrl = document.URL;
+        }
+    }
+    var qsStart = baseUrl.indexOf('?');
+    if (qsStart !== -1) {
+        baseUrl = baseUrl.substr(0, qsStart);
+    }
+    qsStart = baseUrl.indexOf('#');
+    if (qsStart !== -1) {
+        baseUrl = baseUrl.substr(0, qsStart);
+    }
+    baseUrl = baseUrl.substr(0, baseUrl.lastIndexOf('/') + 1);
+    if (!url || url.length === 0) {
+        return baseUrl;
+    }
+    if (url.charAt(0) === '/') {
+        var slashslash = baseUrl.indexOf('://');
+        if (slashslash === -1) {
+            throw Error.argument("baseUrl", Sys.Res.badBaseUrl1);
+        }
+        var nextSlash = baseUrl.indexOf('/', slashslash + 3);
+        if (nextSlash === -1) {
+            throw Error.argument("baseUrl", Sys.Res.badBaseUrl2);
+        }
+        return baseUrl.substr(0, nextSlash) + url;
+    }
+    else {
+        var lastSlash = baseUrl.lastIndexOf('/');
+        if (lastSlash === -1) {
+            throw Error.argument("baseUrl", Sys.Res.badBaseUrl3);
+        }
+        return baseUrl.substr(0, lastSlash+1) + url;
+    }
+}
+Sys.Net.WebRequest._createQueryString = function Sys$Net$WebRequest$_createQueryString(queryString, encodeMethod, addParams) {
+    encodeMethod = encodeMethod || encodeURIComponent;
+    var i = 0, obj, val, arg, sb = new Sys.StringBuilder();
+    if (queryString) {
+        for (arg in queryString) {
+            obj = queryString[arg];
+            if (typeof(obj) === "function") continue;
+            val = Sys.Serialization.JavaScriptSerializer.serialize(obj);
+            if (i++) {
+                sb.append('&');
+            }
+            sb.append(arg);
+            sb.append('=');
+            sb.append(encodeMethod(val));
+        }
+    }
+    if (addParams) {
+        if (i) {
+            sb.append('&');
+        }
+        sb.append(addParams);
+    }
+    return sb.toString();
+}
+Sys.Net.WebRequest._createUrl = function Sys$Net$WebRequest$_createUrl(url, queryString, addParams) {
+    if (!queryString && !addParams) {
+        return url;
+    }
+    var qs = Sys.Net.WebRequest._createQueryString(queryString, null, addParams);
+    return qs.length
+        ? url + ((url && url.indexOf('?') >= 0) ? "&" : "?") + qs
+        : url;
+}
+Sys.Net.WebRequest.registerClass('Sys.Net.WebRequest');
+ 
+Sys._ScriptLoaderTask = function Sys$_ScriptLoaderTask(scriptElement, completedCallback) {
+    /// <summary locid="M:J#Sys._ScriptLoaderTask.#ctor" />
+    /// <param name="scriptElement" domElement="true"></param>
+    /// <param name="completedCallback" type="Function"></param>
+    var e = Function._validateParams(arguments, [
+        {name: "scriptElement", domElement: true},
+        {name: "completedCallback", type: Function}
+    ]);
+    if (e) throw e;
+    this._scriptElement = scriptElement;
+    this._completedCallback = completedCallback;
+}
+    function Sys$_ScriptLoaderTask$get_scriptElement() {
+        /// <value domElement="true" locid="P:J#Sys._ScriptLoaderTask.scriptElement"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        return this._scriptElement;
+    }
+    function Sys$_ScriptLoaderTask$dispose() {
+        if(this._disposed) {
+            return;
+        }
+        this._disposed = true;
+        this._removeScriptElementHandlers();
+        Sys._ScriptLoaderTask._clearScript(this._scriptElement);
+        this._scriptElement = null;
+    }
+    function Sys$_ScriptLoaderTask$execute() {
+        /// <summary locid="M:J#Sys._ScriptLoaderTask.execute" />
+        if (arguments.length !== 0) throw Error.parameterCount();
+        if (this._ensureReadyStateLoaded()) {
+            this._executeInternal();
+        }
+    }
+    function Sys$_ScriptLoaderTask$_executeInternal() {
+        this._addScriptElementHandlers();
+        var headElements = document.getElementsByTagName('head');
+        if (headElements.length === 0) {
+             throw new Error.invalidOperation(Sys.Res.scriptLoadFailedNoHead);
+        }
+        else {
+             headElements[0].appendChild(this._scriptElement);
+        }
+    }
+    function Sys$_ScriptLoaderTask$_ensureReadyStateLoaded() {
+        if (this._useReadyState() && this._scriptElement.readyState !== 'loaded' && this._scriptElement.readyState !== 'complete') {
+            this._scriptDownloadDelegate = Function.createDelegate(this, this._executeInternal);
+            $addHandler(this._scriptElement, 'readystatechange', this._scriptDownloadDelegate);
+            return false;
+        }
+        return true;
+    }
+    function Sys$_ScriptLoaderTask$_addScriptElementHandlers() {
+        if (this._scriptDownloadDelegate) {
+            $removeHandler(this._scriptElement, 'readystatechange', this._scriptDownloadDelegate);
+            this._scriptDownloadDelegate = null;
+        }
+        this._scriptLoadDelegate = Function.createDelegate(this, this._scriptLoadHandler);
+        if (this._useReadyState()) {
+            $addHandler(this._scriptElement, 'readystatechange', this._scriptLoadDelegate);
+        } else {
+            $addHandler(this._scriptElement, 'load', this._scriptLoadDelegate);
+        }
+        if (this._scriptElement.addEventListener) {
+            this._scriptErrorDelegate = Function.createDelegate(this, this._scriptErrorHandler);
+            this._scriptElement.addEventListener('error', this._scriptErrorDelegate, false);
+        }
+    }
+    function Sys$_ScriptLoaderTask$_removeScriptElementHandlers() {
+        if(this._scriptLoadDelegate) {
+            var scriptElement = this.get_scriptElement();
+            if (this._scriptDownloadDelegate) {
+                $removeHandler(this._scriptElement, 'readystatechange', this._scriptDownloadDelegate);
+                this._scriptDownloadDelegate = null;
+            }
+            if (this._useReadyState() && this._scriptLoadDelegate) {
+                $removeHandler(scriptElement, 'readystatechange', this._scriptLoadDelegate);
+            }
+            else {
+                $removeHandler(scriptElement, 'load', this._scriptLoadDelegate);
+            }
+            if (this._scriptErrorDelegate) {
+                this._scriptElement.removeEventListener('error', this._scriptErrorDelegate, false);
+                this._scriptErrorDelegate = null;
+            }
+            this._scriptLoadDelegate = null;
+        }
+    }
+    function Sys$_ScriptLoaderTask$_scriptErrorHandler() {
+        if(this._disposed) {
+            return;
+        }
+        
+        this._completedCallback(this.get_scriptElement(), false);
+    }
+    function Sys$_ScriptLoaderTask$_scriptLoadHandler() {
+        if(this._disposed) {
+            return;
+        }
+        var scriptElement = this.get_scriptElement();
+        if (this._useReadyState() && scriptElement.readyState !== 'complete') {
+            return;
+        }
+        this._completedCallback(scriptElement, true);
+    }
+    function Sys$_ScriptLoaderTask$_useReadyState() {
+        return (Sys.Browser.agent === Sys.Browser.InternetExplorer && (Sys.Browser.version < 9 || ((document.documentMode || 0) < 9)));
+    }
+Sys._ScriptLoaderTask.prototype = {
+    get_scriptElement: Sys$_ScriptLoaderTask$get_scriptElement,
+    dispose: Sys$_ScriptLoaderTask$dispose,
+    execute: Sys$_ScriptLoaderTask$execute,
+    _executeInternal: Sys$_ScriptLoaderTask$_executeInternal,
+    _ensureReadyStateLoaded: Sys$_ScriptLoaderTask$_ensureReadyStateLoaded,
+    _addScriptElementHandlers: Sys$_ScriptLoaderTask$_addScriptElementHandlers,    
+    _removeScriptElementHandlers: Sys$_ScriptLoaderTask$_removeScriptElementHandlers,    
+    _scriptErrorHandler: Sys$_ScriptLoaderTask$_scriptErrorHandler,
+    _scriptLoadHandler: Sys$_ScriptLoaderTask$_scriptLoadHandler,
+    _useReadyState: Sys$_ScriptLoaderTask$_useReadyState
+}
+Sys._ScriptLoaderTask.registerClass("Sys._ScriptLoaderTask", null, Sys.IDisposable);
+Sys._ScriptLoaderTask._clearScript = function Sys$_ScriptLoaderTask$_clearScript(scriptElement) {
+    if (!Sys.Debug.isDebug && scriptElement.parentNode) {
+        scriptElement.parentNode.removeChild(scriptElement);
+    }
+}

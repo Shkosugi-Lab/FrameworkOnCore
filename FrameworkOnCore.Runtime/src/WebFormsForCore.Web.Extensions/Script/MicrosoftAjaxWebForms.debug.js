@@ -1,5 +1,2041 @@
-//----------------------------------------------------------
+//-----------------------------------------------------------------------
 // Copyright (C) Microsoft Corporation. All rights reserved.
-//----------------------------------------------------------
+//-----------------------------------------------------------------------
 // MicrosoftAjaxWebForms.js
-Type._registerScript("MicrosoftAjaxWebForms.js",["MicrosoftAjaxCore.js","MicrosoftAjaxSerialization.js","MicrosoftAjaxNetwork.js","MicrosoftAjaxComponentModel.js"]);Type.registerNamespace("Sys.WebForms");Sys.WebForms.BeginRequestEventArgs=function(c,b,a){Sys.WebForms.BeginRequestEventArgs.initializeBase(this);this._request=c;this._postBackElement=b;this._updatePanelsToUpdate=a};Sys.WebForms.BeginRequestEventArgs.prototype={get_postBackElement:function(){return this._postBackElement},get_request:function(){return this._request},get_updatePanelsToUpdate:function(){return this._updatePanelsToUpdate?Array.clone(this._updatePanelsToUpdate):[]}};Sys.WebForms.BeginRequestEventArgs.registerClass("Sys.WebForms.BeginRequestEventArgs",Sys.EventArgs);Sys.WebForms.EndRequestEventArgs=function(c,a,b){Sys.WebForms.EndRequestEventArgs.initializeBase(this);this._errorHandled=false;this._error=c;this._dataItems=a||{};this._response=b};Sys.WebForms.EndRequestEventArgs.prototype={get_dataItems:function(){return this._dataItems},get_error:function(){return this._error},get_errorHandled:function(){return this._errorHandled},set_errorHandled:function(a){this._errorHandled=a},get_response:function(){return this._response}};Sys.WebForms.EndRequestEventArgs.registerClass("Sys.WebForms.EndRequestEventArgs",Sys.EventArgs);Sys.WebForms.InitializeRequestEventArgs=function(c,b,a){Sys.WebForms.InitializeRequestEventArgs.initializeBase(this);this._request=c;this._postBackElement=b;this._updatePanelsToUpdate=a};Sys.WebForms.InitializeRequestEventArgs.prototype={get_postBackElement:function(){return this._postBackElement},get_request:function(){return this._request},get_updatePanelsToUpdate:function(){return this._updatePanelsToUpdate?Array.clone(this._updatePanelsToUpdate):[]},set_updatePanelsToUpdate:function(a){this._updated=true;this._updatePanelsToUpdate=a}};Sys.WebForms.InitializeRequestEventArgs.registerClass("Sys.WebForms.InitializeRequestEventArgs",Sys.CancelEventArgs);Sys.WebForms.PageLoadedEventArgs=function(b,a,c){Sys.WebForms.PageLoadedEventArgs.initializeBase(this);this._panelsUpdated=b;this._panelsCreated=a;this._dataItems=c||{}};Sys.WebForms.PageLoadedEventArgs.prototype={get_dataItems:function(){return this._dataItems},get_panelsCreated:function(){return this._panelsCreated},get_panelsUpdated:function(){return this._panelsUpdated}};Sys.WebForms.PageLoadedEventArgs.registerClass("Sys.WebForms.PageLoadedEventArgs",Sys.EventArgs);Sys.WebForms.PageLoadingEventArgs=function(b,a,c){Sys.WebForms.PageLoadingEventArgs.initializeBase(this);this._panelsUpdating=b;this._panelsDeleting=a;this._dataItems=c||{}};Sys.WebForms.PageLoadingEventArgs.prototype={get_dataItems:function(){return this._dataItems},get_panelsDeleting:function(){return this._panelsDeleting},get_panelsUpdating:function(){return this._panelsUpdating}};Sys.WebForms.PageLoadingEventArgs.registerClass("Sys.WebForms.PageLoadingEventArgs",Sys.EventArgs);Sys._ScriptLoader=function(){this._scriptsToLoad=null;this._sessions=[];this._scriptLoadedDelegate=Function.createDelegate(this,this._scriptLoadedHandler)};Sys._ScriptLoader.prototype={dispose:function(){this._stopSession();this._loading=false;if(this._events)delete this._events;this._sessions=null;this._currentSession=null;this._scriptLoadedDelegate=null},loadScripts:function(d,b,c,a){var e={allScriptsLoadedCallback:b,scriptLoadFailedCallback:c,scriptLoadTimeoutCallback:a,scriptsToLoad:this._scriptsToLoad,scriptTimeout:d};this._scriptsToLoad=null;this._sessions[this._sessions.length]=e;if(!this._loading)this._nextSession()},queueCustomScriptTag:function(a){if(!this._scriptsToLoad)this._scriptsToLoad=[];Array.add(this._scriptsToLoad,a)},queueScriptBlock:function(a){if(!this._scriptsToLoad)this._scriptsToLoad=[];Array.add(this._scriptsToLoad,{text:a})},queueScriptReference:function(a,b){if(!this._scriptsToLoad)this._scriptsToLoad=[];Array.add(this._scriptsToLoad,{src:a,fallback:b})},_createScriptElement:function(c){var a=document.createElement("script");a.type="text/javascript";for(var b in c)a[b]=c[b];return a},_loadScriptsInternal:function(){var c=this._currentSession;if(c.scriptsToLoad&&c.scriptsToLoad.length>0){var b=Array.dequeue(c.scriptsToLoad),f=this._scriptLoadedDelegate;if(b.fallback){var g=b.fallback;delete b.fallback;var d=this;f=function(b,a){a||function(){var a=d._createScriptElement({src:g});d._currentTask=new Sys._ScriptLoaderTask(a,d._scriptLoadedDelegate);d._currentTask.execute()}()}}var a=this._createScriptElement(b);if(a.text&&Sys.Browser.agent===Sys.Browser.Safari){a.innerHTML=a.text;delete a.text}if(typeof b.src==="string"){this._currentTask=new Sys._ScriptLoaderTask(a,f);this._currentTask.execute()}else{document.getElementsByTagName("head")[0].appendChild(a);Sys._ScriptLoaderTask._clearScript(a);this._loadScriptsInternal()}}else{this._stopSession();var e=c.allScriptsLoadedCallback;if(e)e(this);this._nextSession()}},_nextSession:function(){if(this._sessions.length===0){this._loading=false;this._currentSession=null;return}this._loading=true;var a=Array.dequeue(this._sessions);this._currentSession=a;if(a.scriptTimeout>0)this._timeoutCookie=window.setTimeout(Function.createDelegate(this,this._scriptLoadTimeoutHandler),a.scriptTimeout*1000);this._loadScriptsInternal()},_raiseError:function(){var b=this._currentSession.scriptLoadFailedCallback,a=this._currentTask.get_scriptElement();this._stopSession();if(b){b(this,a);this._nextSession()}else{this._loading=false;throw Sys._ScriptLoader._errorScriptLoadFailed(a.src)}},_scriptLoadedHandler:function(a,b){if(b){Array.add(Sys._ScriptLoader._getLoadedScripts(),a.src);this._currentTask.dispose();this._currentTask=null;this._loadScriptsInternal()}else this._raiseError()},_scriptLoadTimeoutHandler:function(){var a=this._currentSession.scriptLoadTimeoutCallback;this._stopSession();if(a)a(this);this._nextSession()},_stopSession:function(){if(this._timeoutCookie){window.clearTimeout(this._timeoutCookie);this._timeoutCookie=null}if(this._currentTask){this._currentTask.dispose();this._currentTask=null}}};Sys._ScriptLoader.registerClass("Sys._ScriptLoader",null,Sys.IDisposable);Sys._ScriptLoader.getInstance=function(){var a=Sys._ScriptLoader._activeInstance;if(!a)a=Sys._ScriptLoader._activeInstance=new Sys._ScriptLoader;return a};Sys._ScriptLoader.isScriptLoaded=function(b){var a=document.createElement("script");a.src=b;return Array.contains(Sys._ScriptLoader._getLoadedScripts(),a.src)};Sys._ScriptLoader.readLoadedScripts=function(){if(!Sys._ScriptLoader._referencedScripts){var c=Sys._ScriptLoader._referencedScripts=[],d=document.getElementsByTagName("script");for(var b=d.length-1;b>=0;b--){var e=d[b],a=e.src;if(a.length)if(!Array.contains(c,a))Array.add(c,a)}}};Sys._ScriptLoader._errorScriptLoadFailed=function(b){var a;a=Sys.Res.scriptLoadFailed;var d="Sys.ScriptLoadFailedException: "+String.format(a,b),c=Error.create(d,{name:"Sys.ScriptLoadFailedException","scriptUrl":b});c.popStackFrame();return c};Sys._ScriptLoader._getLoadedScripts=function(){if(!Sys._ScriptLoader._referencedScripts){Sys._ScriptLoader._referencedScripts=[];Sys._ScriptLoader.readLoadedScripts()}return Sys._ScriptLoader._referencedScripts};Sys.WebForms.PageRequestManager=function(){this._form=null;this._activeDefaultButton=null;this._activeDefaultButtonClicked=false;this._updatePanelIDs=null;this._updatePanelClientIDs=null;this._updatePanelHasChildrenAsTriggers=null;this._asyncPostBackControlIDs=null;this._asyncPostBackControlClientIDs=null;this._postBackControlIDs=null;this._postBackControlClientIDs=null;this._scriptManagerID=null;this._pageLoadedHandler=null;this._additionalInput=null;this._onsubmit=null;this._onSubmitStatements=[];this._originalDoPostBack=null;this._originalDoPostBackWithOptions=null;this._originalFireDefaultButton=null;this._originalDoCallback=null;this._isCrossPost=false;this._postBackSettings=null;this._request=null;this._onFormSubmitHandler=null;this._onFormElementClickHandler=null;this._onWindowUnloadHandler=null;this._asyncPostBackTimeout=null;this._controlIDToFocus=null;this._scrollPosition=null;this._processingRequest=false;this._scriptDisposes={};this._transientFields=["__VIEWSTATEENCRYPTED","__VIEWSTATEFIELDCOUNT"];this._textTypes=/^(text|password|hidden|search|tel|url|email|number|range|color|datetime|date|month|week|time|datetime-local)$/i};Sys.WebForms.PageRequestManager.prototype={_get_eventHandlerList:function(){if(!this._events)this._events=new Sys.EventHandlerList;return this._events},get_isInAsyncPostBack:function(){return this._request!==null},add_beginRequest:function(a){this._get_eventHandlerList().addHandler("beginRequest",a)},remove_beginRequest:function(a){this._get_eventHandlerList().removeHandler("beginRequest",a)},add_endRequest:function(a){this._get_eventHandlerList().addHandler("endRequest",a)},remove_endRequest:function(a){this._get_eventHandlerList().removeHandler("endRequest",a)},add_initializeRequest:function(a){this._get_eventHandlerList().addHandler("initializeRequest",a)},remove_initializeRequest:function(a){this._get_eventHandlerList().removeHandler("initializeRequest",a)},add_pageLoaded:function(a){this._get_eventHandlerList().addHandler("pageLoaded",a)},remove_pageLoaded:function(a){this._get_eventHandlerList().removeHandler("pageLoaded",a)},add_pageLoading:function(a){this._get_eventHandlerList().addHandler("pageLoading",a)},remove_pageLoading:function(a){this._get_eventHandlerList().removeHandler("pageLoading",a)},abortPostBack:function(){if(!this._processingRequest&&this._request){this._request.get_executor().abort();this._request=null}},beginAsyncPostBack:function(c,a,f,d,e){if(d&&typeof Page_ClientValidate==="function"&&!Page_ClientValidate(e||null))return;this._postBackSettings=this._createPostBackSettings(true,c,a);var b=this._form;b.__EVENTTARGET.value=a||"";b.__EVENTARGUMENT.value=f||"";this._isCrossPost=false;this._additionalInput=null;this._onFormSubmit()},_cancelPendingCallbacks:function(){for(var a=0,e=window.__pendingCallbacks.length;a<e;a++){var c=window.__pendingCallbacks[a];if(c){if(!c.async)window.__synchronousCallBackIndex=-1;window.__pendingCallbacks[a]=null;var d="__CALLBACKFRAME"+a,b=document.getElementById(d);if(b)b.parentNode.removeChild(b)}}},_commitControls:function(a,b){if(a){this._updatePanelIDs=a.updatePanelIDs;this._updatePanelClientIDs=a.updatePanelClientIDs;this._updatePanelHasChildrenAsTriggers=a.updatePanelHasChildrenAsTriggers;this._asyncPostBackControlIDs=a.asyncPostBackControlIDs;this._asyncPostBackControlClientIDs=a.asyncPostBackControlClientIDs;this._postBackControlIDs=a.postBackControlIDs;this._postBackControlClientIDs=a.postBackControlClientIDs}if(typeof b!=="undefined"&&b!==null)this._asyncPostBackTimeout=b*1000},_createHiddenField:function(c,d){var b,a=document.getElementById(c);if(a)if(!a._isContained)a.parentNode.removeChild(a);else b=a.parentNode;if(!b){b=document.createElement("span");b.style.cssText="display:none !important";this._form.appendChild(b)}b.innerHTML="<input type='hidden' />";a=b.childNodes[0];a._isContained=true;a.id=a.name=c;a.value=d},_createPageRequestManagerTimeoutError:function(){var b="Sys.WebForms.PageRequestManagerTimeoutException: "+Sys.WebForms.Res.PRM_TimeoutError,a=Error.create(b,{name:"Sys.WebForms.PageRequestManagerTimeoutException"});a.popStackFrame();return a},_createPageRequestManagerServerError:function(a,d){var c="Sys.WebForms.PageRequestManagerServerErrorException: "+(d||String.format(Sys.WebForms.Res.PRM_ServerError,a)),b=Error.create(c,{name:"Sys.WebForms.PageRequestManagerServerErrorException",httpStatusCode:a});b.popStackFrame();return b},_createPageRequestManagerParserError:function(b){var c="Sys.WebForms.PageRequestManagerParserErrorException: "+String.format(Sys.WebForms.Res.PRM_ParserError,b),a=Error.create(c,{name:"Sys.WebForms.PageRequestManagerParserErrorException"});a.popStackFrame();return a},_createPanelID:function(e,b){var c=b.asyncTarget,a=this._ensureUniqueIds(e||b.panelsToUpdate),d=a instanceof Array?a.join(","):a||this._scriptManagerID;if(c)d+="|"+c;return encodeURIComponent(this._scriptManagerID)+"="+encodeURIComponent(d)+"&"},_createPostBackSettings:function(d,a,c,b){return {async:d,asyncTarget:c,panelsToUpdate:a,sourceElement:b}},_convertToClientIDs:function(a,f,e,d){if(a)for(var b=0,h=a.length;b<h;b+=d?2:1){var c=a[b],g=(d?a[b+1]:"")||this._uniqueIDToClientID(c);Array.add(f,c);Array.add(e,g)}},dispose:function(){if(this._form){Sys.UI.DomEvent.removeHandler(this._form,"submit",this._onFormSubmitHandler);Sys.UI.DomEvent.removeHandler(this._form,"click",this._onFormElementClickHandler);Sys.UI.DomEvent.removeHandler(window,"unload",this._onWindowUnloadHandler);Sys.UI.DomEvent.removeHandler(window,"load",this._pageLoadedHandler)}if(this._originalDoPostBack){window.__doPostBack=this._originalDoPostBack;this._originalDoPostBack=null}if(this._originalDoPostBackWithOptions){window.WebForm_DoPostBackWithOptions=this._originalDoPostBackWithOptions;this._originalDoPostBackWithOptions=null}if(this._originalFireDefaultButton){window.WebForm_FireDefaultButton=this._originalFireDefaultButton;this._originalFireDefaultButton=null}if(this._originalDoCallback){window.WebForm_DoCallback=this._originalDoCallback;this._originalDoCallback=null}this._form=null;this._updatePanelIDs=null;this._updatePanelClientIDs=null;this._asyncPostBackControlIDs=null;this._asyncPostBackControlClientIDs=null;this._postBackControlIDs=null;this._postBackControlClientIDs=null;this._asyncPostBackTimeout=null;this._scrollPosition=null;this._activeElement=null},_doCallback:function(d,b,c,f,a,e){if(!this.get_isInAsyncPostBack())this._originalDoCallback(d,b,c,f,a,e)},_doPostBack:function(a,k){var f=window.event;if(!f){var d=arguments.callee?arguments.callee.caller:null;if(d){var j=30;while(d.arguments.callee.caller&&--j)d=d.arguments.callee.caller;f=j&&d.arguments.length?d.arguments[0]:null}}this._additionalInput=null;var h=this._form;if(a===null||typeof a==="undefined"||this._isCrossPost){this._postBackSettings=this._createPostBackSettings(false);this._isCrossPost=false}else{var c=this._masterPageUniqueID,l=this._uniqueIDToClientID(a),g=document.getElementById(l);if(!g&&c)if(a.indexOf(c+"$")===0)g=document.getElementById(l.substr(c.length+1));if(!g)if(Array.contains(this._asyncPostBackControlIDs,a))this._postBackSettings=this._createPostBackSettings(true,null,a);else if(Array.contains(this._postBackControlIDs,a))this._postBackSettings=this._createPostBackSettings(false);else{var e=this._findNearestElement(a);if(e)this._postBackSettings=this._getPostBackSettings(e,a);else{if(c){c+="$";if(a.indexOf(c)===0)e=this._findNearestElement(a.substr(c.length))}if(e)this._postBackSettings=this._getPostBackSettings(e,a);else{var b;try{b=f?f.target||f.srcElement:null}catch(n){}b=b||this._activeElement;var m=/__doPostBack\(|WebForm_DoPostBackWithOptions\(/;function i(b){b=b?b.toString():"";return m.test(b)&&b.indexOf("'"+a+"'")!==-1||b.indexOf('"'+a+'"')!==-1}if(b&&(b.name===a||i(b.href)||i(b.onclick)||i(b.onchange)))this._postBackSettings=this._getPostBackSettings(b,a);else this._postBackSettings=this._createPostBackSettings(false)}}}else this._postBackSettings=this._getPostBackSettings(g,a)}if(!this._postBackSettings.async){h.onsubmit=this._onsubmit;this._originalDoPostBack(a,k);h.onsubmit=null;return}h.__EVENTTARGET.value=a;h.__EVENTARGUMENT.value=k;this._onFormSubmit()},_doPostBackWithOptions:function(a){this._isCrossPost=a&&a.actionUrl;var d=true;if(a.validation)if(typeof Page_ClientValidate=="function")d=Page_ClientValidate(a.validationGroup);if(d){if(typeof a.actionUrl!="undefined"&&a.actionUrl!=null&&a.actionUrl.length>0)theForm.action=a.actionUrl;if(a.trackFocus){var c=theForm.elements["__LASTFOCUS"];if(typeof c!="undefined"&&c!=null)if(typeof document.activeElement=="undefined")c.value=a.eventTarget;else{var b=document.activeElement;if(typeof b!="undefined"&&b!=null)if(typeof b.id!="undefined"&&b.id!=null&&b.id.length>0)c.value=b.id;else if(typeof b.name!="undefined")c.value=b.name}}}if(a.clientSubmit)this._doPostBack(a.eventTarget,a.eventArgument)},_elementContains:function(b,a){while(a){if(a===b)return true;a=a.parentNode}return false},_endPostBack:function(a,d,f){if(this._request===d.get_webRequest()){this._processingRequest=false;this._additionalInput=null;this._request=null}var e=this._get_eventHandlerList().getHandler("endRequest"),b=false;if(e){var c=new Sys.WebForms.EndRequestEventArgs(a,f?f.dataItems:{},d);e(this,c);b=c.get_errorHandled()}if(a&&!b)throw a},_ensureUniqueIds:function(a){if(!a)return a;a=a instanceof Array?a:[a];var c=[];for(var b=0,f=a.length;b<f;b++){var e=a[b],d=Array.indexOf(this._updatePanelClientIDs,e);c.push(d>-1?this._updatePanelIDs[d]:e)}return c},_findNearestElement:function(a){while(a.length>0){var d=this._uniqueIDToClientID(a),c=document.getElementById(d);if(c)return c;var b=a.lastIndexOf("$");if(b===-1)return null;a=a.substring(0,b)}return null},_findText:function(b,a){var c=Math.max(0,a-20),d=Math.min(b.length,a+20);return b.substring(c,d)},_fireDefaultButton:function(a,d){if(a.keyCode===13){var c=a.srcElement||a.target;if(!c||c.tagName.toLowerCase()!=="textarea"){var b=document.getElementById(d);if(b&&typeof b.click!=="undefined"){this._activeDefaultButton=b;this._activeDefaultButtonClicked=false;try{b.click()}finally{this._activeDefaultButton=null}a.cancelBubble=true;if(typeof a.stopPropagation==="function")a.stopPropagation();return false}}}return true},_getPageLoadedEventArgs:function(n,c){var m=[],l=[],k=c?c.version4:false,d=c?c.updatePanelData:null,e,g,h,b;if(!d){e=this._updatePanelIDs;g=this._updatePanelClientIDs;h=null;b=null}else{e=d.updatePanelIDs;g=d.updatePanelClientIDs;h=d.childUpdatePanelIDs;b=d.panelsToRefreshIDs}var a,f,j,i;if(b)for(a=0,f=b.length;a<f;a+=k?2:1){j=b[a];i=(k?b[a+1]:"")||this._uniqueIDToClientID(j);Array.add(m,document.getElementById(i))}for(a=0,f=e.length;a<f;a++)if(n||Array.indexOf(h,e[a])!==-1)Array.add(l,document.getElementById(g[a]));return new Sys.WebForms.PageLoadedEventArgs(m,l,c?c.dataItems:{})},_getPageLoadingEventArgs:function(f){var j=[],i=[],c=f.updatePanelData,k=c.oldUpdatePanelIDs,l=c.oldUpdatePanelClientIDs,n=c.updatePanelIDs,m=c.childUpdatePanelIDs,d=c.panelsToRefreshIDs,a,e,b,g,h=f.version4;for(a=0,e=d.length;a<e;a+=h?2:1){b=d[a];g=(h?d[a+1]:"")||this._uniqueIDToClientID(b);Array.add(j,document.getElementById(g))}for(a=0,e=k.length;a<e;a++){b=k[a];if(Array.indexOf(d,b)===-1&&(Array.indexOf(n,b)===-1||Array.indexOf(m,b)>-1))Array.add(i,document.getElementById(l[a]))}return new Sys.WebForms.PageLoadingEventArgs(j,i,f.dataItems)},_getPostBackSettings:function(a,c){var d=a,b=null;while(a){if(a.id){if(!b&&Array.contains(this._asyncPostBackControlClientIDs,a.id))b=this._createPostBackSettings(true,null,c,d);else if(!b&&Array.contains(this._postBackControlClientIDs,a.id))return this._createPostBackSettings(false);else{var e=Array.indexOf(this._updatePanelClientIDs,a.id);if(e!==-1)if(this._updatePanelHasChildrenAsTriggers[e])return this._createPostBackSettings(true,[this._updatePanelIDs[e]],c,d);else return this._createPostBackSettings(true,null,c,d)}if(!b&&this._matchesParentIDInList(a.id,this._asyncPostBackControlClientIDs))b=this._createPostBackSettings(true,null,c,d);else if(!b&&this._matchesParentIDInList(a.id,this._postBackControlClientIDs))return this._createPostBackSettings(false)}a=a.parentNode}if(!b)return this._createPostBackSettings(false);else return b},_getScrollPosition:function(){var a=document.documentElement;if(a&&(this._validPosition(a.scrollLeft)||this._validPosition(a.scrollTop)))return {x:a.scrollLeft,y:a.scrollTop};else{a=document.body;if(a&&(this._validPosition(a.scrollLeft)||this._validPosition(a.scrollTop)))return {x:a.scrollLeft,y:a.scrollTop};else if(this._validPosition(window.pageXOffset)||this._validPosition(window.pageYOffset))return {x:window.pageXOffset,y:window.pageYOffset};else return {x:0,y:0}}},_initializeInternal:function(f,g,a,b,e,c,d){if(this._prmInitialized)throw Error.invalidOperation(Sys.WebForms.Res.PRM_CannotRegisterTwice);this._prmInitialized=true;this._masterPageUniqueID=d;this._scriptManagerID=f;this._form=Sys.UI.DomElement.resolveElement(g);this._onsubmit=this._form.onsubmit;this._form.onsubmit=null;this._onFormSubmitHandler=Function.createDelegate(this,this._onFormSubmit);this._onFormElementClickHandler=Function.createDelegate(this,this._onFormElementClick);this._onWindowUnloadHandler=Function.createDelegate(this,this._onWindowUnload);Sys.UI.DomEvent.addHandler(this._form,"submit",this._onFormSubmitHandler);Sys.UI.DomEvent.addHandler(this._form,"click",this._onFormElementClickHandler);Sys.UI.DomEvent.addHandler(window,"unload",this._onWindowUnloadHandler);this._originalDoPostBack=window.__doPostBack;if(this._originalDoPostBack)window.__doPostBack=Function.createDelegate(this,this._doPostBack);this._originalDoPostBackWithOptions=window.WebForm_DoPostBackWithOptions;if(this._originalDoPostBackWithOptions)window.WebForm_DoPostBackWithOptions=Function.createDelegate(this,this._doPostBackWithOptions);this._originalFireDefaultButton=window.WebForm_FireDefaultButton;if(this._originalFireDefaultButton)window.WebForm_FireDefaultButton=Function.createDelegate(this,this._fireDefaultButton);this._originalDoCallback=window.WebForm_DoCallback;if(this._originalDoCallback)window.WebForm_DoCallback=Function.createDelegate(this,this._doCallback);this._pageLoadedHandler=Function.createDelegate(this,this._pageLoadedInitialLoad);Sys.UI.DomEvent.addHandler(window,"load",this._pageLoadedHandler);if(a)this._updateControls(a,b,e,c,true)},_matchesParentIDInList:function(c,b){for(var a=0,d=b.length;a<d;a++)if(c.startsWith(b[a]+"_"))return true;return false},_onFormElementActive:function(a,d,e){if(a.disabled)return;this._activeElement=a;this._postBackSettings=this._getPostBackSettings(a,a.name);if(a.name){var b=a.tagName.toUpperCase();if(b==="INPUT"){var c=a.type;if(c==="submit")this._additionalInput=encodeURIComponent(a.name)+"="+encodeURIComponent(a.value);else if(c==="image")this._additionalInput=encodeURIComponent(a.name)+".x="+d+"&"+encodeURIComponent(a.name)+".y="+e}else if(b==="BUTTON"&&a.name.length!==0&&a.type==="submit")this._additionalInput=encodeURIComponent(a.name)+"="+encodeURIComponent(a.value)}},_onFormElementClick:function(a){this._activeDefaultButtonClicked=a.target===this._activeDefaultButton;this._onFormElementActive(a.target,a.offsetX,a.offsetY)},_onFormSubmit:function(i){var f,x,h=true,z=this._isCrossPost;this._isCrossPost=false;if(this._onsubmit)h=this._onsubmit();if(h)for(f=0,x=this._onSubmitStatements.length;f<x;f++)if(!this._onSubmitStatements[f]()){h=false;break}if(!h){if(i)i.preventDefault();return}var w=this._form;if(z)return;if(this._activeDefaultButton&&!this._activeDefaultButtonClicked)this._onFormElementActive(this._activeDefaultButton,0,0);if(!this._postBackSettings||!this._postBackSettings.async)return;var b=new Sys.StringBuilder,s=w.elements,B=s.length,t=this._createPanelID(null,this._postBackSettings);b.append(t);for(f=0;f<B;f++){var e=s[f],g=e.name;if(typeof g==="undefined"||g===null||g.length===0||g===this._scriptManagerID)continue;var n=e.tagName.toUpperCase();if(n==="INPUT"){var p=e.type;if(this._textTypes.test(p)||(p==="checkbox"||p==="radio")&&e.checked){b.append(encodeURIComponent(g));b.append("=");b.append(encodeURIComponent(e.value));b.append("&")}}else if(n==="SELECT"){var A=e.options.length;for(var q=0;q<A;q++){var u=e.options[q];if(u.selected){b.append(encodeURIComponent(g));b.append("=");b.append(encodeURIComponent(u.value));b.append("&")}}}else if(n==="TEXTAREA"){b.append(encodeURIComponent(g));b.append("=");b.append(encodeURIComponent(e.value));b.append("&")}}b.append("__ASYNCPOST=true&");if(this._additionalInput){b.append(this._additionalInput);this._additionalInput=null}var c=new Sys.Net.WebRequest,a=w.action;if(Sys.Browser.agent===Sys.Browser.InternetExplorer){var r=a.indexOf("#");if(r!==-1)a=a.substr(0,r);var o="",v="",m=a.indexOf("?");if(m!==-1){v=a.substr(m);a=a.substr(0,m)}if(/^https?\:\/\/.*$/gi.test(a)){var y=a.indexOf("//")+2,l=a.indexOf("/",y);if(l===-1){o=a;a=""}else{o=a.substr(0,l);a=a.substr(l)}}a=o+encodeURI(decodeURI(a))+v}c.set_url(a);c.get_headers()["X-MicrosoftAjax"]="Delta=true";c.get_headers()["Cache-Control"]="no-cache";c.set_timeout(this._asyncPostBackTimeout);c.add_completed(Function.createDelegate(this,this._onFormSubmitCompleted));c.set_body(b.toString());var j,d,k=this._get_eventHandlerList().getHandler("initializeRequest");if(k){j=this._postBackSettings.panelsToUpdate;d=new Sys.WebForms.InitializeRequestEventArgs(c,this._postBackSettings.sourceElement,j);k(this,d);h=!d.get_cancel()}if(!h){if(i)i.preventDefault();return}if(d&&d._updated){j=d.get_updatePanelsToUpdate();c.set_body(c.get_body().replace(t,this._createPanelID(j,this._postBackSettings)))}this._scrollPosition=this._getScrollPosition();this.abortPostBack();k=this._get_eventHandlerList().getHandler("beginRequest");if(k){d=new Sys.WebForms.BeginRequestEventArgs(c,this._postBackSettings.sourceElement,j||this._postBackSettings.panelsToUpdate);k(this,d)}if(this._originalDoCallback)this._cancelPendingCallbacks();this._request=c;this._processingRequest=false;c.invoke();if(i)i.preventDefault()},_onFormSubmitCompleted:function(c){this._processingRequest=true;if(c.get_timedOut()){this._endPostBack(this._createPageRequestManagerTimeoutError(),c,null);return}if(c.get_aborted()){this._endPostBack(null,c,null);return}if(!this._request||c.get_webRequest()!==this._request)return;if(c.get_statusCode()!==200){this._endPostBack(this._createPageRequestManagerServerError(c.get_statusCode()),c,null);return}var a=this._parseDelta(c);if(!a)return;var b,e;if(a.asyncPostBackControlIDsNode&&a.postBackControlIDsNode&&a.updatePanelIDsNode&&a.panelsToRefreshNode&&a.childUpdatePanelIDsNode){var r=this._updatePanelIDs,n=this._updatePanelClientIDs,i=a.childUpdatePanelIDsNode.content,p=i.length?i.split(","):[],m=this._splitNodeIntoArray(a.asyncPostBackControlIDsNode),o=this._splitNodeIntoArray(a.postBackControlIDsNode),q=this._splitNodeIntoArray(a.updatePanelIDsNode),g=this._splitNodeIntoArray(a.panelsToRefreshNode),h=a.version4;for(b=0,e=g.length;b<e;b+=h?2:1){var j=(h?g[b+1]:"")||this._uniqueIDToClientID(g[b]);if(!document.getElementById(j)){this._endPostBack(Error.invalidOperation(String.format(Sys.WebForms.Res.PRM_MissingPanel,j)),c,a);return}}var f=this._processUpdatePanelArrays(q,m,o,h);f.oldUpdatePanelIDs=r;f.oldUpdatePanelClientIDs=n;f.childUpdatePanelIDs=p;f.panelsToRefreshIDs=g;a.updatePanelData=f}a.dataItems={};var d;for(b=0,e=a.dataItemNodes.length;b<e;b++){d=a.dataItemNodes[b];a.dataItems[d.id]=d.content}for(b=0,e=a.dataItemJsonNodes.length;b<e;b++){d=a.dataItemJsonNodes[b];a.dataItems[d.id]=Sys.Serialization.JavaScriptSerializer.deserialize(d.content)}var l=this._get_eventHandlerList().getHandler("pageLoading");if(l)l(this,this._getPageLoadingEventArgs(a));Sys._ScriptLoader.readLoadedScripts();Sys.Application.beginCreateComponents();var k=Sys._ScriptLoader.getInstance();this._queueScripts(k,a.scriptBlockNodes,true,false);this._processingRequest=true;k.loadScripts(0,Function.createDelegate(this,Function.createCallback(this._scriptIncludesLoadComplete,a)),Function.createDelegate(this,Function.createCallback(this._scriptIncludesLoadFailed,a)),null)},_onWindowUnload:function(){this.dispose()},_pageLoaded:function(a,c){var b=this._get_eventHandlerList().getHandler("pageLoaded");if(b)b(this,this._getPageLoadedEventArgs(a,c));if(!a)Sys.Application.raiseLoad()},_pageLoadedInitialLoad:function(){this._pageLoaded(true,null)},_parseDelta:function(h){var c=h.get_responseData(),d,i,E,F,D,b=0,e=null,k=[];while(b<c.length){d=c.indexOf("|",b);if(d===-1){e=this._findText(c,b);break}i=parseInt(c.substring(b,d),10);if(i%1!==0){e=this._findText(c,b);break}b=d+1;d=c.indexOf("|",b);if(d===-1){e=this._findText(c,b);break}E=c.substring(b,d);b=d+1;d=c.indexOf("|",b);if(d===-1){e=this._findText(c,b);break}F=c.substring(b,d);b=d+1;if(b+i>=c.length){e=this._findText(c,c.length);break}D=c.substr(b,i);b+=i;if(c.charAt(b)!=="|"){e=this._findText(c,b);break}b++;Array.add(k,{type:E,id:F,content:D})}if(e){this._endPostBack(this._createPageRequestManagerParserError(String.format(Sys.WebForms.Res.PRM_ParserErrorDetails,e)),h,null);return null}var x=[],w=[],q=[],j=[],t=[],C=[],A=[],z=[],v=[],s=[],m,p,u,n,o,r,y,g;for(var l=0,G=k.length;l<G;l++){var a=k[l];switch(a.type){case "#":g=a;break;case "updatePanel":Array.add(x,a);break;case "hiddenField":Array.add(w,a);break;case "arrayDeclaration":Array.add(q,a);break;case "scriptBlock":Array.add(j,a);break;case "fallbackScript":j[j.length-1].fallback=a.id;case "scriptStartupBlock":Array.add(t,a);break;case "expando":Array.add(C,a);break;case "onSubmit":Array.add(A,a);break;case "asyncPostBackControlIDs":m=a;break;case "postBackControlIDs":p=a;break;case "updatePanelIDs":u=a;break;case "asyncPostBackTimeout":n=a;break;case "childUpdatePanelIDs":o=a;break;case "panelsToRefreshIDs":r=a;break;case "formAction":y=a;break;case "dataItem":Array.add(z,a);break;case "dataItemJson":Array.add(v,a);break;case "scriptDispose":Array.add(s,a);break;case "pageRedirect":if(g&&parseFloat(g.content)>=4)a.content=unescape(a.content);if(Sys.Browser.agent===Sys.Browser.InternetExplorer){var f=document.createElement("a");f.style.display="none";f.attachEvent("onclick",B);f.href=a.content;this._form.parentNode.insertBefore(f,this._form);f.click();f.detachEvent("onclick",B);this._form.parentNode.removeChild(f);function B(a){a.cancelBubble=true}}else window.location.href=a.content;return null;case "error":this._endPostBack(this._createPageRequestManagerServerError(Number.parseInvariant(a.id),a.content),h,null);return null;case "pageTitle":document.title=a.content;break;case "focus":this._controlIDToFocus=a.content;break;default:this._endPostBack(this._createPageRequestManagerParserError(String.format(Sys.WebForms.Res.PRM_UnknownToken,a.type)),h,null);return null}}return {version4:g?parseFloat(g.content)>=4:false,executor:h,updatePanelNodes:x,hiddenFieldNodes:w,arrayDeclarationNodes:q,scriptBlockNodes:j,scriptStartupNodes:t,expandoNodes:C,onSubmitNodes:A,dataItemNodes:z,dataItemJsonNodes:v,scriptDisposeNodes:s,asyncPostBackControlIDsNode:m,postBackControlIDsNode:p,updatePanelIDsNode:u,asyncPostBackTimeoutNode:n,childUpdatePanelIDsNode:o,panelsToRefreshNode:r,formActionNode:y}},_processUpdatePanelArrays:function(e,q,r,f){var d,c,b;if(e){var i=e.length,j=f?2:1;d=new Array(i/j);c=new Array(i/j);b=new Array(i/j);for(var g=0,h=0;g<i;g+=j,h++){var p,a=e[g],k=f?e[g+1]:"";p=a.charAt(0)==="t";a=a.substr(1);if(!k)k=this._uniqueIDToClientID(a);b[h]=p;d[h]=a;c[h]=k}}else{d=[];c=[];b=[]}var n=[],l=[];this._convertToClientIDs(q,n,l,f);var o=[],m=[];this._convertToClientIDs(r,o,m,f);return {updatePanelIDs:d,updatePanelClientIDs:c,updatePanelHasChildrenAsTriggers:b,asyncPostBackControlIDs:n,asyncPostBackControlClientIDs:l,postBackControlIDs:o,postBackControlClientIDs:m}},_queueScripts:function(scriptLoader,scriptBlockNodes,queueIncludes,queueBlocks){for(var i=0,l=scriptBlockNodes.length;i<l;i++){var scriptBlockType=scriptBlockNodes[i].id;switch(scriptBlockType){case "ScriptContentNoTags":if(!queueBlocks)continue;scriptLoader.queueScriptBlock(scriptBlockNodes[i].content);break;case "ScriptContentWithTags":var scriptTagAttributes;eval("scriptTagAttributes = "+scriptBlockNodes[i].content);if(scriptTagAttributes.src){if(!queueIncludes||Sys._ScriptLoader.isScriptLoaded(scriptTagAttributes.src))continue}else if(!queueBlocks)continue;scriptLoader.queueCustomScriptTag(scriptTagAttributes);break;case "ScriptPath":var script=scriptBlockNodes[i];if(!queueIncludes||Sys._ScriptLoader.isScriptLoaded(script.content))continue;scriptLoader.queueScriptReference(script.content,script.fallback)}}},_registerDisposeScript:function(a,b){if(!this._scriptDisposes[a])this._scriptDisposes[a]=[b];else Array.add(this._scriptDisposes[a],b)},_scriptIncludesLoadComplete:function(e,b){if(b.executor.get_webRequest()!==this._request)return;this._commitControls(b.updatePanelData,b.asyncPostBackTimeoutNode?b.asyncPostBackTimeoutNode.content:null);if(b.formActionNode)this._form.action=b.formActionNode.content;var a,d,c;for(a=0,d=b.updatePanelNodes.length;a<d;a++){c=b.updatePanelNodes[a];var j=document.getElementById(c.id);if(!j){this._endPostBack(Error.invalidOperation(String.format(Sys.WebForms.Res.PRM_MissingPanel,c.id)),b.executor,b);return}this._updatePanel(j,c.content)}for(a=0,d=b.scriptDisposeNodes.length;a<d;a++){c=b.scriptDisposeNodes[a];this._registerDisposeScript(c.id,c.content)}for(a=0,d=this._transientFields.length;a<d;a++){var g=document.getElementById(this._transientFields[a]);if(g){var k=g._isContained?g.parentNode:g;k.parentNode.removeChild(k)}}for(a=0,d=b.hiddenFieldNodes.length;a<d;a++){c=b.hiddenFieldNodes[a];this._createHiddenField(c.id,c.content)}if(b.scriptsFailed)throw Sys._ScriptLoader._errorScriptLoadFailed(b.scriptsFailed.src,b.scriptsFailed.multipleCallbacks);this._queueScripts(e,b.scriptBlockNodes,false,true);var i="";for(a=0,d=b.arrayDeclarationNodes.length;a<d;a++){c=b.arrayDeclarationNodes[a];i+="Sys.WebForms.PageRequestManager._addArrayElement('"+c.id+"', "+c.content+");\r\n"}var h="";for(a=0,d=b.expandoNodes.length;a<d;a++){c=b.expandoNodes[a];h+=c.id+" = "+c.content+"\r\n"}if(i.length)e.queueScriptBlock(i);if(h.length)e.queueScriptBlock(h);this._queueScripts(e,b.scriptStartupNodes,true,true);var f="";for(a=0,d=b.onSubmitNodes.length;a<d;a++){if(a===0)f="Array.add(Sys.WebForms.PageRequestManager.getInstance()._onSubmitStatements, function() {\r\n";f+=b.onSubmitNodes[a].content+"\r\n"}if(f.length){f+="\r\nreturn true;\r\n});\r\n";e.queueScriptBlock(f)}e.loadScripts(0,Function.createDelegate(this,Function.createCallback(this._scriptsLoadComplete,b)),null,null)},_scriptIncludesLoadFailed:function(d,c,b,a){a.scriptsFailed={src:c.src,multipleCallbacks:b};this._scriptIncludesLoadComplete(d,a)},_scriptsLoadComplete:function(f,c){var e=c.executor;if(window.__theFormPostData)window.__theFormPostData="";if(window.__theFormPostCollection)window.__theFormPostCollection=[];if(window.WebForm_InitCallback)window.WebForm_InitCallback();if(this._scrollPosition){if(window.scrollTo)window.scrollTo(this._scrollPosition.x,this._scrollPosition.y);this._scrollPosition=null}Sys.Application.endCreateComponents();this._pageLoaded(false,c);this._endPostBack(null,e,c);if(this._controlIDToFocus){var a,d;if(Sys.Browser.agent===Sys.Browser.InternetExplorer){var b=$get(this._controlIDToFocus);a=b;if(b&&!WebForm_CanFocus(b))a=WebForm_FindFirstFocusableChild(b);if(a&&typeof a.contentEditable!=="undefined"){d=a.contentEditable;a.contentEditable=false}else a=null}WebForm_AutoFocus(this._controlIDToFocus);if(a)a.contentEditable=d;this._controlIDToFocus=null}},_splitNodeIntoArray:function(b){var a=b.content,c=a.length?a.split(","):[];return c},_uniqueIDToClientID:function(a){return a.replace(/\$/g,"_")},_updateControls:function(d,a,c,b,e){this._commitControls(this._processUpdatePanelArrays(d,a,c,e),b)},_updatePanel:function(updatePanelElement,rendering){for(var updatePanelID in this._scriptDisposes)if(this._elementContains(updatePanelElement,document.getElementById(updatePanelID))){var disposeScripts=this._scriptDisposes[updatePanelID];for(var i=0,l=disposeScripts.length;i<l;i++)eval(disposeScripts[i]);delete this._scriptDisposes[updatePanelID]}Sys.Application.disposeElement(updatePanelElement,true);updatePanelElement.innerHTML=rendering},_validPosition:function(a){return typeof a!=="undefined"&&a!==null&&a!==0}};Sys.WebForms.PageRequestManager.getInstance=function(){var a=Sys.WebForms.PageRequestManager._instance;if(!a)a=Sys.WebForms.PageRequestManager._instance=new Sys.WebForms.PageRequestManager;return a};Sys.WebForms.PageRequestManager._addArrayElement=function(a){if(!window[a])window[a]=[];for(var b=1,c=arguments.length;b<c;b++)Array.add(window[a],arguments[b])};Sys.WebForms.PageRequestManager._initialize=function(){var a=Sys.WebForms.PageRequestManager.getInstance();a._initializeInternal.apply(a,arguments)};Sys.WebForms.PageRequestManager.registerClass("Sys.WebForms.PageRequestManager");Sys.UI._UpdateProgress=function(a){Sys.UI._UpdateProgress.initializeBase(this,[a]);this._displayAfter=500;this._dynamicLayout=true;this._associatedUpdatePanelId=null;this._beginRequestHandlerDelegate=null;this._startDelegate=null;this._endRequestHandlerDelegate=null;this._pageRequestManager=null;this._timerCookie=null};Sys.UI._UpdateProgress.prototype={get_displayAfter:function(){return this._displayAfter},set_displayAfter:function(a){this._displayAfter=a},get_dynamicLayout:function(){return this._dynamicLayout},set_dynamicLayout:function(a){this._dynamicLayout=a},get_associatedUpdatePanelId:function(){return this._associatedUpdatePanelId},set_associatedUpdatePanelId:function(a){this._associatedUpdatePanelId=a},get_role:function(){return "status"},_clearTimeout:function(){if(this._timerCookie){window.clearTimeout(this._timerCookie);this._timerCookie=null}},_getUniqueID:function(b){var a=Array.indexOf(this._pageRequestManager._updatePanelClientIDs,b);return a===-1?null:this._pageRequestManager._updatePanelIDs[a]},_handleBeginRequest:function(f,e){var b=e.get_postBackElement(),a=true,d=this._associatedUpdatePanelId;if(this._associatedUpdatePanelId){var c=e.get_updatePanelsToUpdate();if(c&&c.length)a=Array.contains(c,d)||Array.contains(c,this._getUniqueID(d));else a=false}while(!a&&b){if(b.id&&this._associatedUpdatePanelId===b.id)a=true;b=b.parentNode}if(a)this._timerCookie=window.setTimeout(this._startDelegate,this._displayAfter)},_startRequest:function(){if(this._pageRequestManager.get_isInAsyncPostBack()){var a=this.get_element();if(this._dynamicLayout)a.style.display="block";else a.style.visibility="visible";if(this.get_role()==="status")a.setAttribute("aria-hidden","false")}this._timerCookie=null},_handleEndRequest:function(){var a=this.get_element();if(this._dynamicLayout)a.style.display="none";else a.style.visibility="hidden";if(this.get_role()==="status")a.setAttribute("aria-hidden","true");this._clearTimeout()},dispose:function(){if(this._beginRequestHandlerDelegate!==null){this._pageRequestManager.remove_beginRequest(this._beginRequestHandlerDelegate);this._pageRequestManager.remove_endRequest(this._endRequestHandlerDelegate);this._beginRequestHandlerDelegate=null;this._endRequestHandlerDelegate=null}this._clearTimeout();Sys.UI._UpdateProgress.callBaseMethod(this,"dispose")},initialize:function(){Sys.UI._UpdateProgress.callBaseMethod(this,"initialize");if(this.get_role()==="status")this.get_element().setAttribute("aria-hidden","true");this._beginRequestHandlerDelegate=Function.createDelegate(this,this._handleBeginRequest);this._endRequestHandlerDelegate=Function.createDelegate(this,this._handleEndRequest);this._startDelegate=Function.createDelegate(this,this._startRequest);if(Sys.WebForms&&Sys.WebForms.PageRequestManager)this._pageRequestManager=Sys.WebForms.PageRequestManager.getInstance();if(this._pageRequestManager!==null){this._pageRequestManager.add_beginRequest(this._beginRequestHandlerDelegate);this._pageRequestManager.add_endRequest(this._endRequestHandlerDelegate)}}};Sys.UI._UpdateProgress.registerClass("Sys.UI._UpdateProgress",Sys.UI.Control);
+// Microsoft AJAX ASP.NET WebForms Framework.
+Type._registerScript("MicrosoftAjaxWebForms.js", [
+	"MicrosoftAjaxCore.js",
+	"MicrosoftAjaxSerialization.js",
+	"MicrosoftAjaxNetwork.js",
+	"MicrosoftAjaxComponentModel.js"]);
+Type.registerNamespace('Sys.WebForms');
+Sys.WebForms.BeginRequestEventArgs = function Sys$WebForms$BeginRequestEventArgs(request, postBackElement, updatePanelsToUpdate) {
+    /// <summary locid="M:J#Sys.WebForms.BeginRequestEventArgs.#ctor" />
+    /// <param name="request" type="Sys.Net.WebRequest"></param>
+    /// <param name="postBackElement" domElement="true" mayBeNull="true"></param>
+    /// <param name="updatePanelsToUpdate" type="Array" elementType="String" mayBeNull="true" optional="true"></param>
+    var e = Function._validateParams(arguments, [
+        {name: "request", type: Sys.Net.WebRequest},
+        {name: "postBackElement", mayBeNull: true, domElement: true},
+        {name: "updatePanelsToUpdate", type: Array, mayBeNull: true, optional: true, elementType: String}
+    ]);
+    if (e) throw e;
+    Sys.WebForms.BeginRequestEventArgs.initializeBase(this);
+    this._request = request;
+    this._postBackElement = postBackElement;
+    this._updatePanelsToUpdate = updatePanelsToUpdate;
+}
+    function Sys$WebForms$BeginRequestEventArgs$get_postBackElement() {
+        /// <value domElement="true" mayBeNull="true" locid="P:J#Sys.WebForms.BeginRequestEventArgs.postBackElement"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        return this._postBackElement;
+    }
+    function Sys$WebForms$BeginRequestEventArgs$get_request() {
+        /// <value type="Sys.Net.WebRequest" locid="P:J#Sys.WebForms.BeginRequestEventArgs.request"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        return this._request;
+    }
+    function Sys$WebForms$BeginRequestEventArgs$get_updatePanelsToUpdate() {
+        /// <value type="Array" elementType="String" locid="P:J#Sys.WebForms.BeginRequestEventArgs.updatePanelsToUpdate"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        return this._updatePanelsToUpdate ? Array.clone(this._updatePanelsToUpdate) : [];
+    }
+Sys.WebForms.BeginRequestEventArgs.prototype = {
+    get_postBackElement: Sys$WebForms$BeginRequestEventArgs$get_postBackElement,
+    get_request: Sys$WebForms$BeginRequestEventArgs$get_request,
+    get_updatePanelsToUpdate: Sys$WebForms$BeginRequestEventArgs$get_updatePanelsToUpdate
+}
+Sys.WebForms.BeginRequestEventArgs.registerClass('Sys.WebForms.BeginRequestEventArgs', Sys.EventArgs);
+ 
+Sys.WebForms.EndRequestEventArgs = function Sys$WebForms$EndRequestEventArgs(error, dataItems, response) {
+    /// <summary locid="M:J#Sys.WebForms.EndRequestEventArgs.#ctor" />
+    /// <param name="error" type="Error" mayBeNull="true"></param>
+    /// <param name="dataItems" type="Object" mayBeNull="true"></param>
+    /// <param name="response" type="Sys.Net.WebRequestExecutor"></param>
+    var e = Function._validateParams(arguments, [
+        {name: "error", type: Error, mayBeNull: true},
+        {name: "dataItems", type: Object, mayBeNull: true},
+        {name: "response", type: Sys.Net.WebRequestExecutor}
+    ]);
+    if (e) throw e;
+    Sys.WebForms.EndRequestEventArgs.initializeBase(this);
+    this._errorHandled = false;
+    this._error = error;
+    this._dataItems = dataItems || new Object();
+    this._response = response;
+}
+    function Sys$WebForms$EndRequestEventArgs$get_dataItems() {
+        /// <value type="Object" locid="P:J#Sys.WebForms.EndRequestEventArgs.dataItems"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        return this._dataItems;
+    }
+    function Sys$WebForms$EndRequestEventArgs$get_error() {
+        /// <value type="Error" locid="P:J#Sys.WebForms.EndRequestEventArgs.error"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        return this._error;
+    }
+    function Sys$WebForms$EndRequestEventArgs$get_errorHandled() {
+        /// <value type="Boolean" locid="P:J#Sys.WebForms.EndRequestEventArgs.errorHandled"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        return this._errorHandled;
+    }
+    function Sys$WebForms$EndRequestEventArgs$set_errorHandled(value) {
+        var e = Function._validateParams(arguments, [{name: "value", type: Boolean}]);
+        if (e) throw e;
+        this._errorHandled = value;
+    }
+    function Sys$WebForms$EndRequestEventArgs$get_response() {
+        /// <value type="Sys.Net.WebRequestExecutor" locid="P:J#Sys.WebForms.EndRequestEventArgs.response"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        return this._response;
+    }
+Sys.WebForms.EndRequestEventArgs.prototype = {
+    get_dataItems: Sys$WebForms$EndRequestEventArgs$get_dataItems,
+    get_error: Sys$WebForms$EndRequestEventArgs$get_error,
+    get_errorHandled: Sys$WebForms$EndRequestEventArgs$get_errorHandled,
+    set_errorHandled: Sys$WebForms$EndRequestEventArgs$set_errorHandled,
+    get_response: Sys$WebForms$EndRequestEventArgs$get_response
+}
+Sys.WebForms.EndRequestEventArgs.registerClass('Sys.WebForms.EndRequestEventArgs', Sys.EventArgs);
+Sys.WebForms.InitializeRequestEventArgs = function Sys$WebForms$InitializeRequestEventArgs(request, postBackElement, updatePanelsToUpdate) {
+    /// <summary locid="M:J#Sys.WebForms.InitializeRequestEventArgs.#ctor" />
+    /// <param name="request" type="Sys.Net.WebRequest"></param>
+    /// <param name="postBackElement" domElement="true" mayBeNull="true"></param>
+    /// <param name="updatePanelsToUpdate" type="Array" elementType="String" mayBeNull="true" optional="true"></param>
+    var e = Function._validateParams(arguments, [
+        {name: "request", type: Sys.Net.WebRequest},
+        {name: "postBackElement", mayBeNull: true, domElement: true},
+        {name: "updatePanelsToUpdate", type: Array, mayBeNull: true, optional: true, elementType: String}
+    ]);
+    if (e) throw e;
+    Sys.WebForms.InitializeRequestEventArgs.initializeBase(this);
+    this._request = request;
+    this._postBackElement = postBackElement;
+    this._updatePanelsToUpdate = updatePanelsToUpdate;
+}
+    function Sys$WebForms$InitializeRequestEventArgs$get_postBackElement() {
+        /// <value domElement="true" mayBeNull="true" locid="P:J#Sys.WebForms.InitializeRequestEventArgs.postBackElement"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        return this._postBackElement;
+    }
+    function Sys$WebForms$InitializeRequestEventArgs$get_request() {
+        /// <value type="Sys.Net.WebRequest" locid="P:J#Sys.WebForms.InitializeRequestEventArgs.request"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        return this._request;
+    }
+    function Sys$WebForms$InitializeRequestEventArgs$get_updatePanelsToUpdate() {
+        /// <value type="Array" elementType="String" locid="P:J#Sys.WebForms.InitializeRequestEventArgs.updatePanelsToUpdate"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        return this._updatePanelsToUpdate ? Array.clone(this._updatePanelsToUpdate) : [];
+    }
+    function Sys$WebForms$InitializeRequestEventArgs$set_updatePanelsToUpdate(value) {
+        var e = Function._validateParams(arguments, [{name: "value", type: Array, elementType: String}]);
+        if (e) throw e;
+        this._updated = true;
+        this._updatePanelsToUpdate = value;
+    }
+Sys.WebForms.InitializeRequestEventArgs.prototype = {
+    get_postBackElement: Sys$WebForms$InitializeRequestEventArgs$get_postBackElement,
+    get_request: Sys$WebForms$InitializeRequestEventArgs$get_request,
+    get_updatePanelsToUpdate: Sys$WebForms$InitializeRequestEventArgs$get_updatePanelsToUpdate,
+    set_updatePanelsToUpdate: Sys$WebForms$InitializeRequestEventArgs$set_updatePanelsToUpdate
+}
+Sys.WebForms.InitializeRequestEventArgs.registerClass('Sys.WebForms.InitializeRequestEventArgs', Sys.CancelEventArgs);
+ 
+Sys.WebForms.PageLoadedEventArgs = function Sys$WebForms$PageLoadedEventArgs(panelsUpdated, panelsCreated, dataItems) {
+    /// <summary locid="M:J#Sys.WebForms.PageLoadedEventArgs.#ctor" />
+    /// <param name="panelsUpdated" type="Array"></param>
+    /// <param name="panelsCreated" type="Array"></param>
+    /// <param name="dataItems" type="Object" mayBeNull="true"></param>
+    var e = Function._validateParams(arguments, [
+        {name: "panelsUpdated", type: Array},
+        {name: "panelsCreated", type: Array},
+        {name: "dataItems", type: Object, mayBeNull: true}
+    ]);
+    if (e) throw e;
+    Sys.WebForms.PageLoadedEventArgs.initializeBase(this);
+    this._panelsUpdated = panelsUpdated;
+    this._panelsCreated = panelsCreated;
+    this._dataItems = dataItems || new Object();
+}
+    function Sys$WebForms$PageLoadedEventArgs$get_dataItems() {
+        /// <value type="Object" locid="P:J#Sys.WebForms.PageLoadedEventArgs.dataItems"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        return this._dataItems;
+    }
+    function Sys$WebForms$PageLoadedEventArgs$get_panelsCreated() {
+        /// <value type="Array" locid="P:J#Sys.WebForms.PageLoadedEventArgs.panelsCreated"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        return this._panelsCreated;
+    }
+    function Sys$WebForms$PageLoadedEventArgs$get_panelsUpdated() {
+        /// <value type="Array" locid="P:J#Sys.WebForms.PageLoadedEventArgs.panelsUpdated"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        return this._panelsUpdated;
+    }
+Sys.WebForms.PageLoadedEventArgs.prototype = {
+    get_dataItems: Sys$WebForms$PageLoadedEventArgs$get_dataItems,
+    get_panelsCreated: Sys$WebForms$PageLoadedEventArgs$get_panelsCreated,
+    get_panelsUpdated: Sys$WebForms$PageLoadedEventArgs$get_panelsUpdated
+}
+Sys.WebForms.PageLoadedEventArgs.registerClass('Sys.WebForms.PageLoadedEventArgs', Sys.EventArgs);
+Sys.WebForms.PageLoadingEventArgs = function Sys$WebForms$PageLoadingEventArgs(panelsUpdating, panelsDeleting, dataItems) {
+    /// <summary locid="M:J#Sys.WebForms.PageLoadingEventArgs.#ctor" />
+    /// <param name="panelsUpdating" type="Array"></param>
+    /// <param name="panelsDeleting" type="Array"></param>
+    /// <param name="dataItems" type="Object" mayBeNull="true"></param>
+    var e = Function._validateParams(arguments, [
+        {name: "panelsUpdating", type: Array},
+        {name: "panelsDeleting", type: Array},
+        {name: "dataItems", type: Object, mayBeNull: true}
+    ]);
+    if (e) throw e;
+    Sys.WebForms.PageLoadingEventArgs.initializeBase(this);
+    this._panelsUpdating = panelsUpdating;
+    this._panelsDeleting = panelsDeleting;
+    this._dataItems = dataItems || new Object();
+}
+    function Sys$WebForms$PageLoadingEventArgs$get_dataItems() {
+        /// <value type="Object" locid="P:J#Sys.WebForms.PageLoadingEventArgs.dataItems"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        return this._dataItems;
+    }
+    function Sys$WebForms$PageLoadingEventArgs$get_panelsDeleting() {
+        /// <value type="Array" locid="P:J#Sys.WebForms.PageLoadingEventArgs.panelsDeleting"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        return this._panelsDeleting;
+    }
+    function Sys$WebForms$PageLoadingEventArgs$get_panelsUpdating() {
+        /// <value type="Array" locid="P:J#Sys.WebForms.PageLoadingEventArgs.panelsUpdating"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        return this._panelsUpdating;
+    }
+Sys.WebForms.PageLoadingEventArgs.prototype = {
+    get_dataItems: Sys$WebForms$PageLoadingEventArgs$get_dataItems,
+    get_panelsDeleting: Sys$WebForms$PageLoadingEventArgs$get_panelsDeleting,
+    get_panelsUpdating: Sys$WebForms$PageLoadingEventArgs$get_panelsUpdating
+}
+Sys.WebForms.PageLoadingEventArgs.registerClass('Sys.WebForms.PageLoadingEventArgs', Sys.EventArgs);
+ 
+Sys._ScriptLoader = function Sys$_ScriptLoader() {
+    this._scriptsToLoad = null;
+    this._sessions = [];
+    this._scriptLoadedDelegate = Function.createDelegate(this, this._scriptLoadedHandler);
+}
+    function Sys$_ScriptLoader$dispose() {
+        this._stopSession();
+        this._loading = false;
+        if(this._events) {
+            delete this._events;
+        }
+        this._sessions = null;
+        this._currentSession = null;
+        this._scriptLoadedDelegate = null;        
+    }
+    function Sys$_ScriptLoader$loadScripts(scriptTimeout, allScriptsLoadedCallback, scriptLoadFailedCallback, scriptLoadTimeoutCallback) {
+        /// <summary locid="M:J#Sys._ScriptLoader.loadScripts" />
+        /// <param name="scriptTimeout" type="Number" integer="true"></param>
+        /// <param name="allScriptsLoadedCallback" type="Function" mayBeNull="true"></param>
+        /// <param name="scriptLoadFailedCallback" type="Function" mayBeNull="true"></param>
+        /// <param name="scriptLoadTimeoutCallback" type="Function" mayBeNull="true"></param>
+        var e = Function._validateParams(arguments, [
+            {name: "scriptTimeout", type: Number, integer: true},
+            {name: "allScriptsLoadedCallback", type: Function, mayBeNull: true},
+            {name: "scriptLoadFailedCallback", type: Function, mayBeNull: true},
+            {name: "scriptLoadTimeoutCallback", type: Function, mayBeNull: true}
+        ]);
+        if (e) throw e;
+        var session = {
+            allScriptsLoadedCallback: allScriptsLoadedCallback,
+            scriptLoadFailedCallback: scriptLoadFailedCallback,
+            scriptLoadTimeoutCallback: scriptLoadTimeoutCallback,
+            scriptsToLoad: this._scriptsToLoad,
+            scriptTimeout: scriptTimeout };
+        this._scriptsToLoad = null;
+        this._sessions[this._sessions.length] = session;
+        
+        if (!this._loading) {
+            this._nextSession();
+        }
+    }
+    function Sys$_ScriptLoader$queueCustomScriptTag(scriptAttributes) {
+        /// <summary locid="M:J#Sys._ScriptLoader.queueCustomScriptTag" />
+        /// <param name="scriptAttributes" mayBeNull="false"></param>
+        var e = Function._validateParams(arguments, [
+            {name: "scriptAttributes"}
+        ]);
+        if (e) throw e;
+        if(!this._scriptsToLoad) {
+            this._scriptsToLoad = [];
+        }
+        Array.add(this._scriptsToLoad, scriptAttributes);
+    }
+    function Sys$_ScriptLoader$queueScriptBlock(scriptContent) {
+        /// <summary locid="M:J#Sys._ScriptLoader.queueScriptBlock" />
+        /// <param name="scriptContent" type="String" mayBeNull="false"></param>
+        var e = Function._validateParams(arguments, [
+            {name: "scriptContent", type: String}
+        ]);
+        if (e) throw e;
+        if(!this._scriptsToLoad) {
+            this._scriptsToLoad = [];
+        }
+        Array.add(this._scriptsToLoad, {text: scriptContent});
+    }
+    function Sys$_ScriptLoader$queueScriptReference(scriptUrl, fallback) {
+        /// <summary locid="M:J#Sys._ScriptLoader.queueScriptReference" />
+        /// <param name="scriptUrl" type="String" mayBeNull="false"></param>
+        /// <param name="fallback" mayBeNull="true" optional="true"></param>
+        var e = Function._validateParams(arguments, [
+            {name: "scriptUrl", type: String},
+            {name: "fallback", mayBeNull: true, optional: true}
+        ]);
+        if (e) throw e;
+        if(!this._scriptsToLoad) {
+            this._scriptsToLoad = [];
+        }
+        Array.add(this._scriptsToLoad, {src: scriptUrl, fallback: fallback});
+    }
+    function Sys$_ScriptLoader$_createScriptElement(queuedScript) {
+        var scriptElement = document.createElement('script');
+        scriptElement.type = 'text/javascript';
+        for (var attr in queuedScript) {
+            scriptElement[attr] = queuedScript[attr];
+        }
+        
+        return scriptElement;
+    }
+    function Sys$_ScriptLoader$_loadScriptsInternal() {
+        var session = this._currentSession;
+        if (session.scriptsToLoad && session.scriptsToLoad.length > 0) {
+            var nextScript = Array.dequeue(session.scriptsToLoad);
+            var onLoad = this._scriptLoadedDelegate;
+            if (nextScript.fallback) {
+                var fallback = nextScript.fallback;
+                delete nextScript.fallback;
+                
+                var self = this;
+                onLoad = function(scriptElement, loaded) {
+                    loaded || (function() {
+                        var fallbackScriptElement = self._createScriptElement({src: fallback});
+                        self._currentTask = new Sys._ScriptLoaderTask(fallbackScriptElement, self._scriptLoadedDelegate);
+                        self._currentTask.execute();
+                    })();
+                };
+            }            
+            var scriptElement = this._createScriptElement(nextScript);
+            
+            if (scriptElement.text && Sys.Browser.agent === Sys.Browser.Safari) {
+                scriptElement.innerHTML = scriptElement.text;
+                delete scriptElement.text;
+            }            
+            if (typeof(nextScript.src) === "string") {
+                this._currentTask = new Sys._ScriptLoaderTask(scriptElement, onLoad);
+                this._currentTask.execute();
+            }
+            else {
+                var headElements = document.getElementsByTagName('head');
+                if (headElements.length === 0) {
+                     throw new Error.invalidOperation(Sys.Res.scriptLoadFailedNoHead);
+                }
+                else {
+                     headElements[0].appendChild(scriptElement);
+                }
+                
+                
+                Sys._ScriptLoaderTask._clearScript(scriptElement);
+                this._loadScriptsInternal();
+            }
+        }
+        else {
+            this._stopSession();
+            var callback = session.allScriptsLoadedCallback;
+            if(callback) {
+                callback(this);
+            }
+            this._nextSession();
+        }
+    }
+    function Sys$_ScriptLoader$_nextSession() {
+        if (this._sessions.length === 0) {
+            this._loading = false;
+            this._currentSession = null;
+            return;
+        }
+        this._loading = true;
+        
+        var session = Array.dequeue(this._sessions);
+        this._currentSession = session;
+        this._loadScriptsInternal();
+    }
+    function Sys$_ScriptLoader$_raiseError() {
+        var callback = this._currentSession.scriptLoadFailedCallback;
+        var scriptElement = this._currentTask.get_scriptElement();
+        this._stopSession();
+        
+        if(callback) {
+            callback(this, scriptElement);
+            this._nextSession();
+        }
+        else {
+            this._loading = false;
+            throw Sys._ScriptLoader._errorScriptLoadFailed(scriptElement.src);
+        }
+    }
+    function Sys$_ScriptLoader$_scriptLoadedHandler(scriptElement, loaded) {
+        if (loaded) {
+            Array.add(Sys._ScriptLoader._getLoadedScripts(), scriptElement.src);
+            this._currentTask.dispose();
+            this._currentTask = null;
+            this._loadScriptsInternal();
+        }
+        else {
+            this._raiseError();
+        }
+    }
+    function Sys$_ScriptLoader$_stopSession() {
+        if(this._currentTask) {
+            this._currentTask.dispose();
+            this._currentTask = null;
+        }
+    }
+Sys._ScriptLoader.prototype = {
+    dispose: Sys$_ScriptLoader$dispose,
+    loadScripts: Sys$_ScriptLoader$loadScripts,
+    queueCustomScriptTag: Sys$_ScriptLoader$queueCustomScriptTag,
+    queueScriptBlock: Sys$_ScriptLoader$queueScriptBlock,
+    queueScriptReference: Sys$_ScriptLoader$queueScriptReference,
+    _createScriptElement: Sys$_ScriptLoader$_createScriptElement,
+    _loadScriptsInternal: Sys$_ScriptLoader$_loadScriptsInternal,
+    _nextSession: Sys$_ScriptLoader$_nextSession,
+    _raiseError: Sys$_ScriptLoader$_raiseError,
+    _scriptLoadedHandler: Sys$_ScriptLoader$_scriptLoadedHandler,
+    _stopSession: Sys$_ScriptLoader$_stopSession    
+}
+Sys._ScriptLoader.registerClass('Sys._ScriptLoader', null, Sys.IDisposable);
+Sys._ScriptLoader.getInstance = function Sys$_ScriptLoader$getInstance() {
+    var sl = Sys._ScriptLoader._activeInstance;
+    if(!sl) {
+        sl = Sys._ScriptLoader._activeInstance = new Sys._ScriptLoader();
+    }
+    return sl;
+}
+Sys._ScriptLoader.isScriptLoaded = function Sys$_ScriptLoader$isScriptLoaded(scriptSrc) {
+    var dummyScript = document.createElement('script');
+    dummyScript.src = scriptSrc;
+    return Array.contains(Sys._ScriptLoader._getLoadedScripts(), dummyScript.src);
+}
+Sys._ScriptLoader.readLoadedScripts = function Sys$_ScriptLoader$readLoadedScripts() {
+    if(!Sys._ScriptLoader._referencedScripts) {
+        var referencedScripts = Sys._ScriptLoader._referencedScripts = [];
+        var existingScripts = document.getElementsByTagName('script');
+        for (var i = existingScripts.length - 1; i >= 0; i--) {
+            var scriptNode = existingScripts[i];
+            var scriptSrc = scriptNode.src;
+            if (scriptSrc.length) {
+                if (!Array.contains(referencedScripts, scriptSrc)) {
+                    Array.add(referencedScripts, scriptSrc);
+                }
+            }
+        }
+    }
+}
+Sys._ScriptLoader._errorScriptLoadFailed = function Sys$_ScriptLoader$_errorScriptLoadFailed(scriptUrl) {
+    var errorMessage;
+    errorMessage = Sys.Res.scriptLoadFailedDebug;
+    var displayMessage = "Sys.ScriptLoadFailedException: " + String.format(errorMessage, scriptUrl);
+    var e = Error.create(displayMessage, {name: 'Sys.ScriptLoadFailedException', 'scriptUrl': scriptUrl });
+    e.popStackFrame();
+    return e;
+}
+Sys._ScriptLoader._getLoadedScripts = function Sys$_ScriptLoader$_getLoadedScripts() {
+    if(!Sys._ScriptLoader._referencedScripts) {
+        Sys._ScriptLoader._referencedScripts = [];
+        Sys._ScriptLoader.readLoadedScripts();
+    }
+    return Sys._ScriptLoader._referencedScripts;
+}
+ 
+Sys.WebForms.PageRequestManager = function Sys$WebForms$PageRequestManager() {
+    this._form = null;
+    this._activeDefaultButton = null;
+    this._activeDefaultButtonClicked = false;
+    this._updatePanelIDs = null;
+    this._updatePanelClientIDs = null;
+    this._updatePanelHasChildrenAsTriggers = null;
+    this._asyncPostBackControlIDs = null;
+    this._asyncPostBackControlClientIDs = null;
+    this._postBackControlIDs = null;
+    this._postBackControlClientIDs = null;
+    this._scriptManagerID = null;
+    this._pageLoadedHandler = null;
+    this._additionalInput = null;
+    this._onsubmit = null;
+    this._onSubmitStatements = [];
+    this._originalDoPostBack = null;
+    this._originalDoPostBackWithOptions = null;
+    this._originalFireDefaultButton = null;
+    this._originalDoCallback = null;
+    this._isCrossPost = false;
+    this._postBackSettings = null;
+    this._request = null;
+    this._onFormSubmitHandler = null;
+    this._onFormElementClickHandler = null;
+    this._onWindowUnloadHandler = null;
+    this._asyncPostBackTimeout = null;
+    this._controlIDToFocus = null;
+    this._scrollPosition = null;
+    this._processingRequest = false;
+    this._scriptDisposes = {};
+    
+    this._transientFields = ["__VIEWSTATEENCRYPTED", "__VIEWSTATEFIELDCOUNT"];
+    this._textTypes = /^(text|password|hidden|search|tel|url|email|number|range|color|datetime|date|month|week|time|datetime-local)$/i;
+}
+    function Sys$WebForms$PageRequestManager$_get_eventHandlerList() {
+        if (!this._events) {
+            this._events = new Sys.EventHandlerList();
+        }
+        return this._events;
+    }
+    function Sys$WebForms$PageRequestManager$get_isInAsyncPostBack() {
+        /// <value type="Boolean" locid="P:J#Sys.WebForms.PageRequestManager.isInAsyncPostBack"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        return this._request !== null;
+    }
+    function Sys$WebForms$PageRequestManager$add_beginRequest(handler) {
+        /// <summary locid="E:J#Sys.WebForms.PageRequestManager.beginRequest" />
+        var e = Function._validateParams(arguments, [{name: "handler", type: Function}]);
+        if (e) throw e;
+        this._get_eventHandlerList().addHandler("beginRequest", handler);
+    }
+    function Sys$WebForms$PageRequestManager$remove_beginRequest(handler) {
+        var e = Function._validateParams(arguments, [{name: "handler", type: Function}]);
+        if (e) throw e;
+        this._get_eventHandlerList().removeHandler("beginRequest", handler);
+    }
+    function Sys$WebForms$PageRequestManager$add_endRequest(handler) {
+        /// <summary locid="E:J#Sys.WebForms.PageRequestManager.endRequest" />
+        var e = Function._validateParams(arguments, [{name: "handler", type: Function}]);
+        if (e) throw e;
+        this._get_eventHandlerList().addHandler("endRequest", handler);
+    }
+    function Sys$WebForms$PageRequestManager$remove_endRequest(handler) {
+        var e = Function._validateParams(arguments, [{name: "handler", type: Function}]);
+        if (e) throw e;
+        this._get_eventHandlerList().removeHandler("endRequest", handler);
+    }
+    function Sys$WebForms$PageRequestManager$add_initializeRequest(handler) {
+        /// <summary locid="E:J#Sys.WebForms.PageRequestManager.initializeRequest" />
+        var e = Function._validateParams(arguments, [{name: "handler", type: Function}]);
+        if (e) throw e;
+        this._get_eventHandlerList().addHandler("initializeRequest", handler);
+    }
+    function Sys$WebForms$PageRequestManager$remove_initializeRequest(handler) {
+        var e = Function._validateParams(arguments, [{name: "handler", type: Function}]);
+        if (e) throw e;
+        this._get_eventHandlerList().removeHandler("initializeRequest", handler);
+    }
+    function Sys$WebForms$PageRequestManager$add_pageLoaded(handler) {
+        /// <summary locid="E:J#Sys.WebForms.PageRequestManager.pageLoaded" />
+        var e = Function._validateParams(arguments, [{name: "handler", type: Function}]);
+        if (e) throw e;
+        this._get_eventHandlerList().addHandler("pageLoaded", handler);
+    }
+    function Sys$WebForms$PageRequestManager$remove_pageLoaded(handler) {
+        var e = Function._validateParams(arguments, [{name: "handler", type: Function}]);
+        if (e) throw e;
+        this._get_eventHandlerList().removeHandler("pageLoaded", handler);
+    }
+    function Sys$WebForms$PageRequestManager$add_pageLoading(handler) {
+        /// <summary locid="E:J#Sys.WebForms.PageRequestManager.pageLoading" />
+        var e = Function._validateParams(arguments, [{name: "handler", type: Function}]);
+        if (e) throw e;
+        this._get_eventHandlerList().addHandler("pageLoading", handler);
+    }
+    function Sys$WebForms$PageRequestManager$remove_pageLoading(handler) {
+        var e = Function._validateParams(arguments, [{name: "handler", type: Function}]);
+        if (e) throw e;
+        this._get_eventHandlerList().removeHandler("pageLoading", handler);
+    }
+    function Sys$WebForms$PageRequestManager$abortPostBack() {
+        if (!this._processingRequest && this._request) {
+            this._request.get_executor().abort();
+            this._request = null;
+        }
+    }
+    function Sys$WebForms$PageRequestManager$beginAsyncPostBack(updatePanelsToUpdate, eventTarget, eventArgument, causesValidation, validationGroup) {
+        /// <summary locid="M:J#Sys.WebForms.PageRequestManager.beginAsyncPostBack" />
+        /// <param name="updatePanelsToUpdate" type="Array" elementType="String" mayBeNull="true" optional="true"></param>
+        /// <param name="eventTarget" type="String" mayBeNull="true" optional="true"></param>
+        /// <param name="eventArgument" type="String" mayBeNull="true" optional="true"></param>
+        /// <param name="causesValidation" type="Boolean" mayBeNull="true" optional="true"></param>
+        /// <param name="validationGroup" type="String" mayBeNull="true" optional="true"></param>
+        var e = Function._validateParams(arguments, [
+            {name: "updatePanelsToUpdate", type: Array, mayBeNull: true, optional: true, elementType: String},
+            {name: "eventTarget", type: String, mayBeNull: true, optional: true},
+            {name: "eventArgument", type: String, mayBeNull: true, optional: true},
+            {name: "causesValidation", type: Boolean, mayBeNull: true, optional: true},
+            {name: "validationGroup", type: String, mayBeNull: true, optional: true}
+        ]);
+        if (e) throw e;
+        if (causesValidation && (typeof(Page_ClientValidate) === 'function') && !Page_ClientValidate(validationGroup || null)) {
+            return;
+        }
+        this._postBackSettings = this._createPostBackSettings(true, updatePanelsToUpdate, eventTarget);
+        var form = this._form;
+        form.__EVENTTARGET.value = (eventTarget || "");
+        form.__EVENTARGUMENT.value = (eventArgument || "");
+        this._isCrossPost = false;
+        this._additionalInput = null;
+        this._onFormSubmit();
+    }
+    function Sys$WebForms$PageRequestManager$_cancelPendingCallbacks() {
+        for (var i = 0, l = window.__pendingCallbacks.length; i < l; i++) {
+            var callback = window.__pendingCallbacks[i];
+            if (callback) {
+                if (!callback.async) {
+                    window.__synchronousCallBackIndex = -1;
+                }
+                window.__pendingCallbacks[i] = null;
+                var callbackFrameID = "__CALLBACKFRAME" + i;
+                var xmlRequestFrame = document.getElementById(callbackFrameID);
+                if (xmlRequestFrame) {
+                    xmlRequestFrame.parentNode.removeChild(xmlRequestFrame);
+                }
+            }
+        }
+    }
+    function Sys$WebForms$PageRequestManager$_commitControls(updatePanelData, asyncPostBackTimeout) {
+        if (updatePanelData) {
+            this._updatePanelIDs = updatePanelData.updatePanelIDs;
+            this._updatePanelClientIDs = updatePanelData.updatePanelClientIDs;
+            this._updatePanelHasChildrenAsTriggers = updatePanelData.updatePanelHasChildrenAsTriggers;
+            this._asyncPostBackControlIDs = updatePanelData.asyncPostBackControlIDs;
+            this._asyncPostBackControlClientIDs = updatePanelData.asyncPostBackControlClientIDs;
+            this._postBackControlIDs = updatePanelData.postBackControlIDs;
+            this._postBackControlClientIDs = updatePanelData.postBackControlClientIDs;
+        }
+        if (typeof(asyncPostBackTimeout) !== 'undefined' && asyncPostBackTimeout !== null) {
+            this._asyncPostBackTimeout = asyncPostBackTimeout * 1000;
+        }
+    }
+    function Sys$WebForms$PageRequestManager$_createHiddenField(id, value) {
+        var container, field = document.getElementById(id);
+        if (field) {
+            if (!field._isContained) {
+                field.parentNode.removeChild(field);
+            }
+            else {
+                container = field.parentNode;
+            }
+        }
+        if (!container) {
+            container = document.createElement('span');
+            container.style.cssText = "display:none !important";
+            this._form.appendChild(container);
+        }
+        container.innerHTML = "<input type='hidden' />";
+        field = container.childNodes[0];
+        field._isContained = true;
+        field.id = field.name = id;
+        field.value = value;
+    }
+    function Sys$WebForms$PageRequestManager$_createPageRequestManagerTimeoutError() {
+        var displayMessage = "Sys.WebForms.PageRequestManagerTimeoutException: " + Sys.WebForms.Res.PRM_TimeoutError;
+        var e = Error.create(displayMessage, {name: 'Sys.WebForms.PageRequestManagerTimeoutException'});
+        e.popStackFrame();
+        return e;
+    }
+    function Sys$WebForms$PageRequestManager$_createPageRequestManagerServerError(httpStatusCode, message) {
+        var displayMessage = "Sys.WebForms.PageRequestManagerServerErrorException: " +
+            (message || String.format(Sys.WebForms.Res.PRM_ServerError, httpStatusCode));
+        var e = Error.create(displayMessage, {
+            name: 'Sys.WebForms.PageRequestManagerServerErrorException',
+            httpStatusCode: httpStatusCode
+        });
+        e.popStackFrame();
+        return e;
+    }
+    function Sys$WebForms$PageRequestManager$_createPageRequestManagerParserError(parserErrorMessage) {
+        var displayMessage = "Sys.WebForms.PageRequestManagerParserErrorException: " + String.format(Sys.WebForms.Res.PRM_ParserError, parserErrorMessage);
+        var e = Error.create(displayMessage, {name: 'Sys.WebForms.PageRequestManagerParserErrorException'});
+        e.popStackFrame();
+        return e;
+    }
+    function Sys$WebForms$PageRequestManager$_createPanelID(panelsToUpdate, postBackSettings) {
+        var asyncTarget = postBackSettings.asyncTarget,
+            toUpdate = this._ensureUniqueIds(panelsToUpdate || postBackSettings.panelsToUpdate),
+            panelArg = (toUpdate instanceof Array)
+                ? toUpdate.join(',')
+                : (toUpdate || this._scriptManagerID);
+        if (asyncTarget) {
+            panelArg += "|" + asyncTarget;
+        }
+        return encodeURIComponent(this._scriptManagerID) + '=' + encodeURIComponent(panelArg) + '&';
+    }
+    function Sys$WebForms$PageRequestManager$_createPostBackSettings(async, panelsToUpdate, asyncTarget, sourceElement) {
+        return { async:async, asyncTarget: asyncTarget, panelsToUpdate: panelsToUpdate, sourceElement: sourceElement };
+    }
+    function Sys$WebForms$PageRequestManager$_convertToClientIDs(source, destinationIDs, destinationClientIDs, version4) {
+        if (source) {
+            for (var i = 0, l = source.length; i < l; i += (version4 ? 2 : 1)) {
+                var uniqueID = source[i],
+                    clientID = (version4 ? source[i+1] : "") || this._uniqueIDToClientID(uniqueID);
+                Array.add(destinationIDs, uniqueID);
+                Array.add(destinationClientIDs, clientID);
+            }
+        }
+    }
+    function Sys$WebForms$PageRequestManager$dispose() {
+        if (this._form) {
+            Sys.UI.DomEvent.removeHandler(this._form, 'submit', this._onFormSubmitHandler);
+            Sys.UI.DomEvent.removeHandler(this._form, 'click', this._onFormElementClickHandler);
+            Sys.UI.DomEvent.removeHandler(window, 'unload', this._onWindowUnloadHandler);
+            Sys.UI.DomEvent.removeHandler(window, 'load', this._pageLoadedHandler);
+        }
+        if (this._originalDoPostBack) {
+            window.__doPostBack = this._originalDoPostBack;
+            this._originalDoPostBack = null;
+        }
+        if (this._originalDoPostBackWithOptions) {
+            window.WebForm_DoPostBackWithOptions = this._originalDoPostBackWithOptions;
+            this._originalDoPostBackWithOptions = null;
+        }
+        if (this._originalFireDefaultButton) {
+            window.WebForm_FireDefaultButton = this._originalFireDefaultButton;
+            this._originalFireDefaultButton = null;
+        }
+        if (this._originalDoCallback) {
+            window.WebForm_DoCallback = this._originalDoCallback;
+            this._originalDoCallback = null;
+        }
+        this._form = null;
+        this._updatePanelIDs = null;
+        this._updatePanelClientIDs = null;
+        this._asyncPostBackControlIDs = null;
+        this._asyncPostBackControlClientIDs = null;
+        this._postBackControlIDs = null;
+        this._postBackControlClientIDs = null;
+        this._asyncPostBackTimeout = null;
+        this._scrollPosition = null;
+        this._activeElement = null;
+    }
+    function Sys$WebForms$PageRequestManager$_doCallback(eventTarget, eventArgument, eventCallback, context, errorCallback, useAsync) {
+        if (!this.get_isInAsyncPostBack()) {
+            this._originalDoCallback(eventTarget, eventArgument, eventCallback, context, errorCallback, useAsync);
+        }
+    }
+    function Sys$WebForms$PageRequestManager$_doPostBack(eventTarget, eventArgument) {
+        var event = window.event;
+        if (!event) {
+            var caller = arguments.callee ? arguments.callee.caller : null;
+            if (caller) {
+                var recursionLimit = 30;
+                while (caller.arguments.callee.caller && --recursionLimit) {
+                    caller = caller.arguments.callee.caller;
+                }
+                event = (recursionLimit && caller.arguments.length) ? caller.arguments[0] : null;
+            }
+        }
+        this._additionalInput = null;
+        var form = this._form;
+        if ((eventTarget === null) || (typeof(eventTarget) === "undefined") || (this._isCrossPost)) {
+            this._postBackSettings = this._createPostBackSettings(false);
+            this._isCrossPost = false;
+        }
+        else {
+            var mpUniqueID = this._masterPageUniqueID;
+            var clientID = this._uniqueIDToClientID(eventTarget);
+            var postBackElement = document.getElementById(clientID);
+            if (!postBackElement && mpUniqueID) {
+                if (eventTarget.indexOf(mpUniqueID + "$") === 0) {
+                    postBackElement = document.getElementById(clientID.substr(mpUniqueID.length + 1));
+                }
+            }
+            if (!postBackElement) {
+                if (Array.contains(this._asyncPostBackControlIDs, eventTarget)) {
+                    this._postBackSettings = this._createPostBackSettings(true, null, eventTarget);
+                }
+                else {
+                    if (Array.contains(this._postBackControlIDs, eventTarget)) {
+                        this._postBackSettings = this._createPostBackSettings(false);
+                    }
+                    else {
+                        var nearestUniqueIDMatch = this._findNearestElement(eventTarget);
+                        if (nearestUniqueIDMatch) {
+                            this._postBackSettings = this._getPostBackSettings(nearestUniqueIDMatch, eventTarget);
+                        }
+                        else {
+                            if (mpUniqueID) {
+                                mpUniqueID += "$";
+                                if (eventTarget.indexOf(mpUniqueID) === 0) {
+                                    nearestUniqueIDMatch = this._findNearestElement(eventTarget.substr(mpUniqueID.length));
+                                }
+                            }
+                            if (nearestUniqueIDMatch) {
+                                this._postBackSettings = this._getPostBackSettings(nearestUniqueIDMatch, eventTarget);
+                            }
+                            else {
+                                var activeElement;
+                                try {
+                                    activeElement = event ? (event.target || event.srcElement) : null;
+                                }
+                                catch(ex) {
+                                }
+                                activeElement = activeElement || this._activeElement;
+                                var causesPostback = /__doPostBack\(|WebForm_DoPostBackWithOptions\(/;
+                                function testCausesPostBack(attr) {
+                                    attr = attr ? attr.toString() : "";
+                                    return (causesPostback.test(attr) &&
+                                        (attr.indexOf("'" + eventTarget + "'") !== -1) || (attr.indexOf('"' + eventTarget + '"') !== -1));
+                                }
+                                if (activeElement && (
+                                        (activeElement.name === eventTarget) ||
+                                        testCausesPostBack(activeElement.href) ||
+                                        testCausesPostBack(activeElement.onclick) ||
+                                        testCausesPostBack(activeElement.onchange)
+                                        )) {
+                                    this._postBackSettings = this._getPostBackSettings(activeElement, eventTarget);
+                                }
+                                else {
+                                    this._postBackSettings = this._createPostBackSettings(false);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            else {
+                this._postBackSettings = this._getPostBackSettings(postBackElement, eventTarget);
+            }
+        }
+        if (!this._postBackSettings.async) {
+            form.onsubmit = this._onsubmit;
+            this._originalDoPostBack(eventTarget, eventArgument);
+            form.onsubmit = null;
+            return;
+        }
+        form.__EVENTTARGET.value = eventTarget;
+        form.__EVENTARGUMENT.value = eventArgument;
+        this._onFormSubmit();
+    }
+    function Sys$WebForms$PageRequestManager$_doPostBackWithOptions(options) {
+        this._isCrossPost = options && options.actionUrl;
+        var validationResult = true;
+        if (options.validation) {
+            if (typeof(Page_ClientValidate) == 'function') {
+                validationResult = Page_ClientValidate(options.validationGroup);
+            }
+        }
+        if (validationResult) {
+            if ((typeof(options.actionUrl) != "undefined") && (options.actionUrl != null) && (options.actionUrl.length > 0)) {
+                theForm.action = options.actionUrl;
+            }
+            if (options.trackFocus) {
+                var lastFocus = theForm.elements["__LASTFOCUS"];
+                if ((typeof(lastFocus) != "undefined") && (lastFocus != null)) {
+                    if (typeof(document.activeElement) == "undefined") {
+                        lastFocus.value = options.eventTarget;
+                    }
+                    else {
+                        var active = document.activeElement;
+                        if ((typeof(active) != "undefined") && (active != null)) {
+                            if ((typeof(active.id) != "undefined") && (active.id != null) && (active.id.length > 0)) {
+                                lastFocus.value = active.id;
+                            }
+                            else if (typeof(active.name) != "undefined") {
+                                lastFocus.value = active.name;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (options.clientSubmit) {
+            this._doPostBack(options.eventTarget, options.eventArgument);
+        }
+    }
+    function Sys$WebForms$PageRequestManager$_elementContains(container, element) {
+        while (element) {
+            if (element === container) {
+                return true;
+            }
+            element = element.parentNode;
+        }
+        return false;
+    }
+    function Sys$WebForms$PageRequestManager$_endPostBack(error, executor, data) {
+        if (this._request === executor.get_webRequest()) {
+            this._processingRequest = false;
+            this._additionalInput = null;
+            this._request = null;
+        }
+        var handler = this._get_eventHandlerList().getHandler("endRequest");
+        var errorHandled = false;
+        if (handler) {
+            var eventArgs = new Sys.WebForms.EndRequestEventArgs(error, data ? data.dataItems : {}, executor);
+            handler(this, eventArgs);
+            errorHandled = eventArgs.get_errorHandled();
+        }
+        if (error && !errorHandled) {
+            throw error;
+        }
+    }
+    function Sys$WebForms$PageRequestManager$_ensureUniqueIds(ids) {
+        if (!ids) return ids;
+        ids = ids instanceof Array ? ids : [ids];
+        var uniqueIds = [];
+        for (var i = 0, l = ids.length; i < l; i++) {
+            var id = ids[i], index = Array.indexOf(this._updatePanelClientIDs, id);
+            uniqueIds.push(index > -1 ? this._updatePanelIDs[index] : id);
+        }
+        return uniqueIds;
+    }
+    function Sys$WebForms$PageRequestManager$_findNearestElement(uniqueID) {
+        while (uniqueID.length > 0) {
+            var clientID = this._uniqueIDToClientID(uniqueID);
+            var element = document.getElementById(clientID);
+            if (element) {
+                return element;
+            }
+            var indexOfLastDollar = uniqueID.lastIndexOf('$');
+            if (indexOfLastDollar === -1) {
+                return null;
+            }
+            uniqueID = uniqueID.substring(0, indexOfLastDollar);
+        }
+        return null;
+    }
+    function Sys$WebForms$PageRequestManager$_findText(text, location) {
+        var startIndex = Math.max(0, location - 20);
+        var endIndex = Math.min(text.length, location + 20);
+        return text.substring(startIndex, endIndex);
+    }
+    function Sys$WebForms$PageRequestManager$_fireDefaultButton(event, target) {
+        if (event.keyCode === 13) {
+            var src = event.srcElement || event.target;
+            if (!src || (src.tagName.toLowerCase() !== "textarea")) {
+                var defaultButton = document.getElementById(target);
+                if (defaultButton && (typeof(defaultButton.click) !== "undefined")) {
+                    
+                    
+                    this._activeDefaultButton = defaultButton;
+                    this._activeDefaultButtonClicked = false;
+                    try {
+                        defaultButton.click();
+                    }
+                    finally {
+                        this._activeDefaultButton = null;
+                    }
+                    
+                    
+                    event.cancelBubble = true;
+                    if (typeof(event.stopPropagation) === "function") {
+                        event.stopPropagation();
+                    }
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+    function Sys$WebForms$PageRequestManager$_getPageLoadedEventArgs(initialLoad, data) {
+        var updated = [];
+        var created = [];
+        var version4 = data ? data.version4 : false;
+        var upData = data ? data.updatePanelData : null;
+        var newIDs, newClientIDs, childIDs, refreshedIDs;
+        if (!upData) {
+            newIDs = this._updatePanelIDs;
+            newClientIDs = this._updatePanelClientIDs;
+            childIDs = null;
+            refreshedIDs = null;
+        }
+        else {
+            newIDs = upData.updatePanelIDs;
+            newClientIDs = upData.updatePanelClientIDs;
+            childIDs = upData.childUpdatePanelIDs;
+            refreshedIDs = upData.panelsToRefreshIDs;
+        }
+        var i, l, uniqueID, clientID;
+        if (refreshedIDs) {
+            for (i = 0, l = refreshedIDs.length; i < l; i += (version4 ? 2 : 1)) {
+                uniqueID = refreshedIDs[i];
+                clientID = (version4 ? refreshedIDs[i+1] : "") || this._uniqueIDToClientID(uniqueID);
+                Array.add(updated, document.getElementById(clientID));
+            }
+        }
+        for (i = 0, l = newIDs.length; i < l; i++) {
+            if (initialLoad || Array.indexOf(childIDs, newIDs[i]) !== -1) {
+                Array.add(created, document.getElementById(newClientIDs[i]));
+            }
+        }
+        return new Sys.WebForms.PageLoadedEventArgs(updated, created, data ? data.dataItems : {});
+    }
+    function Sys$WebForms$PageRequestManager$_getPageLoadingEventArgs(data) {
+        var updated = [],
+            deleted = [],
+            upData = data.updatePanelData,
+            oldIDs = upData.oldUpdatePanelIDs,
+            oldClientIDs = upData.oldUpdatePanelClientIDs,
+            newIDs = upData.updatePanelIDs,
+            childIDs = upData.childUpdatePanelIDs,
+            refreshedIDs = upData.panelsToRefreshIDs,
+            i, l, uniqueID, clientID,
+            version4 = data.version4;
+        for (i = 0, l = refreshedIDs.length; i < l; i += (version4 ? 2 : 1)) {
+            uniqueID = refreshedIDs[i];
+            clientID = (version4 ? refreshedIDs[i+1] : "") || this._uniqueIDToClientID(uniqueID);
+            Array.add(updated, document.getElementById(clientID));
+        }
+        for (i = 0, l = oldIDs.length; i < l; i++) {
+            uniqueID = oldIDs[i];
+            if (Array.indexOf(refreshedIDs, uniqueID) === -1 &&
+                (Array.indexOf(newIDs, uniqueID) === -1 || Array.indexOf(childIDs, uniqueID) > -1)) {
+                Array.add(deleted, document.getElementById(oldClientIDs[i]));
+            }
+        }
+        return new Sys.WebForms.PageLoadingEventArgs(updated, deleted, data.dataItems);
+    }
+    function Sys$WebForms$PageRequestManager$_getPostBackSettings(element, elementUniqueID) {
+        var originalElement = element;
+        var proposedSettings = null;
+        while (element) {
+            if (element.id) {
+                if (!proposedSettings && Array.contains(this._asyncPostBackControlClientIDs, element.id)) {
+                    proposedSettings = this._createPostBackSettings(true, null, elementUniqueID, originalElement);
+                }
+                else {
+                    if (!proposedSettings && Array.contains(this._postBackControlClientIDs, element.id)) {
+                        return this._createPostBackSettings(false);
+                    }
+                    else {
+                        var indexOfPanel = Array.indexOf(this._updatePanelClientIDs, element.id);
+                        if (indexOfPanel !== -1) {
+                            if (this._updatePanelHasChildrenAsTriggers[indexOfPanel]) {
+                                return this._createPostBackSettings(true, [this._updatePanelIDs[indexOfPanel]], elementUniqueID, originalElement);
+                            }
+                            else {
+                                return this._createPostBackSettings(true, null, elementUniqueID, originalElement);
+                            }
+                        }
+                    }
+                }
+                if (!proposedSettings && this._matchesParentIDInList(element.id, this._asyncPostBackControlClientIDs)) {
+                    proposedSettings = this._createPostBackSettings(true, null, elementUniqueID, originalElement);
+                }
+                else {
+                    if (!proposedSettings && this._matchesParentIDInList(element.id, this._postBackControlClientIDs)) {
+                        return this._createPostBackSettings(false);
+                    }
+                }
+            }
+            element = element.parentNode;
+        }
+        if (!proposedSettings) {
+            return this._createPostBackSettings(false);
+        }
+        else {
+            return proposedSettings;
+        }
+    }
+    function Sys$WebForms$PageRequestManager$_getScrollPosition() {
+        var d = document.documentElement;
+        if (d && (this._validPosition(d.scrollLeft) || this._validPosition(d.scrollTop))) {
+            return {
+                x: d.scrollLeft,
+                y: d.scrollTop
+            };
+        }
+        else {
+            d = document.body;
+            if (d && (this._validPosition(d.scrollLeft) || this._validPosition(d.scrollTop))) {
+                return {
+                    x: d.scrollLeft,
+                    y: d.scrollTop
+                };
+            }
+            else {
+                if (this._validPosition(window.pageXOffset) || this._validPosition(window.pageYOffset)) {
+                    return {
+                        x: window.pageXOffset,
+                        y: window.pageYOffset
+                    };
+                }
+                else {
+                    return {
+                        x: 0,
+                        y: 0
+                    };
+                }
+            }
+        }
+    }
+    function Sys$WebForms$PageRequestManager$_initializeInternal(scriptManagerID, formElement, updatePanelIDs, asyncPostBackControlIDs, postBackControlIDs, asyncPostBackTimeout, masterPageUniqueID) {
+        if (this._prmInitialized) {
+            throw Error.invalidOperation(Sys.WebForms.Res.PRM_CannotRegisterTwice);
+        }
+        this._prmInitialized = true;
+        this._masterPageUniqueID = masterPageUniqueID;
+        this._scriptManagerID = scriptManagerID;
+        this._form = Sys.UI.DomElement.resolveElement(formElement);
+        this._onsubmit = this._form.onsubmit;
+        this._form.onsubmit = null;
+        this._onFormSubmitHandler = Function.createDelegate(this, this._onFormSubmit);
+        this._onFormElementClickHandler = Function.createDelegate(this, this._onFormElementClick);
+        this._onWindowUnloadHandler = Function.createDelegate(this, this._onWindowUnload);
+        Sys.UI.DomEvent.addHandler(this._form, 'submit', this._onFormSubmitHandler);
+        Sys.UI.DomEvent.addHandler(this._form, 'click', this._onFormElementClickHandler);
+        Sys.UI.DomEvent.addHandler(window, 'unload', this._onWindowUnloadHandler);
+        this._originalDoPostBack = window.__doPostBack;
+        if (this._originalDoPostBack) {
+            window.__doPostBack = Function.createDelegate(this, this._doPostBack);
+        }
+        this._originalDoPostBackWithOptions = window.WebForm_DoPostBackWithOptions;
+        if (this._originalDoPostBackWithOptions) {
+            window.WebForm_DoPostBackWithOptions = Function.createDelegate(this, this._doPostBackWithOptions);
+        }
+        this._originalFireDefaultButton = window.WebForm_FireDefaultButton;
+        if (this._originalFireDefaultButton) {
+            window.WebForm_FireDefaultButton = Function.createDelegate(this, this._fireDefaultButton);
+        }
+        this._originalDoCallback = window.WebForm_DoCallback;
+        if (this._originalDoCallback) {
+            window.WebForm_DoCallback = Function.createDelegate(this, this._doCallback);
+        }
+        this._pageLoadedHandler = Function.createDelegate(this, this._pageLoadedInitialLoad);
+        Sys.UI.DomEvent.addHandler(window, 'load', this._pageLoadedHandler);
+        if (updatePanelIDs) {
+            this._updateControls(updatePanelIDs, asyncPostBackControlIDs, postBackControlIDs, asyncPostBackTimeout, true);
+        }
+    }
+    function Sys$WebForms$PageRequestManager$_matchesParentIDInList(clientID, parentIDList) {
+        for (var i = 0, l = parentIDList.length; i < l; i++) {
+            if (clientID.startsWith(parentIDList[i] + "_")) {
+                return true;
+            }
+        }
+        return false;
+    }
+    function Sys$WebForms$PageRequestManager$_onFormElementActive(element, offsetX, offsetY) {
+        if (element.disabled) {
+            return;
+        }
+        this._activeElement = element;
+        this._postBackSettings = this._getPostBackSettings(element, element.name);
+        if (element.name) {
+            var tagName = element.tagName.toUpperCase();
+            if (tagName === 'INPUT') {
+                var type = element.type;
+                if (type === 'submit') {
+                    this._additionalInput = encodeURIComponent(element.name) + '=' + encodeURIComponent(element.value);
+                }
+                else if (type === 'image') {
+                    this._additionalInput = encodeURIComponent(element.name) + '.x=' + offsetX + '&' + encodeURIComponent(element.name) + '.y=' + offsetY;
+                }
+            }
+            else if ((tagName === 'BUTTON') && (element.name.length !== 0) && (element.type === 'submit')) {
+                this._additionalInput = encodeURIComponent(element.name) + '=' + encodeURIComponent(element.value);
+            }
+        }
+    }
+    function Sys$WebForms$PageRequestManager$_onFormElementClick(evt) {
+        this._activeDefaultButtonClicked = (evt.target === this._activeDefaultButton);
+        this._onFormElementActive(evt.target, evt.offsetX, evt.offsetY);
+    }
+    function Sys$WebForms$PageRequestManager$_onFormSubmit(evt) {
+        var i, l, continueSubmit = true,
+            isCrossPost = this._isCrossPost;
+        this._isCrossPost = false;
+        if (this._onsubmit) {
+            continueSubmit = this._onsubmit();
+        }
+        if (continueSubmit) {
+            for (i = 0, l = this._onSubmitStatements.length; i < l; i++) {
+                if (!this._onSubmitStatements[i]()) {
+                    continueSubmit = false;
+                    break;
+                }
+            }
+        }
+        if (!continueSubmit) {
+            if (evt) {
+                evt.preventDefault();
+            }
+            return;
+        }
+        var form = this._form;
+        if (isCrossPost) {
+            return;
+        }
+        if (this._activeDefaultButton && !this._activeDefaultButtonClicked) {
+            this._onFormElementActive(this._activeDefaultButton, 0, 0);
+        }
+        if (!this._postBackSettings || !this._postBackSettings.async) {
+            return;
+        }
+        var formBody = new Sys.StringBuilder(),
+            formElements = form.elements,
+            count = formElements.length,
+            panelID = this._createPanelID(null, this._postBackSettings);
+        formBody.append(panelID);
+        for (i = 0; i < count; i++) {
+            var element = formElements[i];
+            var name = element.name;
+            if (typeof(name) === "undefined" || (name === null) || (name.length === 0) || (name === this._scriptManagerID)) {
+                continue;
+            }
+            var tagName = element.tagName.toUpperCase();
+            if (tagName === 'INPUT') {
+                var type = element.type;
+                if (this._textTypes.test(type)
+                    || ((type === 'checkbox' || type === 'radio') && element.checked)) {
+                    formBody.append(encodeURIComponent(name));
+                    formBody.append('=');
+                    formBody.append(encodeURIComponent(element.value));
+                    formBody.append('&');
+                }
+            }
+            else if (tagName === 'SELECT') {
+                var optionCount = element.options.length;
+                for (var j = 0; j < optionCount; j++) {
+                    var option = element.options[j];
+                    if (option.selected) {
+                        formBody.append(encodeURIComponent(name));
+                        formBody.append('=');
+                        formBody.append(encodeURIComponent(option.value));
+                        formBody.append('&');
+                    }
+                }
+            }
+            else if (tagName === 'TEXTAREA') {
+                formBody.append(encodeURIComponent(name));
+                formBody.append('=');
+                formBody.append(encodeURIComponent(element.value));
+                formBody.append('&');
+            }
+        }
+        formBody.append("__ASYNCPOST=true&");
+        if (this._additionalInput) {
+            formBody.append(this._additionalInput);
+            this._additionalInput = null;
+        }
+        
+        var request = new Sys.Net.WebRequest();
+        var action = form.action;
+        if (Sys.Browser.agent === Sys.Browser.InternetExplorer) {
+            var fragmentIndex = action.indexOf('#');
+            if (fragmentIndex !== -1) {
+                action = action.substr(0, fragmentIndex);
+            }
+            var domain = "", query = "", queryIndex = action.indexOf('?');
+            if (queryIndex !== -1) {
+                query = action.substr(queryIndex);
+                action = action.substr(0, queryIndex);
+            }
+            if (/^https?\:\/\/.*$/gi.test(action)) {
+                var domainPartIndex = action.indexOf("//") + 2,
+                    slashAfterDomain = action.indexOf("/", domainPartIndex);
+                if (slashAfterDomain === -1) {
+                    domain = action;
+                    action = "";
+                }
+                else {
+                    domain = action.substr(0, slashAfterDomain);
+                    action = action.substr(slashAfterDomain);
+                }
+            }
+            action = domain + encodeURI(decodeURI(action)) + query;
+        }
+        request.set_url(action);
+        request.get_headers()['X-MicrosoftAjax'] = 'Delta=true';
+        request.get_headers()['Cache-Control'] = 'no-cache';
+        request.set_timeout(this._asyncPostBackTimeout);
+        request.add_completed(Function.createDelegate(this, this._onFormSubmitCompleted));
+        request.set_body(formBody.toString());
+        var panelsToUpdate, eventArgs, handler = this._get_eventHandlerList().getHandler("initializeRequest");
+        if (handler) {
+            panelsToUpdate = this._postBackSettings.panelsToUpdate;
+            eventArgs = new Sys.WebForms.InitializeRequestEventArgs(request, this._postBackSettings.sourceElement, panelsToUpdate);
+            handler(this, eventArgs);
+            continueSubmit = !eventArgs.get_cancel();
+        }
+        if (!continueSubmit) {
+            if (evt) {
+                evt.preventDefault();
+            }
+            return;
+        }
+        
+        if (eventArgs && eventArgs._updated) {
+            panelsToUpdate = eventArgs.get_updatePanelsToUpdate();
+            request.set_body(request.get_body().replace(panelID, this._createPanelID(panelsToUpdate, this._postBackSettings)));
+        }
+        this._scrollPosition = this._getScrollPosition();
+        this.abortPostBack();
+        handler = this._get_eventHandlerList().getHandler("beginRequest");
+        if (handler) {
+            eventArgs = new Sys.WebForms.BeginRequestEventArgs(request, this._postBackSettings.sourceElement,
+                panelsToUpdate || this._postBackSettings.panelsToUpdate);
+            handler(this, eventArgs);
+        }
+        
+        if (this._originalDoCallback) {
+            this._cancelPendingCallbacks();
+        }
+        this._request = request;
+        this._processingRequest = false;
+        request.invoke();
+        if (evt) {
+            evt.preventDefault();
+        }
+    }
+    function Sys$WebForms$PageRequestManager$_onFormSubmitCompleted(sender, eventArgs) {
+        this._processingRequest = true;
+        if (sender.get_timedOut()) {
+            this._endPostBack(this._createPageRequestManagerTimeoutError(), sender, null);
+            return;
+        }
+        if (sender.get_aborted()) {
+            this._endPostBack(null, sender, null);
+            return;
+        }
+        if (!this._request || (sender.get_webRequest() !== this._request)) {
+            return;
+        }
+        if (sender.get_statusCode() !== 200) {
+            this._endPostBack(this._createPageRequestManagerServerError(sender.get_statusCode()), sender, null);
+            return;
+        }
+        var data = this._parseDelta(sender);
+        if (!data) return;
+        
+        var i, l;
+        if (data.asyncPostBackControlIDsNode && data.postBackControlIDsNode &&
+            data.updatePanelIDsNode && data.panelsToRefreshNode && data.childUpdatePanelIDsNode) {
+            
+            var oldUpdatePanelIDs = this._updatePanelIDs,
+                oldUpdatePanelClientIDs = this._updatePanelClientIDs;
+            var childUpdatePanelIDsString = data.childUpdatePanelIDsNode.content;
+            var childUpdatePanelIDs = childUpdatePanelIDsString.length ? childUpdatePanelIDsString.split(',') : [];
+            var asyncPostBackControlIDsArray = this._splitNodeIntoArray(data.asyncPostBackControlIDsNode);
+            var postBackControlIDsArray = this._splitNodeIntoArray(data.postBackControlIDsNode);
+            var updatePanelIDsArray = this._splitNodeIntoArray(data.updatePanelIDsNode);
+            var panelsToRefreshIDs = this._splitNodeIntoArray(data.panelsToRefreshNode);
+            var v4 = data.version4;
+            for (i = 0, l = panelsToRefreshIDs.length; i < l; i+= (v4 ? 2 : 1)) {
+                var panelClientID = (v4 ? panelsToRefreshIDs[i+1] : "") || this._uniqueIDToClientID(panelsToRefreshIDs[i]);
+                if (!document.getElementById(panelClientID)) {
+                    this._endPostBack(Error.invalidOperation(String.format(Sys.WebForms.Res.PRM_MissingPanel, panelClientID)), sender, data);
+                    return;
+                }
+            }
+            
+            var updatePanelData = this._processUpdatePanelArrays(
+                updatePanelIDsArray,
+                asyncPostBackControlIDsArray,
+                postBackControlIDsArray, v4);
+            updatePanelData.oldUpdatePanelIDs = oldUpdatePanelIDs;
+            updatePanelData.oldUpdatePanelClientIDs = oldUpdatePanelClientIDs;
+            updatePanelData.childUpdatePanelIDs = childUpdatePanelIDs;
+            updatePanelData.panelsToRefreshIDs = panelsToRefreshIDs;
+            data.updatePanelData = updatePanelData;
+        }
+        data.dataItems = {};
+        var node;
+        for (i = 0, l = data.dataItemNodes.length; i < l; i++) {
+            node = data.dataItemNodes[i];
+            data.dataItems[node.id] = node.content;
+        }
+        for (i = 0, l = data.dataItemJsonNodes.length; i < l; i++) {
+            node = data.dataItemJsonNodes[i];
+            data.dataItems[node.id] = Sys.Serialization.JavaScriptSerializer.deserialize(node.content);
+        }
+        var handler = this._get_eventHandlerList().getHandler("pageLoading");
+        if (handler) {
+            handler(this, this._getPageLoadingEventArgs(data));
+        }
+        
+        Sys._ScriptLoader.readLoadedScripts();
+        Sys.Application.beginCreateComponents();
+        var scriptLoader = Sys._ScriptLoader.getInstance();
+        this._queueScripts(scriptLoader, data.scriptBlockNodes, true, false);
+        
+        this._processingRequest = true;
+        scriptLoader.loadScripts(0,
+            Function.createDelegate(this, Function.createCallback(this._scriptIncludesLoadComplete, data)),
+            Function.createDelegate(this, Function.createCallback(this._scriptIncludesLoadFailed, data)),
+            null);        
+    }
+    function Sys$WebForms$PageRequestManager$_onWindowUnload(evt) {
+        this.dispose();
+    }
+    function Sys$WebForms$PageRequestManager$_pageLoaded(initialLoad, data) {
+        var handler = this._get_eventHandlerList().getHandler("pageLoaded");
+        if (handler) {
+            handler(this, this._getPageLoadedEventArgs(initialLoad, data));
+        }
+        if (!initialLoad) {
+            Sys.Application.raiseLoad();
+        }
+    }
+    function Sys$WebForms$PageRequestManager$_pageLoadedInitialLoad(evt) {
+        this._pageLoaded(true, null);
+    }
+    function Sys$WebForms$PageRequestManager$_parseDelta(executor) {
+        var reply = executor.get_responseData();
+        var delimiterIndex, len, type, id, content;
+        var replyIndex = 0;
+        var parserErrorDetails = null;
+        var delta = [];
+        while (replyIndex < reply.length) {
+            delimiterIndex = reply.indexOf('|', replyIndex);
+            if (delimiterIndex === -1) {
+                parserErrorDetails = this._findText(reply, replyIndex);
+                break;
+            }
+            len = parseInt(reply.substring(replyIndex, delimiterIndex), 10);
+            if ((len % 1) !== 0) {
+                parserErrorDetails = this._findText(reply, replyIndex);
+                break;
+            }
+            replyIndex = delimiterIndex + 1;
+            delimiterIndex = reply.indexOf('|', replyIndex);
+            if (delimiterIndex === -1) {
+                parserErrorDetails = this._findText(reply, replyIndex);
+                break;
+            }
+            type = reply.substring(replyIndex, delimiterIndex);
+            replyIndex = delimiterIndex + 1;
+            delimiterIndex = reply.indexOf('|', replyIndex);
+            if (delimiterIndex === -1) {
+                parserErrorDetails = this._findText(reply, replyIndex);
+                break;
+            }
+            id = reply.substring(replyIndex, delimiterIndex);
+            replyIndex = delimiterIndex + 1;
+            if ((replyIndex + len) >= reply.length) {
+                parserErrorDetails = this._findText(reply, reply.length);
+                break;
+            }
+            content = reply.substr(replyIndex, len);
+            replyIndex += len;
+            if (reply.charAt(replyIndex) !== '|') {
+                parserErrorDetails = this._findText(reply, replyIndex);
+                break;
+            }
+            replyIndex++;
+            Array.add(delta, {type: type, id: id, content: content});
+        }
+        if (parserErrorDetails) {
+            this._endPostBack(this._createPageRequestManagerParserError(String.format(Sys.WebForms.Res.PRM_ParserErrorDetails, parserErrorDetails)), executor, null);
+            return null;
+        }
+        var updatePanelNodes = [];
+        var hiddenFieldNodes = [];
+        var arrayDeclarationNodes = [];
+        var scriptBlockNodes = [];
+        var scriptStartupNodes = [];
+        var expandoNodes = [];
+        var onSubmitNodes = [];
+        var dataItemNodes = [];
+        var dataItemJsonNodes = [];
+        var scriptDisposeNodes = [];
+        var asyncPostBackControlIDsNode, postBackControlIDsNode,
+            updatePanelIDsNode, asyncPostBackTimeoutNode,
+            childUpdatePanelIDsNode, panelsToRefreshNode, formActionNode,
+            versionNode;
+        for (var i = 0, l = delta.length; i < l; i++) {
+            var deltaNode = delta[i];
+            switch (deltaNode.type) {
+                case "#":
+                    versionNode = deltaNode;
+                    break;
+                case "updatePanel":
+                    Array.add(updatePanelNodes, deltaNode);
+                    break;
+                case "hiddenField":
+                    Array.add(hiddenFieldNodes, deltaNode);
+                    break;
+                case "arrayDeclaration":
+                    Array.add(arrayDeclarationNodes, deltaNode);
+                    break;
+                case "scriptBlock":
+                    Array.add(scriptBlockNodes, deltaNode);
+                    break;
+                case "fallbackScript":
+                    scriptBlockNodes[scriptBlockNodes.length - 1].fallback = deltaNode.id;
+                case "scriptStartupBlock":
+                    Array.add(scriptStartupNodes, deltaNode);
+                    break;
+                case "expando":
+                    Array.add(expandoNodes, deltaNode);
+                    break;
+                case "onSubmit":
+                    Array.add(onSubmitNodes, deltaNode);
+                    break;
+                case "asyncPostBackControlIDs":
+                    asyncPostBackControlIDsNode = deltaNode;
+                    break;
+                case "postBackControlIDs":
+                    postBackControlIDsNode = deltaNode;
+                    break;
+                case "updatePanelIDs":
+                    updatePanelIDsNode = deltaNode;
+                    break;
+                case "asyncPostBackTimeout":
+                    asyncPostBackTimeoutNode = deltaNode;
+                    break;
+                case "childUpdatePanelIDs":
+                    childUpdatePanelIDsNode = deltaNode;
+                    break;
+                case "panelsToRefreshIDs":
+                    panelsToRefreshNode = deltaNode;
+                    break;
+                case "formAction":
+                    formActionNode = deltaNode;
+                    break;
+                case "dataItem":
+                    Array.add(dataItemNodes, deltaNode);
+                    break;
+                case "dataItemJson":
+                    Array.add(dataItemJsonNodes, deltaNode);
+                    break;
+                case "scriptDispose":
+                    Array.add(scriptDisposeNodes, deltaNode);
+                    break;
+                case "pageRedirect":
+                    if (versionNode && parseFloat(versionNode.content) >= 4) {
+                        deltaNode.content = unescape(deltaNode.content);
+                    }
+                    if (Sys.Browser.agent === Sys.Browser.InternetExplorer) {
+                        var anchor = document.createElement("a");
+                        anchor.style.display = 'none';
+                        anchor.attachEvent("onclick", cancelBubble);
+                        anchor.href = deltaNode.content;
+                        this._form.parentNode.insertBefore(anchor, this._form);
+                        anchor.click();
+                        anchor.detachEvent("onclick", cancelBubble);
+                        this._form.parentNode.removeChild(anchor);
+                        
+                        function cancelBubble(e) {
+                            e.cancelBubble = true;
+                        }
+                    }
+                    else {
+                        window.location.href = deltaNode.content;
+                    }
+                    return null;
+                case "error":
+                    this._endPostBack(this._createPageRequestManagerServerError(Number.parseInvariant(deltaNode.id), deltaNode.content), executor, null);
+                    return null;
+                case "pageTitle":
+                    document.title = deltaNode.content;
+                    break;
+                case "focus":
+                    this._controlIDToFocus = deltaNode.content;
+                    break;
+                default:
+                    this._endPostBack(this._createPageRequestManagerParserError(String.format(Sys.WebForms.Res.PRM_UnknownToken, deltaNode.type)), executor, null);
+                    return null;
+            } 
+        } 
+        return {
+            version4: versionNode ? (parseFloat(versionNode.content) >= 4) : false,
+            executor: executor,
+            updatePanelNodes: updatePanelNodes,
+            hiddenFieldNodes: hiddenFieldNodes,
+            arrayDeclarationNodes: arrayDeclarationNodes,
+            scriptBlockNodes: scriptBlockNodes,
+            scriptStartupNodes: scriptStartupNodes,
+            expandoNodes: expandoNodes,
+            onSubmitNodes: onSubmitNodes,
+            dataItemNodes: dataItemNodes,
+            dataItemJsonNodes: dataItemJsonNodes,
+            scriptDisposeNodes: scriptDisposeNodes,
+            asyncPostBackControlIDsNode: asyncPostBackControlIDsNode,
+            postBackControlIDsNode: postBackControlIDsNode,
+            updatePanelIDsNode: updatePanelIDsNode,
+            asyncPostBackTimeoutNode: asyncPostBackTimeoutNode,
+            childUpdatePanelIDsNode: childUpdatePanelIDsNode,
+            panelsToRefreshNode: panelsToRefreshNode,
+            formActionNode: formActionNode };
+    }
+    function Sys$WebForms$PageRequestManager$_processUpdatePanelArrays(updatePanelIDs, asyncPostBackControlIDs, postBackControlIDs, version4) {
+        var newUpdatePanelIDs, newUpdatePanelClientIDs, newUpdatePanelHasChildrenAsTriggers;
+        
+        if (updatePanelIDs) {
+            var l = updatePanelIDs.length,
+                m = version4 ? 2 : 1;
+            newUpdatePanelIDs = new Array(l/m);
+            newUpdatePanelClientIDs = new Array(l/m);
+            newUpdatePanelHasChildrenAsTriggers = new Array(l/m);
+            
+            for (var i = 0, j = 0; i < l; i += m, j++) {
+                var ct,
+                    uniqueID = updatePanelIDs[i],
+                    clientID = version4 ? updatePanelIDs[i+1] : "";
+                ct = (uniqueID.charAt(0) === 't');
+                uniqueID = uniqueID.substr(1);
+                if (!clientID) {
+                    clientID = this._uniqueIDToClientID(uniqueID);
+                }
+                newUpdatePanelHasChildrenAsTriggers[j] = ct;
+                newUpdatePanelIDs[j] = uniqueID;
+                newUpdatePanelClientIDs[j] = clientID;
+            }
+        }
+        else {
+            newUpdatePanelIDs = [];
+            newUpdatePanelClientIDs = [];
+            newUpdatePanelHasChildrenAsTriggers = [];
+        }
+        var newAsyncPostBackControlIDs = [];
+        var newAsyncPostBackControlClientIDs = [];
+        this._convertToClientIDs(asyncPostBackControlIDs, newAsyncPostBackControlIDs, newAsyncPostBackControlClientIDs, version4);
+        var newPostBackControlIDs = [];
+        var newPostBackControlClientIDs = [];
+        this._convertToClientIDs(postBackControlIDs, newPostBackControlIDs, newPostBackControlClientIDs, version4);
+        
+        return {
+            updatePanelIDs: newUpdatePanelIDs,
+            updatePanelClientIDs: newUpdatePanelClientIDs,
+            updatePanelHasChildrenAsTriggers: newUpdatePanelHasChildrenAsTriggers,
+            asyncPostBackControlIDs: newAsyncPostBackControlIDs,
+            asyncPostBackControlClientIDs: newAsyncPostBackControlClientIDs,
+            postBackControlIDs: newPostBackControlIDs,
+            postBackControlClientIDs: newPostBackControlClientIDs
+        };
+    }
+    function Sys$WebForms$PageRequestManager$_queueScripts(scriptLoader, scriptBlockNodes, queueIncludes, queueBlocks) {
+        
+        for (var i = 0, l = scriptBlockNodes.length; i < l; i++) {
+            var scriptBlockType = scriptBlockNodes[i].id;
+            switch (scriptBlockType) {
+                case "ScriptContentNoTags":
+                    if (!queueBlocks) {
+                        continue;
+                    }
+                    scriptLoader.queueScriptBlock(scriptBlockNodes[i].content);
+                    break;
+                case "ScriptContentWithTags":
+                    var scriptTagAttributes;
+                    eval("scriptTagAttributes = " + scriptBlockNodes[i].content);
+                    if (scriptTagAttributes.src) {
+                        if (!queueIncludes || Sys._ScriptLoader.isScriptLoaded(scriptTagAttributes.src)) {
+                            continue;
+                        }
+                    }
+                    else if (!queueBlocks) {
+                        continue;
+                    }
+                    scriptLoader.queueCustomScriptTag(scriptTagAttributes);
+                    break;
+                case "ScriptPath":
+                    var script = scriptBlockNodes[i];
+                    if (!queueIncludes || Sys._ScriptLoader.isScriptLoaded(script.content)) {
+                        continue;
+                    }
+                    scriptLoader.queueScriptReference(script.content, script.fallback);
+                    break;
+            }
+        }        
+    }
+    function Sys$WebForms$PageRequestManager$_registerDisposeScript(panelID, disposeScript) {
+        if (!this._scriptDisposes[panelID]) {
+            this._scriptDisposes[panelID] = [disposeScript];
+        }
+        else {
+            Array.add(this._scriptDisposes[panelID], disposeScript);
+        }
+    }
+    function Sys$WebForms$PageRequestManager$_scriptIncludesLoadComplete(scriptLoader, data) {
+        
+        
+        if (data.executor.get_webRequest() !== this._request) {
+            return;
+        }
+        
+        this._commitControls(data.updatePanelData,
+            data.asyncPostBackTimeoutNode ? data.asyncPostBackTimeoutNode.content : null);
+        if (data.formActionNode) {
+            this._form.action = data.formActionNode.content;
+        }
+        
+        var i, l, node;
+        for (i = 0, l = data.updatePanelNodes.length; i < l; i++) {
+            node = data.updatePanelNodes[i];
+            var updatePanelElement = document.getElementById(node.id);
+            if (!updatePanelElement) {
+                this._endPostBack(Error.invalidOperation(String.format(Sys.WebForms.Res.PRM_MissingPanel, node.id)), data.executor, data);
+                return;
+            }
+            this._updatePanel(updatePanelElement, node.content);
+        }
+        for (i = 0, l = data.scriptDisposeNodes.length; i < l; i++) {
+            node = data.scriptDisposeNodes[i];
+            this._registerDisposeScript(node.id, node.content);
+        }
+        for (i = 0, l = this._transientFields.length; i < l; i++) {
+            var field = document.getElementById(this._transientFields[i]);
+            if (field) {
+                var toRemove = field._isContained ? field.parentNode : field;
+                toRemove.parentNode.removeChild(toRemove);
+            }
+        }
+        for (i = 0, l = data.hiddenFieldNodes.length; i < l; i++) {
+            node = data.hiddenFieldNodes[i];
+            this._createHiddenField(node.id, node.content);
+        }
+        
+        if (data.scriptsFailed) {
+            throw Sys._ScriptLoader._errorScriptLoadFailed(data.scriptsFailed.src, data.scriptsFailed.multipleCallbacks);
+        }
+        
+        this._queueScripts(scriptLoader, data.scriptBlockNodes, false, true);
+        var arrayScript = '';
+        for (i = 0, l = data.arrayDeclarationNodes.length; i < l; i++) {
+            node = data.arrayDeclarationNodes[i];
+            arrayScript += "Sys.WebForms.PageRequestManager._addArrayElement('" + node.id + "', " + node.content + ");\r\n";
+        }
+        var expandoScript = '';
+        for (i = 0, l = data.expandoNodes.length; i < l; i++) {
+            node = data.expandoNodes[i];
+            expandoScript += node.id + " = " + node.content + "\r\n";
+        }
+        if (arrayScript.length) {
+            scriptLoader.queueScriptBlock(arrayScript);
+        }
+        if (expandoScript.length) {
+            scriptLoader.queueScriptBlock(expandoScript);
+        }
+        
+        this._queueScripts(scriptLoader, data.scriptStartupNodes, true, true);
+        var onSubmitStatementScript = '';
+        for (i = 0, l = data.onSubmitNodes.length; i < l; i++) {
+            if (i === 0) {
+                onSubmitStatementScript = 'Array.add(Sys.WebForms.PageRequestManager.getInstance()._onSubmitStatements, function() {\r\n';
+            }
+            onSubmitStatementScript += data.onSubmitNodes[i].content + "\r\n";
+        }
+        if (onSubmitStatementScript.length) {
+            onSubmitStatementScript += "\r\nreturn true;\r\n});\r\n";
+            scriptLoader.queueScriptBlock(onSubmitStatementScript);
+        }
+        scriptLoader.loadScripts(0,
+            Function.createDelegate(this, Function.createCallback(this._scriptsLoadComplete, data)), null, null);
+    }
+    function Sys$WebForms$PageRequestManager$_scriptIncludesLoadFailed(scriptLoader, scriptElement, multipleCallbacks, data) {
+        data.scriptsFailed = { src: scriptElement.src, multipleCallbacks: multipleCallbacks };
+        this._scriptIncludesLoadComplete(scriptLoader, data);
+    }
+    function Sys$WebForms$PageRequestManager$_scriptsLoadComplete(scriptLoader, data) {
+        
+        
+        var response = data.executor;
+        if (window.__theFormPostData) {
+            window.__theFormPostData = "";
+        }
+        if (window.__theFormPostCollection) {
+            window.__theFormPostCollection = [];
+        }
+        if (window.WebForm_InitCallback) {
+            window.WebForm_InitCallback();
+        }
+        if (this._scrollPosition) {
+            if (window.scrollTo) {
+                window.scrollTo(this._scrollPosition.x, this._scrollPosition.y);
+            }
+            this._scrollPosition = null;
+        }
+        Sys.Application.endCreateComponents();
+        this._pageLoaded(false, data);
+        this._endPostBack(null, response, data);
+        if (this._controlIDToFocus) {
+            var focusTarget;
+            var oldContentEditableSetting;
+            if (Sys.Browser.agent === Sys.Browser.InternetExplorer) {
+                var targetControl = $get(this._controlIDToFocus);
+                focusTarget = targetControl;
+                if (targetControl && (!WebForm_CanFocus(targetControl))) {
+                    focusTarget = WebForm_FindFirstFocusableChild(targetControl);
+                }
+                if (focusTarget && (typeof(focusTarget.contentEditable) !== "undefined")) {
+                    oldContentEditableSetting = focusTarget.contentEditable;
+                    focusTarget.contentEditable = false;
+                }
+                else {
+                    focusTarget = null;
+                }
+            }
+            WebForm_AutoFocus(this._controlIDToFocus);
+            if (focusTarget) {
+                focusTarget.contentEditable = oldContentEditableSetting;
+            }
+            this._controlIDToFocus = null;
+        }
+    }
+    function Sys$WebForms$PageRequestManager$_splitNodeIntoArray(node) {
+        var str = node.content;
+        var arr = str.length ? str.split(',') : [];
+        return arr;
+    }
+    function Sys$WebForms$PageRequestManager$_uniqueIDToClientID(uniqueID) {
+        return uniqueID.replace(/\$/g, '_');
+    }
+    function Sys$WebForms$PageRequestManager$_updateControls(updatePanelIDs, asyncPostBackControlIDs, postBackControlIDs, asyncPostBackTimeout, version4) {
+        this._commitControls(
+            this._processUpdatePanelArrays(updatePanelIDs, asyncPostBackControlIDs, postBackControlIDs, version4),
+            asyncPostBackTimeout);
+    }
+    function Sys$WebForms$PageRequestManager$_updatePanel(updatePanelElement, rendering) {
+        for (var updatePanelID in this._scriptDisposes) {
+            if (this._elementContains(updatePanelElement, document.getElementById(updatePanelID))) {
+                var disposeScripts = this._scriptDisposes[updatePanelID];
+                for (var i = 0, l = disposeScripts.length; i < l; i++) {
+                    eval(disposeScripts[i]);
+                }
+                delete this._scriptDisposes[updatePanelID];
+            }
+        }
+        Sys.Application.disposeElement(updatePanelElement, true);
+        updatePanelElement.innerHTML = rendering;
+    }
+    function Sys$WebForms$PageRequestManager$_validPosition(position) {
+        return (typeof(position) !== "undefined") && (position !== null) && (position !== 0);
+    }
+Sys.WebForms.PageRequestManager.prototype = {
+    _get_eventHandlerList: Sys$WebForms$PageRequestManager$_get_eventHandlerList,
+    get_isInAsyncPostBack: Sys$WebForms$PageRequestManager$get_isInAsyncPostBack,
+    add_beginRequest: Sys$WebForms$PageRequestManager$add_beginRequest,
+    remove_beginRequest: Sys$WebForms$PageRequestManager$remove_beginRequest,
+    add_endRequest: Sys$WebForms$PageRequestManager$add_endRequest,
+    remove_endRequest: Sys$WebForms$PageRequestManager$remove_endRequest,
+    add_initializeRequest: Sys$WebForms$PageRequestManager$add_initializeRequest,
+    remove_initializeRequest: Sys$WebForms$PageRequestManager$remove_initializeRequest,
+    add_pageLoaded: Sys$WebForms$PageRequestManager$add_pageLoaded,
+    remove_pageLoaded: Sys$WebForms$PageRequestManager$remove_pageLoaded,
+    add_pageLoading: Sys$WebForms$PageRequestManager$add_pageLoading,
+    remove_pageLoading: Sys$WebForms$PageRequestManager$remove_pageLoading,
+    abortPostBack: Sys$WebForms$PageRequestManager$abortPostBack,
+    beginAsyncPostBack: Sys$WebForms$PageRequestManager$beginAsyncPostBack,
+    _cancelPendingCallbacks: Sys$WebForms$PageRequestManager$_cancelPendingCallbacks,
+    _commitControls: Sys$WebForms$PageRequestManager$_commitControls,
+    _createHiddenField: Sys$WebForms$PageRequestManager$_createHiddenField,
+    _createPageRequestManagerTimeoutError: Sys$WebForms$PageRequestManager$_createPageRequestManagerTimeoutError,
+    _createPageRequestManagerServerError: Sys$WebForms$PageRequestManager$_createPageRequestManagerServerError,
+    _createPageRequestManagerParserError: Sys$WebForms$PageRequestManager$_createPageRequestManagerParserError,
+    _createPanelID: Sys$WebForms$PageRequestManager$_createPanelID,
+    _createPostBackSettings: Sys$WebForms$PageRequestManager$_createPostBackSettings,
+    _convertToClientIDs: Sys$WebForms$PageRequestManager$_convertToClientIDs,
+    dispose: Sys$WebForms$PageRequestManager$dispose,
+    _doCallback: Sys$WebForms$PageRequestManager$_doCallback,
+    _doPostBack: Sys$WebForms$PageRequestManager$_doPostBack,
+    _doPostBackWithOptions: Sys$WebForms$PageRequestManager$_doPostBackWithOptions,
+    _elementContains: Sys$WebForms$PageRequestManager$_elementContains,
+    _endPostBack: Sys$WebForms$PageRequestManager$_endPostBack,
+    _ensureUniqueIds: Sys$WebForms$PageRequestManager$_ensureUniqueIds,
+    _findNearestElement: Sys$WebForms$PageRequestManager$_findNearestElement,
+    _findText: Sys$WebForms$PageRequestManager$_findText,
+    _fireDefaultButton: Sys$WebForms$PageRequestManager$_fireDefaultButton,
+    _getPageLoadedEventArgs: Sys$WebForms$PageRequestManager$_getPageLoadedEventArgs,
+    _getPageLoadingEventArgs: Sys$WebForms$PageRequestManager$_getPageLoadingEventArgs,
+    _getPostBackSettings: Sys$WebForms$PageRequestManager$_getPostBackSettings,
+    _getScrollPosition: Sys$WebForms$PageRequestManager$_getScrollPosition,
+    _initializeInternal: Sys$WebForms$PageRequestManager$_initializeInternal,
+    _matchesParentIDInList: Sys$WebForms$PageRequestManager$_matchesParentIDInList,
+    _onFormElementActive: Sys$WebForms$PageRequestManager$_onFormElementActive,
+    _onFormElementClick: Sys$WebForms$PageRequestManager$_onFormElementClick,
+    _onFormSubmit: Sys$WebForms$PageRequestManager$_onFormSubmit,
+    _onFormSubmitCompleted: Sys$WebForms$PageRequestManager$_onFormSubmitCompleted,
+    _onWindowUnload: Sys$WebForms$PageRequestManager$_onWindowUnload,
+    _pageLoaded: Sys$WebForms$PageRequestManager$_pageLoaded,
+    _pageLoadedInitialLoad: Sys$WebForms$PageRequestManager$_pageLoadedInitialLoad,
+    _parseDelta: Sys$WebForms$PageRequestManager$_parseDelta,
+    _processUpdatePanelArrays: Sys$WebForms$PageRequestManager$_processUpdatePanelArrays,
+    _queueScripts: Sys$WebForms$PageRequestManager$_queueScripts,
+    _registerDisposeScript: Sys$WebForms$PageRequestManager$_registerDisposeScript,
+    _scriptIncludesLoadComplete: Sys$WebForms$PageRequestManager$_scriptIncludesLoadComplete,
+    _scriptIncludesLoadFailed: Sys$WebForms$PageRequestManager$_scriptIncludesLoadFailed,
+    _scriptsLoadComplete: Sys$WebForms$PageRequestManager$_scriptsLoadComplete,
+    _splitNodeIntoArray: Sys$WebForms$PageRequestManager$_splitNodeIntoArray,
+    _uniqueIDToClientID: Sys$WebForms$PageRequestManager$_uniqueIDToClientID,
+    _updateControls: Sys$WebForms$PageRequestManager$_updateControls,
+    _updatePanel: Sys$WebForms$PageRequestManager$_updatePanel,
+    _validPosition: Sys$WebForms$PageRequestManager$_validPosition
+}
+Sys.WebForms.PageRequestManager.getInstance = function Sys$WebForms$PageRequestManager$getInstance() {
+    /// <summary locid="M:J#Sys.WebForms.PageRequestManager.getInstance" />
+    /// <returns type="Sys.WebForms.PageRequestManager"></returns>
+    if (arguments.length !== 0) throw Error.parameterCount();
+    var prm = Sys.WebForms.PageRequestManager._instance;
+    if (!prm) {
+        prm = Sys.WebForms.PageRequestManager._instance = new Sys.WebForms.PageRequestManager();
+    }
+    return prm;
+}
+Sys.WebForms.PageRequestManager._addArrayElement = function Sys$WebForms$PageRequestManager$_addArrayElement(arrayName) {
+    if (!window[arrayName]) {
+        window[arrayName] = new Array();
+    }
+    for (var i = 1, l = arguments.length; i < l; i++) {
+        Array.add(window[arrayName], arguments[i]);
+    }
+}
+Sys.WebForms.PageRequestManager._initialize = function Sys$WebForms$PageRequestManager$_initialize() {
+    var prm = Sys.WebForms.PageRequestManager.getInstance();
+    prm._initializeInternal.apply(prm, arguments);
+}
+Sys.WebForms.PageRequestManager.registerClass('Sys.WebForms.PageRequestManager');
+ 
+Sys.UI._UpdateProgress = function Sys$UI$_UpdateProgress(element) {
+    Sys.UI._UpdateProgress.initializeBase(this,[element]);
+    this._displayAfter = 500;
+    this._dynamicLayout = true;
+    this._associatedUpdatePanelId = null;
+    this._beginRequestHandlerDelegate = null;
+    this._startDelegate = null;
+    this._endRequestHandlerDelegate = null;
+    this._pageRequestManager = null;
+    this._timerCookie = null;
+}
+    function Sys$UI$_UpdateProgress$get_displayAfter() {
+        /// <value type="Number" locid="P:J#Sys.UI._UpdateProgress.displayAfter"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        return this._displayAfter;
+    }
+    function Sys$UI$_UpdateProgress$set_displayAfter(value) {
+        var e = Function._validateParams(arguments, [{name: "value", type: Number}]);
+        if (e) throw e;
+        this._displayAfter = value;
+    }
+    function Sys$UI$_UpdateProgress$get_dynamicLayout() {
+        /// <value type="Boolean" locid="P:J#Sys.UI._UpdateProgress.dynamicLayout"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        return this._dynamicLayout;
+    }
+    function Sys$UI$_UpdateProgress$set_dynamicLayout(value) {
+        var e = Function._validateParams(arguments, [{name: "value", type: Boolean}]);
+        if (e) throw e;
+        this._dynamicLayout = value;
+    }
+    function Sys$UI$_UpdateProgress$get_associatedUpdatePanelId() {
+        /// <value type="String" mayBeNull="true" locid="P:J#Sys.UI._UpdateProgress.associatedUpdatePanelId"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        return this._associatedUpdatePanelId;
+    }
+    function Sys$UI$_UpdateProgress$set_associatedUpdatePanelId(value) {
+        var e = Function._validateParams(arguments, [{name: "value", type: String, mayBeNull: true}]);
+        if (e) throw e;
+        this._associatedUpdatePanelId = value;
+    }
+    function Sys$UI$_UpdateProgress$get_role() {
+        /// <value type="String" locid="P:J#Sys.UI._UpdateProgress.role"></value>
+        if (arguments.length !== 0) throw Error.parameterCount();
+        return "status";
+    }
+    function Sys$UI$_UpdateProgress$_clearTimeout() {
+        if (this._timerCookie) {
+            window.clearTimeout(this._timerCookie);
+            this._timerCookie = null;
+        }
+    }
+    function Sys$UI$_UpdateProgress$_getUniqueID(clientID) {
+        var i = Array.indexOf(this._pageRequestManager._updatePanelClientIDs, clientID);
+        return i === -1 ? null : this._pageRequestManager._updatePanelIDs[i];
+    }
+    function Sys$UI$_UpdateProgress$_handleBeginRequest(sender, arg) {
+        var curElem = arg.get_postBackElement(),
+            showProgress = true,
+            upID = this._associatedUpdatePanelId;
+        if (this._associatedUpdatePanelId) {
+            var updating = arg.get_updatePanelsToUpdate();
+            if (updating && updating.length) {
+                showProgress = (Array.contains(updating, upID) || Array.contains(updating, this._getUniqueID(upID)))
+            }
+            else {
+                showProgress = false;
+            }
+        }
+        while (!showProgress && curElem) {
+            if (curElem.id && this._associatedUpdatePanelId === curElem.id) {
+                showProgress = true; 
+            }
+            curElem = curElem.parentNode; 
+        } 
+        if (showProgress) {
+            this._timerCookie = window.setTimeout(this._startDelegate, this._displayAfter);
+        }
+    }
+    function Sys$UI$_UpdateProgress$_startRequest() {
+        if (this._pageRequestManager.get_isInAsyncPostBack()) {
+            var element = this.get_element();
+            if (this._dynamicLayout) {
+                element.style.display = 'block';
+            }
+            else {
+                element.style.visibility = 'visible';
+            }
+            if (this.get_role() === "status") {
+                element.setAttribute("aria-hidden", "false");
+            }
+        }
+        this._timerCookie = null;
+    }
+    function Sys$UI$_UpdateProgress$_handleEndRequest(sender, arg) {
+        var element = this.get_element();
+        if (this._dynamicLayout) {
+            element.style.display = 'none';
+        }
+        else {
+            element.style.visibility = 'hidden';
+        }
+        if (this.get_role() === "status") {
+            element.setAttribute("aria-hidden", "true");
+        }
+        this._clearTimeout();
+    }
+    function Sys$UI$_UpdateProgress$dispose() {
+        if (this._beginRequestHandlerDelegate !== null) {
+            this._pageRequestManager.remove_beginRequest(this._beginRequestHandlerDelegate);
+            this._pageRequestManager.remove_endRequest(this._endRequestHandlerDelegate);
+            this._beginRequestHandlerDelegate = null;
+            this._endRequestHandlerDelegate = null;
+        }
+        this._clearTimeout();
+        Sys.UI._UpdateProgress.callBaseMethod(this,"dispose");
+    }
+    function Sys$UI$_UpdateProgress$initialize() {
+        Sys.UI._UpdateProgress.callBaseMethod(this, 'initialize');
+        if (this.get_role() === "status") {
+            this.get_element().setAttribute("aria-hidden", "true");
+        }
+    	this._beginRequestHandlerDelegate = Function.createDelegate(this, this._handleBeginRequest);
+    	this._endRequestHandlerDelegate = Function.createDelegate(this, this._handleEndRequest);
+    	this._startDelegate = Function.createDelegate(this, this._startRequest);
+    	if (Sys.WebForms && Sys.WebForms.PageRequestManager) {
+           this._pageRequestManager = Sys.WebForms.PageRequestManager.getInstance();
+    	}
+    	if (this._pageRequestManager !== null ) {
+    	    this._pageRequestManager.add_beginRequest(this._beginRequestHandlerDelegate);
+    	    this._pageRequestManager.add_endRequest(this._endRequestHandlerDelegate);
+    	}
+    }
+Sys.UI._UpdateProgress.prototype = {
+    get_displayAfter: Sys$UI$_UpdateProgress$get_displayAfter,
+    set_displayAfter: Sys$UI$_UpdateProgress$set_displayAfter,
+    get_dynamicLayout: Sys$UI$_UpdateProgress$get_dynamicLayout,
+    set_dynamicLayout: Sys$UI$_UpdateProgress$set_dynamicLayout,
+    get_associatedUpdatePanelId: Sys$UI$_UpdateProgress$get_associatedUpdatePanelId,
+    set_associatedUpdatePanelId: Sys$UI$_UpdateProgress$set_associatedUpdatePanelId,
+    get_role: Sys$UI$_UpdateProgress$get_role,
+    _clearTimeout: Sys$UI$_UpdateProgress$_clearTimeout,
+    _getUniqueID: Sys$UI$_UpdateProgress$_getUniqueID,
+    _handleBeginRequest: Sys$UI$_UpdateProgress$_handleBeginRequest,
+    _startRequest: Sys$UI$_UpdateProgress$_startRequest,
+    _handleEndRequest: Sys$UI$_UpdateProgress$_handleEndRequest,
+    dispose: Sys$UI$_UpdateProgress$dispose,
+    initialize: Sys$UI$_UpdateProgress$initialize
+}
+Sys.UI._UpdateProgress.registerClass('Sys.UI._UpdateProgress', Sys.UI.Control);
+

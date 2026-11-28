@@ -1,7 +1,9 @@
-﻿__cultureInfo.dateTimeFormat.Calendar.convert = {
-    // Adapted to Script from System.Globalization.UmAlQuraCalendar
+//-----------------------------------------------------------------------
+// Copyright (C) Microsoft Corporation. All rights reserved.
+//-----------------------------------------------------------------------
+Type._registerScript("Date.UmAlQuraCalendar.js", ["MicrosoftAjaxGlobalization.js"]);
+__cultureInfo.dateTimeFormat.Calendar.convert = {
     _yearInfo: [
-        // MonthLengthFlags, Gregorian Date
         [746, -2198707200000],
         [1769, -2168121600000],
         [3794, -2137449600000],
@@ -146,9 +148,6 @@
         var info = this._yearInfo[gyear],
             gdate = new Date(info[1]),
             monthLength = info[0];
-        // Date's ticks in javascript are always from the GMT time,
-        // but we are interested in the gregorian date in the same timezone,
-        // not what the gregorian date was at GMT time, so we adjust for the offset.
         gdate.setMinutes(gdate.getMinutes() + gdate.getTimezoneOffset());
         for (var i = 0; i < hmonth; i++) {
             days += 29 + (monthLength & 1);
@@ -158,27 +157,18 @@
         return gdate;
     },
     fromGregorian: function(gdate) {
-        // Date's ticks in javascript are always from the GMT time,
-        // but we are interested in the hijri date in the same timezone,
-        // not what the hijri date was at GMT time, so we adjust for the offset.
         var ticks = gdate - gdate.getTimezoneOffset() * 60000;
         if (ticks < this.minDate || ticks > this.maxDate) return null;
         var hyear = 0,
             hmonth = 1;
-        // find the earliest gregorian date in the array that is greater than or equal to the given date
         while (ticks > this._yearInfo[++hyear][1]) { }
         if (ticks !== this._yearInfo[hyear][1]) {
             hyear--;
         }
         var info = this._yearInfo[hyear],
-            // how many days has it been since the date we found in the array?
-            // 86400000 = ticks per day
             days = Math.floor((ticks - info[1]) / 86400000),
             monthLength = info[0];
-        hyear += 1318; // the Nth array entry corresponds to hijri year 1318+N
-        // now increment day/month based on the total days, considering
-        // how many days are in each month. We cannot run past the year
-        // mark since we would have found a different array entry in that case.
+        hyear += 1318; 
         var daysInMonth = 29 + (monthLength & 1);
         while (days >= daysInMonth) {
             days -= daysInMonth;
@@ -186,8 +176,6 @@
             daysInMonth = 29 + (monthLength & 1);
             hmonth++;
         }
-        // remaining days is less than is in one month, thus is the day of the month we landed on
-        // hmonth-1 because in javascript months are zero based, stay consistent with that.
         return [hyear, hmonth - 1, days + 1];
     }
 }

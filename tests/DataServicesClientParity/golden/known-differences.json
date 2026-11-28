@@ -1,0 +1,22 @@
+{
+  "$comment": "The cases where the port (golden/port.FLAVOR.json: what it observed against the recording's responses) does not observe what .NET Framework's client did (golden/cases.FLAVOR.json), and why. v5: Microsoft.Data.Services.Client 5.8.5 (the same sources); v4: .NET Framework 4.8's System.Data.Services.Client 4.0, which the port's facade stands for (its successor's behaviour, the 5.x client's). Observed: recorded on .NET Framework 4.8 and the port, 2026-11-28 (record.ps1).",
+  "v5": {
+    "EventCases.SendingRequest": "SendingRequest's RequestHeaders list Content-Length on a request with a body: .NET's HttpWebRequest keeps ContentLength among its headers, .NET Framework's apart (the HTTP stack's, not the client's: the requests sent are the same)."
+  },
+  "v4": {
+    "EventCases.Resolvers": "The case itself: 4.0 has no ResolveEntitySet (the port's case sets it: \"set Products\"); and the 5.x client asks ResolveName for the entity type only, 4.0 for the complex type (Address) too.",
+    "EventCases.SendingRequest": "The 5.x client sets Accept and Accept-Charset before SendingRequest (4.0 after it: the handler saw none, and an empty Accept); Content-Length as in v5 (.NET's HttpWebRequest).",
+    "QueryCases.ExecuteUri": "The case itself: 4.0 has no DataServiceContext() without a service root (the port's case has the line \"no base\").",
+    "ServiceReferenceCases.GeneratedContext": "Content-ID, as WriteCases.Concurrency (the generated service reference otherwise as on .NET Framework).",
+    "QueryCases.Projection": "A complex type's member in a projection ($select=Origin/City, OData V3): 4.0 throws NotSupportedException before any request, the 5.x client sends it (here, against the 4.0 recording, it reads a response that is not its: the last line).",
+    "QueryCases.QueryOptions": "The 5.x client writes $filter without 4.0's parentheses around each operand of and/or/not (Price gt 3M and not Discontinued); and a SelectMany's message is the 5.x one.",
+    "WriteCases.Collection": "The 5.x client (5.8.5's own assembly as well: cases.v5.json) throws NullReferenceException saving an AddObject/DeleteObject made beside a DataServiceCollection of TrackingMode.None; 4.0 saves.",
+    "WriteCases.Concurrency": "4.0 adds a Content-ID header of its own (the change's number) to each operation's response Headers outside a batch; the 5.x client does not. Not on the wire: neither client sends it, the service does not return it.",
+    "WriteCases.Delete": "Content-ID, as WriteCases.Concurrency.",
+    "WriteCases.Insert": "Content-ID, as WriteCases.Concurrency.",
+    "WriteCases.Links": "Content-ID, as WriteCases.Concurrency.",
+    "WriteCases.PostTunneling": "Content-ID, as WriteCases.Concurrency.",
+    "WriteCases.Settings": "A property the client type does not have (IgnoreMissingProperties false): the 5.x client's message is ODataLib's (\"The property 'Price' does not exist on type...\"), 4.0's its own (\"The closed type ... does not have a corresponding Price settable property\"); both InvalidOperationException.",
+    "WriteCases.Update": "Content-ID, as WriteCases.Concurrency."
+  }
+}

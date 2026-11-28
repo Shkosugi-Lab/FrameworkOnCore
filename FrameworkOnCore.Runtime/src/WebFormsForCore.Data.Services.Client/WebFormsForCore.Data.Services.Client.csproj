@@ -1,0 +1,105 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <!-- The WCF Data Services client (Microsoft.Data.Services.Client, the OData V1-V3 client of the package of that name) from
+         OData .NET's maintenance-5.x branch (github.com/OData/odata.net, WCFDataService/Client, MIT: LICENSE-odata.net.txt;
+         5.8.0's source with 5.8.3's fix), built for .NET 10 the way its .NET Framework 4.0 assembly was (ASTORIA_CLIENT
+         without PORTABLELIB: the synchronous API, Execute, SaveChanges, Timeout, over HttpWebRequest), not the way its
+         portable and netstandard1.1 assemblies were (asynchronous only: what NuGet gives a .NET 10 project from the
+         package Microsoft.Data.Services.Client, without the members .NET Framework applications and their DLLs call).
+
+         ODataLib, EdmLib and System.Spatial are the packages' own (Microsoft.Data.OData, Microsoft.Data.Edm,
+         System.Spatial 5.8.5, netstandard1.1): they run on .NET 10 as they are.
+
+         .NET Framework's own System.Data.Services.Client (4.0.0.0, WCF Data Services 4.0, OData V1-V2), whose source
+         Microsoft did not publish, is the facade beside this project (Facade/): its types forwarded here, the 5.x client
+         being the 4.0 one's successor with the same namespaces and types (an application moved from one to the other by
+         its reference only). -->
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <ImplicitUsings>disable</ImplicitUsings>
+        <Nullable>disable</Nullable>
+        <LangVersion>13</LangVersion>
+        <EnableDefaultEmbeddedResourceItems>false</EnableDefaultEmbeddedResourceItems>
+        <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+        <!-- ASTORIA_CLIENT: the client's build of the sources (as System.Data.Services.Client.csproj). -->
+        <DefineConstants>$(DefineConstants);TRACE;ASTORIA_CLIENT;WebFormsForCore</DefineConstants>
+        <!-- SYSLIB0014: HttpWebRequest and WebRequest, the client's HTTP stack as on .NET Framework (DataServiceContext's
+             SendingRequest gives the application the HttpWebRequest). SYSLIB0003, SYSLIB0051: CAS and the serialization
+             constructors of the exceptions, as the sources have them. CS0618, CS0672: the sources' own obsolete members. -->
+        <NoWarn>$(NoWarn);1591;CS0618;CS0672;CS1574;CS1584;CS1658;CS1580;CS0419;SYSLIB0003;SYSLIB0011;SYSLIB0014;SYSLIB0050;SYSLIB0051</NoWarn>
+        <RootNamespace>System.Data.Services.Client</RootNamespace>
+        <AssemblyName>Microsoft.Data.Services.Client</AssemblyName>
+        <!-- The last 5.x package's version (5.8.5): on .NET a reference binds to its version or a higher one, so every 5.x
+             reference (Microsoft.WindowsAzure.Storage's to 5.8.x) loads this assembly. -->
+        <AssemblyVersion>5.8.5.0</AssemblyVersion>
+        <FileVersion>5.8.5.0</FileVersion>
+        <InformationalVersion>5.8.5 (FrameworkOnCore's port of OData .NET maintenance-5.x)</InformationalVersion>
+        <Company>Microsoft Corporation</Company>
+        <Product>OData .NET Libraries</Product>
+        <Copyright>Copyright (c) Microsoft Corporation</Copyright>
+        <SignAssembly>True</SignAssembly>
+        <AssemblyOriginatorKeyFile>..\SigningKey\WebFormsForCore.snk</AssemblyOriginatorKeyFile>
+        <PackageId>FrameworkOnCore.Data.Services.Client</PackageId>
+        <Title>FrameworkOnCore.Data.Services.Client</Title>
+        <Authors>FrameworkOnCore</Authors>
+        <Description>The WCF Data Services client (Microsoft.Data.Services.Client 5.x and .NET Framework's System.Data.Services.Client) on .NET 10, with the synchronous API of its .NET Framework build, for FrameworkOnCore</Description>
+        <PackageLicenseExpression>MIT</PackageLicenseExpression>
+        <PackageProjectUrl>https://github.com/OData/odata.net/tree/maintenance-5.x</PackageProjectUrl>
+        <PackageTags>WCF Data Services;OData;System.Data.Services.Client;NET 10</PackageTags>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <None Include="LICENSE-odata.net.txt" Pack="true" PackagePath="\" />
+        <None Include="System.Data.Services.Client.txt" />
+        <Compile Remove="Facade\**" />
+        <None Remove="Facade\**" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <!-- 5.8.5: the last one (5.8.4 fixed CVE-2018-8269, a denial of service in ODataLib's reading). -->
+        <PackageReference Include="Microsoft.Data.OData" Version="5.8.5" />
+    </ItemGroup>
+
+    <!-- The resources from the sources' text file, as the original project's BeforeBuild made them (GenerateResource), under
+         the name the sources' TextRes reads (System.Data.Services.Client.resources). -->
+    <Target Name="FocGenerateTextResources" BeforeTargets="PrepareForBuild" Inputs="System.Data.Services.Client.txt" Outputs="$(IntermediateOutputPath)System.Data.Services.Client.resources">
+        <MakeDir Directories="$(IntermediateOutputPath)" />
+        <GenerateResource Sources="System.Data.Services.Client.txt" OutputResources="$(IntermediateOutputPath)System.Data.Services.Client.resources" ExecuteAsTool="false" />
+    </Target>
+    <ItemGroup>
+        <EmbeddedResource Include="$(IntermediateOutputPath)System.Data.Services.Client.resources" LogicalName="System.Data.Services.Client.resources" WithCulture="false" Type="Non-Resx" />
+    </ItemGroup>
+
+    <!-- System.Data.Services.Client, the facade of .NET Framework's assembly's identity (Facade/, which references this
+         project: built after it, by the solutions that have both), packed in this package: an application referencing
+         either assembly takes this package. -->
+    <PropertyGroup>
+        <TargetsForTfmSpecificBuildOutput>$(TargetsForTfmSpecificBuildOutput);FocPackFacade</TargetsForTfmSpecificBuildOutput>
+    </PropertyGroup>
+    <Target Name="FocPackFacade">
+        <MSBuild Projects="Facade\WebFormsForCore.Data.Services.Client.Facade.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration);TargetFramework=$(TargetFramework)">
+            <Output TaskParameter="TargetOutputs" ItemName="FocFacadeAssembly" />
+        </MSBuild>
+        <Error Condition="!Exists('@(FocFacadeAssembly)')" Text="The System.Data.Services.Client facade is not built (@(FocFacadeAssembly)): build Facade\WebFormsForCore.Data.Services.Client.Facade.csproj before packing." />
+        <ItemGroup>
+            <BuildOutputInPackage Include="@(FocFacadeAssembly)" />
+        </ItemGroup>
+    </Target>
+
+    <!-- Without DEBUG in every configuration, as the package's assembly was built (as System.Data.Linq's port): the sources'
+         Debug.Assert are checks of their development, some not true on .NET (ODataRequestMessageWrapper.ValidateHeaders
+         counts the HttpWebRequest's headers against the ones SendingRequest saw, and .NET's HttpWebRequest has
+         Content-Length among its headers once ContentLength is set), and on .NET a failed Debug.Assert ends the process.
+         Found by the parity cases (tests/DataServicesClientParity, EventCases.SendingRequest). -->
+    <Target Name="FocWithoutDebugConstant" BeforeTargets="CoreCompile">
+        <PropertyGroup>
+            <DefineConstants>$([System.Text.RegularExpressions.Regex]::Replace(';$(DefineConstants);', ';DEBUG;', ';').Trim(';'))</DefineConstants>
+        </PropertyGroup>
+    </Target>
+
+    <Import Project="..\..\lib\WebFormsForCore.Build\netstandard2.0\FakeStrongName.targets" />
+    <PropertyGroup>
+        <!-- Microsoft's key of the package's assemblies (31bf3856ad364e35), Microsoft.Data.Services.Client's identity. -->
+        <StrongNamePublicKey>0024000004800000940000000602000000240000525341310004000001000100b5fc90e7027f67871e773a8fde8938c81dd402ba65b9201d60593e96c492651e889cc13f1415ebb53fac1131ae0bd333c5ee6021672d9718ea31a8aebd0da0072f25d87dba6fc90ffd598ed4da35e44c398c454307e8e33b8426143daec9f596836f97c8f74750e5975c64e2189f45def46b2a2b1247adc3652bf5c308055da9</StrongNamePublicKey>
+        <StrongNamePublicKeyToken>31bf3856ad364e35</StrongNamePublicKeyToken>
+    </PropertyGroup>
+</Project>

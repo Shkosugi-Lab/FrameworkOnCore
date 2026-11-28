@@ -48,6 +48,16 @@
     // System.Data.SqlClient from NuGet refuses |DataDirectory| in AttachDBFilename: FrameworkOnCore's expands it, as .NET
     // Framework's did (the same source, maintenance-packages' 4.9.0; its assembly over the package's Entity Framework brings).
     "System.Data.SqlClient": [ "FrameworkOnCore.Data.SqlClient", "$frameworkoncore" ],
+    // The WCF Data Services client 5.x: its .NET 10 asset (netstandard1.1) is the portable one, asynchronous only, without
+    // the Execute, SaveChanges and Timeout that .NET Framework's assembly has and applications and their DLLs call
+    // (Microsoft.WindowsAzure.Storage's table client). FrameworkOnCore's is the same source (OData .NET maintenance-5.x)
+    // built as the .NET Framework one, Microsoft.Data.Services.Client 5.8.5.0. ODataLib, EdmLib and System.Spatial run on
+    // .NET 10 as they are (netstandard1.1): to 5.8.5, the version the port depends on (a project's own older reference
+    // would be a downgrade, NU1605; 5.8.4 fixed ODataLib's CVE-2018-8269).
+    "Microsoft.Data.Services.Client": [ "FrameworkOnCore.Data.Services.Client", "$frameworkoncore" ],
+    "Microsoft.Data.OData": [ "Microsoft.Data.OData", "5.8.5" ],
+    "Microsoft.Data.Edm": [ "Microsoft.Data.Edm", "5.8.5" ],
+    "System.Spatial": [ "System.Spatial", "5.8.5" ],
     "Newtonsoft.Json": [ "Newtonsoft.Json", "13.0.4" ],
     // Before 1.0.116 the native SQLite.Interop.dll is Windows only (x86/x64 folders). 1.0.119 has .NET's
     // runtimes (win, linux-x64, osx-x64); 2.x ships no native library.
@@ -79,6 +89,9 @@
     "System.Data.Linq": [ "FrameworkOnCore.Data.Linq", "$frameworkoncore" ],
     "System.Web.DataVisualization": [ "FrameworkOnCore.Web.DataVisualization", "$frameworkoncore" ],
     "System.Web.Mobile": [ "FrameworkOnCore.Web.Mobile", "$frameworkoncore" ],
+    // WCF Data Services 4.0's client: FrameworkOnCore's package has its facade (System.Data.Services.Client 4.0.0.0, its
+    // types forwarded to the port of the 5.x client, their successor).
+    "System.Data.Services.Client": [ "FrameworkOnCore.Data.Services.Client", "$frameworkoncore" ],
     "System.Web.Abstractions": [ "FrameworkOnCore.Web", "$frameworkoncore" ],
     "System.Web.Routing": [ "FrameworkOnCore.Web", "$frameworkoncore" ],
     "System.Configuration": [ "FrameworkOnCore.Configuration", "$frameworkoncore" ],
@@ -117,9 +130,9 @@
   },
 
   "$comment_noAnswer": "Assemblies .NET has no counterpart for (reported; the code using them is stubbed; left out of web.config's page compilation, where loading them fails every page). Designers' (System.Design, System.Web.Extensions.Design: Visual Studio's) the desktop's (System.Windows.Forms: Windows desktop applications', not a web application's). Also the ported framework assemblies the user chose not to use (frameworkReferenceOptions).",
-  "noAnswer": [ "System.Data.Services.Client", "System.Design", "System.Web.Extensions.Design", "System.Windows.Forms" ],
+  "noAnswer": [ "System.Design", "System.Web.Extensions.Design", "System.Windows.Forms" ],
   "$comment_frameworkReferenceOptions": "Framework references that are the user's choice: assembly -> the option that turns its frameworkReferences entry on. Not chosen, the assembly has no answer (noAnswer).",
-  "frameworkReferenceOptions": { "System.Data.Linq": "linq-to-sql:port", "System.Web.DataVisualization": "charts:port", "System.Web.Mobile": "mobile-controls:port", "System.ServiceModel.Activation": "wcf-server:corewcf" },
+  "frameworkReferenceOptions": { "System.Data.Linq": "linq-to-sql:port", "System.Web.DataVisualization": "charts:port", "System.Web.Mobile": "mobile-controls:port", "System.ServiceModel.Activation": "wcf-server:corewcf", "System.Data.Services.Client": "wcf-data-services-client:port" },
   "$comment_portOptions": "FrameworkOnCore's ports of packages .NET has, behaving as .NET Framework's: the user's choice (option). Not chosen, wherever these rules give the port (webPackages, replacedPackages, frameworkReferences, sourcePackages), .NET's package (otherwise) instead.",
   "portOptions": {
     "FrameworkOnCore.Data.SqlClient": { "option": "sql-client:port", "otherwise": [ "System.Data.SqlClient", "4.9.0" ] }

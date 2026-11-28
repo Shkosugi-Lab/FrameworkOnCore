@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The WCF Data Services client's cases, compiled for net48 against Microsoft.Data.Services.Client 5.8.5 (the package's
+       .NET Framework assembly: the old, record.ps1 writes the v5 goldens from it) and for net10.0 against the port (the
+       new: FrameworkOnCore.Tests replays the goldens' responses to it and compares, DataServicesClientParityTests).
+       V4\ compiles the same cases (less V3Cases) against .NET Framework 4.8's own System.Data.Services.Client 4.0 (the v4
+       goldens); Service\ is the service they are recorded against. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>net48;net10.0</TargetFrameworks>
+    <LangVersion>9</LangVersion>
+    <Prefer32Bit>false</Prefer32Bit>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <RootNamespace>FrameworkOnCore.DataServicesClientParity</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <!-- SYSLIB0014: WebRequest, the client's own HTTP stack (and the recorder's reset). -->
+    <NoWarn>$(NoWarn);SYSLIB0014;CS0618</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Remove="V4\**;Service\**" />
+    <None Remove="golden\**;V4\**;Service\**" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.Data.Services.Client" Version="5.8.5" />
+    <Reference Include="System.Xml.Linq" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+    <ProjectReference Include="..\..\FrameworkOnCore.Runtime\src\WebFormsForCore.Data.Services.Client\WebFormsForCore.Data.Services.Client.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Parity.Core\Parity.Core.csproj" />
+  </ItemGroup>
+</Project>

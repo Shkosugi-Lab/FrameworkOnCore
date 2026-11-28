@@ -51,6 +51,7 @@ dotnet test tests\SqlClientTests
 | System.Drawing の新旧比較 | `Drawing/DrawingParityTests`(1,621) | `tests/DrawingParity/golden`(.NET Framework 4.8)。Linux は `known-differences.json` の理由つきの差 |
 | モバイル コントロール | `Mobile/MobileParityTests`(1,500) | `tests/MobileParity/golden` |
 | グラフ(Chart) | `DataVisualization/DataVisualizationParityTests`(1,044) | `tests/DataVisualizationParity/golden` |
+| WCF Data Services のクライアント | `DataServices/DataServicesClientParityTests`(62。サービスは要らない: 記録した応答を返す) | `tests/DataServicesClientParity/golden`(5.8.5 と 4.0 のクライアント)。4.0 との差は `known-differences.json` の理由つき |
 | LINQ to SQL | `DataLinq/DataLinqParityTests`(57)、`DataLinqSqlGoldenTests`(生成する SQL)、`DataLinqDatabaseTests`・`Types`・`Context`・`Mapping`(計 26) | `tests/DataLinqParity/golden`、`DataLinq/golden/dlinq-sql.golden.json` |
 | 変換器の書き換え | `RewriteTests`、`RewriteCompilesTests`(書き換えた結果がコンパイルできるか)、`StubCausesTests`、`SourceEncodingTests`(Shift_JIS)、`FloatingTextTests`、`EndInCatchTests`、`ProjectConverterTests`、`ProjectFileTests`、`PackageRaisesTests`、`AssemblyRetargeterTests`、`BuildFixer*`、`BuildConfigurationTests`、`DllBindingTests`、`FrameworkAssetsFlowTests`、`OriginalBuild*`、`DeployWriterTests`、`HostProgramTests`、`IisFeaturesTests`、`WcfServicesTests`、`PathsTests`、`FileTreesTests`、`NodeSetupTests`、`RuntimeSetupTests`、`ProcessOutputTests` | 不変条件、手で書いた期待値 |
 | アナライザー | `WindowsPathAnalyzerTests`、`AsyncDelegateAnalyzerTests`、`SpanInExpressionAnalyzerTests` | コーパスで見つかった形 |
@@ -83,6 +84,7 @@ FrameworkOnCore の System.Web をソースからビルドして内部の型を�
 | `tests/DrawingParity/golden` | DrawingParityTests | `.\tests\DrawingParity\record.ps1` | .NET Framework 4.8 |
 | `tests/MobileParity/golden` | MobileParityTests | `.\tests\MobileParity\record.ps1` | 同上 |
 | `tests/DataVisualizationParity/golden` | DataVisualizationParityTests | `.\tests\DataVisualizationParity\record.ps1` | 同上 |
+| `tests/DataServicesClientParity/golden` | DataServicesClientParityTests | `.\tests\DataServicesClientParity\record.ps1` | 同上、管理者(サービスが HTTP.sys に localhost:5151 を登録する) |
 | `tests/DataLinqParity/golden` | DataLinqParityTests | `.\tests\DataLinqParity\record.ps1` | 同上、SQL Server Express |
 | `tests/FrameworkOnCore.Tests/DataLinq/golden/dlinq-sql.golden.json` | DataLinqSqlGoldenTests | `.\tests\FrameworkOnCore.Tests\DataLinq\golden\record.ps1` | 同上 |
 | `tests/RuntimeUnitTests/Security/iis-golden/iis.json` | AttackTests | `powershell -ExecutionPolicy Bypass -File tests/RuntimeUnitTests/Security/iis-golden/record.ps1` | 管理者、IIS 10、URL Rewrite 2.1 |

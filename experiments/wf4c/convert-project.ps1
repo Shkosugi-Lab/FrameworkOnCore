@@ -63,6 +63,7 @@ $frameworkReferences = @{
     'System.Data.Linq'               = @('FrameworkOnCore.Data.Linq', $FrameworkOnCoreVersion)
     'System.Web.DataVisualization'   = @('FrameworkOnCore.Web.DataVisualization', $FrameworkOnCoreVersion)
     'System.Web.Mobile'              = @('FrameworkOnCore.Web.Mobile', $FrameworkOnCoreVersion)
+    'System.Data.Services.Client'    = @('FrameworkOnCore.Data.Services.Client', $FrameworkOnCoreVersion)
     'System.Runtime.Caching'         = @('System.Runtime.Caching', '10.0.0')
     'System.DirectoryServices'       = @('System.DirectoryServices', '10.0.0')
     'System.DirectoryServices.AccountManagement' = @('System.DirectoryServices.AccountManagement', '10.0.0')
@@ -70,7 +71,7 @@ $frameworkReferences = @{
     'System.ServiceModel'            = @('System.ServiceModel.Http', '10.0.652802')
     'System.ServiceModel.Web'        = @('System.ServiceModel.Http', '10.0.652802')
 }
-$noAnswer = @('System.Data.Services.Client', 'System.Design')
+$noAnswer = @('System.Design')
 
 # What .NET Framework had in its own assemblies (System.Data, System, System.Security, ...) and .NET
 # ships as packages: added when the project's sources use it (a namespace or a type name).

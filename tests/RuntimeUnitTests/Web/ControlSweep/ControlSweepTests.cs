@@ -157,8 +157,8 @@ public sealed class ControlSweepTests : IClassFixture<ControlSweepTests.Server>
                 var expected = goldenCase.States.ContainsKey(state) ? golden.State(sweepCase.Name, state) : new[] { "(no such request)" };
                 var actual = states.TryGetValue(state, out var lines) ? lines : new[] { "(no such request)" };
                 var rules = known.Where(k => k.Applies(sweepCase.Name, state)).ToList();
-                var expectedKept = expected.Where(l => !rules.Any(r => r.Masks(l))).ToList();
-                var actualKept = actual.Where(l => !rules.Any(r => r.Masks(l))).ToList();
+                var expectedKept = expected.Where(l => !rules.Any(r => r.Masks(l))).Select(l => rules.Aggregate(l, (line, r) => r.Rewrite(line))).ToList();
+                var actualKept = actual.Where(l => !rules.Any(r => r.Masks(l))).Select(l => rules.Aggregate(l, (line, r) => r.Rewrite(line))).ToList();
                 if (expectedKept.SequenceEqual(actualKept)) { foreach (var rule in rules) rule.Used = true; continue; }
                 differing++;
                 report.Append("## ").Append(sweepCase.Name).Append(" [").Append(state).Append("] (").Append(sweepCase.Page).Append(")\n");
@@ -245,13 +245,20 @@ public sealed class ControlSweepTests : IClassFixture<ControlSweepTests.Server>
         public string Case { get; set; }
         public string State { get; set; }
         public string Line { get; set; }
+        /// <summary>The matched part written so on both sides (the rest of the line still compared), instead of the line left out.</summary>
+        public string Replace { get; set; }
+        /// <summary>"linux", "windows": only there (the platform's own data); else everywhere.</summary>
+        public string Platform { get; set; }
         public string Reason { get; set; }
         internal bool Used;
 
         public bool Applies(string name, string state) =>
+            (Platform == null || (Platform == "linux" ? OperatingSystem.IsLinux() : Platform == "windows" && OperatingSystem.IsWindows())) &&
             (Case == null || Regex.IsMatch(name, Case)) && (State == null || Regex.IsMatch(state, State));
 
-        public bool Masks(string line) => Regex.IsMatch(line, Line);
+        public bool Masks(string line) => Replace == null && Regex.IsMatch(line, Line);
+
+        public string Rewrite(string line) => Replace == null ? line : Regex.Replace(line, Line, Replace);
 
         public static List<KnownDifference> For(string control)
         {

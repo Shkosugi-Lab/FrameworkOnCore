@@ -95,7 +95,7 @@ DataTable の式の Convert(..., 'System.String')(FOC1107)。カタログの部�
 - (対応済み: 上の「移植済み」の double・float の文字列化。wt の ¥23 と ¥22 は一致するようになった。2026-10-19)
 - デザイナー(System.Design、`ControlDesigner` など)。Visual Studio のデザイン時だけのもの。
 - 文字列のハッシュ値のランダム化。.NET はプロセスごとに `string.GetHashCode` を変える(.NET Framework は変えない)ため、Hashtable の列挙順が違う。
-  StateBag(項目が多いと Hashtable)が保存する ViewState の項目の並び、WebPartManager.AvailableTransformers の並び。Cache の 1 回の削除で呼ばれるコールバック(項目自身のものと、依存する項目のもの)の順番も、委譲のハッシュ値の作り方が違うので入れ替わる(IIS は依存する項目が先。どれが・いつ・なぜ消えたかは同じ。2026-11-28)。中身は同じ(コントロールの比較で見つけた。2026-10-11)。
+  StateBag(項目が多いと Hashtable)が保存する ViewState の項目の並び、WebPartManager.AvailableTransformers の並び。Cache の 1 回の削除で呼ばれるコールバック(項目自身のものと、依存する項目のもの)の順番も、委譲のハッシュ値の作り方が違うので入れ替わる(IIS は依存する項目が先。どれが・いつ・なぜ消えたかは同じ。2026-11-28)。Linux(inotify)はフォルダーの中の項目の追加・削除を、そのフォルダー自身の変更として知らせない(Windows は知らせる): フォルダーへの CacheDependency が切れなかった。移植版が Windows と同じく知らせる(2026-11-28、済)。中身は同じ(コントロールの比較で見つけた。2026-10-11)。
 - `ServicePointManager.SecurityProtocol` の既定。.NET Framework は `<httpRuntime targetFramework>` が 4.6 より前(wt の 4.5.2)だと SSL 3.0 / TLS 1.0 で、
   TLS 1.2 だけのサーバー(PayPal)に繋がらない。.NET はシステムの既定(TLS 1.2/1.3)。古い既定に合わせることはしない(既知の差。2026-10-31、wt の PayPal。
   2026-11-03 の nop の PayPal IPN・PDT のハンドラーも同じ: 元は 500、変換後は PayPal が答える)。

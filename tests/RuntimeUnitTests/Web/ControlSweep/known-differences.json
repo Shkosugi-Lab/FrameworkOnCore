@@ -14,5 +14,17 @@
     "case": "FormatString=\\{bad$",
     "line": "^((error|detail) = |DataBind -> System\\.FormatException: )",
     "reason": "An invalid composite format's FormatException is .NET's String.Format's: .NET adds where it failed (\"Failure to parse near offset 1. Expected an ASCII digit.\"). The runtime's wording; the status (500) and the rest of the page are still compared."
+  },
+  {
+    "platform": "linux",
+    "line": " (?=[AP]M)",
+    "replace": " ",
+    "reason": "Linux's culture data (ICU) where the test's host has no culture profile: ICU's en-US writes a negative currency \"-$2.00\" (.NET Framework's and NLS's \"($2.00)\") and a narrow no-break space (U+202F) before AM/PM. A converted application on Linux has the original server's culture data (its culture profile: ICU data built from it; the corpus' LocaleProbe and BclProbe on Linux); the test's host does not build them. Only the characters are made the same: the rest of the line is compared."
+  },
+  {
+    "platform": "linux",
+    "line": "-\\$([0-9][0-9.,]*)",
+    "replace": "($$$1)",
+    "reason": "Linux's culture data (ICU) where the test's host has no culture profile: ICU's en-US writes a negative currency \"-$2.00\" (.NET Framework's and NLS's \"($2.00)\") and a narrow no-break space (U+202F) before AM/PM. A converted application on Linux has the original server's culture data (its culture profile: ICU data built from it; the corpus' LocaleProbe and BclProbe on Linux); the test's host does not build them. Only the characters are made the same: the rest of the line is compared."
   }
 ]

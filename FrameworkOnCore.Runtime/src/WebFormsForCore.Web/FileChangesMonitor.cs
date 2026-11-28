@@ -539,6 +539,26 @@ namespace System.Web {
         void ForwardManagedNotification(FileAction action, string fileName) {
             long ticks = DateTime.UtcNow.ToFileTimeUtc();
             OnFileChange(action, fileName, ticks);
+            ForwardContainingDirectory(action, fileName, ticks);
+        }
+
+        // A file added to, removed from or renamed in a folder changes the folder (its last write time): Windows' notification
+        // (ReadDirectoryChangesW) has the folder modified too, and a CacheDependency on the folder (App_Data\Uploads), a
+        // monitor of the folder's name, sees it. inotify (Linux) and FSEvents have the file only: the folder's dependency was
+        // never changed (LifetimeTests: "cache: dependencies" on Linux). The folder's change is told as Windows tells it.
+        void ForwardContainingDirectory(FileAction action, string fileName, long ticks) {
+            if (OperatingSystem.IsWindows() || String.IsNullOrEmpty(fileName)) {
+                return;
+            }
+
+            if (action != FileAction.Added && action != FileAction.Removed && action != FileAction.RenamedOldName && action != FileAction.RenamedNewName) {
+                return;
+            }
+
+            int separator = fileName.LastIndexOf(Path.DirectorySeparatorChar);
+            if (separator > 0) {
+                OnFileChange(FileAction.Modified, fileName.Substring(0, separator), ticks);
+            }
         }
 
         void OnManagedFileSystemCreated(object sender, FileSystemEventArgs e) {
@@ -587,10 +607,12 @@ namespace System.Web {
             long ticks = DateTime.UtcNow.ToFileTimeUtc();
             if (!String.IsNullOrEmpty(e.OldName)) {
                 OnFileChange(FileAction.RenamedOldName, e.OldName, ticks);
+                ForwardContainingDirectory(FileAction.RenamedOldName, e.OldName, ticks);
             }
 
             if (!String.IsNullOrEmpty(e.Name)) {
                 OnFileChange(FileAction.RenamedNewName, e.Name, ticks);
+                ForwardContainingDirectory(FileAction.RenamedNewName, e.Name, ticks);
             }
         }
 

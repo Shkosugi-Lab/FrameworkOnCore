@@ -847,14 +847,23 @@ namespace System.Web.Hosting
             //WOS 1400290: CantUnloadAppDomainException in ISAPI mode, wait until HostingEnvironment.ShutdownThisAppDomainOnce completes
             _shutdownInProgress = false;
 
-            HttpRuntime.ShutdownAppDomainWithStackTrace(ApplicationShutdownReason.HostingEnvironment,
+            var releasing = HttpRuntime.ShutdownAppDomainWithStackTrace(ApplicationShutdownReason.HostingEnvironment,
                                                         SR.GetString(SR.Hosting_Env_Restart),
                                                         _shutDownStack);
 #if !NETFRAMEWORK
             // The application is shut down: its AppDomain would be unloaded now, and the next request
-            // would start it again. In .NET's default AssemblyLoadContext, the process restarts.
+            // would start it again. In .NET's default AssemblyLoadContext, the process restarts: when
+            // HttpRuntime has released the application (ReleaseResourcesAndUnloadAppDomain: its
+            // requests drained, the cache disposed - InProc's Session_End -, Application_End), as
+            // .NET Framework unloads the AppDomain after them. The process restarted here at once,
+            // before that release ran: no Application_End, no Session_End (seen on IIS 10 for every
+            // restart, the idle timeout and the host's stop: LifetimeTests). A release that does not
+            // come (it was not queued, or a request that does not end holds it) restarts it anyway.
             if (AssemblyLoadContext.GetLoadContext(typeof(HostingEnvironment).Assembly) == AssemblyLoadContext.Default)
-                ProcessRestart.Request(HostingEnvironment.ShutdownReason.ToString());
+            {
+                if (!releasing) ProcessRestart.Request(HostingEnvironment.ShutdownReason.ToString());
+                else ProcessRestart.RequestAfter(TimeSpan.FromSeconds(10), HostingEnvironment.ShutdownReason.ToString());
+            }
 #endif
         }
 

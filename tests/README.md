@@ -88,6 +88,7 @@ FrameworkOnCore の System.Web をソースからビルドして内部の型を�
 | `tests/DataLinqParity/golden` | DataLinqParityTests | `.\tests\DataLinqParity\record.ps1` | 同上、SQL Server Express |
 | `tests/FrameworkOnCore.Tests/DataLinq/golden/dlinq-sql.golden.json` | DataLinqSqlGoldenTests | `.\tests\FrameworkOnCore.Tests\DataLinq\golden\record.ps1` | 同上 |
 | `tests/RuntimeUnitTests/Security/iis-golden/iis.json` | AttackTests | `powershell -ExecutionPolicy Bypass -File tests/RuntimeUnitTests/Security/iis-golden/record.ps1` | 管理者、IIS 10、URL Rewrite 2.1 |
+| `tests/RuntimeUnitTests/Stress/Lifetime/iis-golden/lifetime.json` | LifetimeTests(セッションのロック・キャッシュ・出力キャッシュの同時の要求、Application_Start/End、要求の途中の再起動、停止の手順、アイドル タイムアウト。約 12 分) | `powershell -ExecutionPolicy Bypass -File tests/RuntimeUnitTests/Stress/Lifetime/iis-golden/record.ps1`(`-Check` で記録と比べるだけ。約 15 分) | 管理者、IIS 10 |
 | `tests/RuntimeUnitTests/Security/golden/net48.json` | Security の各テスト | `golden/Program.cs` の先頭のコメント(Recorder.csproj をビルドして実行) | .NET Framework 4.8、テストと同じユーザー(DPAPI) |
 | `tests/RuntimeUnitTests/Fuzz/golden/*.txt.gz` | FuzzTests | `Fuzz/golden/Program.cs` の先頭のコメント | .NET Framework 4.8 |
 | `tests/RuntimeUnitTests/RoundTrip/golden/*.txt.gz` | RoundTripTests | `RoundTrip/golden/Program.cs` の先頭のコメント(逆向きの `verify` も) | .NET Framework 4.8 |

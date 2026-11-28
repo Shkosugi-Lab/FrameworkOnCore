@@ -23,6 +23,21 @@ namespace System.Web.Hosting
 
 		static int requested;
 
+		/// <summary>Set when HttpRuntime has released the application (its Dispose: the cache, Application_End), before the
+		/// process restarts or the host's stop goes on.</summary>
+		internal static readonly ManualResetEventSlim Released = new ManualResetEventSlim();
+
+		/// <summary>A restart if none has come by then (a release that does not end).</summary>
+		internal static void RequestAfter(TimeSpan delay, string reason)
+		{
+			var timer = new Thread(() =>
+			{
+				if (!Released.Wait(delay)) Request(reason + " (the application's release did not end within " + delay.TotalSeconds + " s)");
+			})
+			{ IsBackground = true, Name = "WebFormsForCore restart" };
+			timer.Start();
+		}
+
 		internal static void Request(string reason)
 		{
 			if (HostStopping?.Invoke() == true) return;

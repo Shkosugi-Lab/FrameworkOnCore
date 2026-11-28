@@ -104,6 +104,18 @@ DataTable の式の Convert(..., 'System.String')(FOC1107)。カタログの部�
   .NET Framework と同じく送らずに中断し、中断後のコードの書き込みは捨てる(2026-10-31、wt のログイン)。
 - Thread.Abort が無い。ASP.NET は executionTimeout を超えた要求のスレッドを中断する。ポートは時間切れの印を付けて次の段階で
   "Request timed out." にする(2026-10-12。それまでは要求が終わらなくなっていた)。ページのコードは最後まで動く。
+  IIS 10 で確かめた(2026-11-28、tests/RuntimeUnitTests/Stress/Lifetime の LifetimeTests「executionTimeout under load」): executionTimeout 2 秒・20 秒のページを 4 つ同時に送ると、
+  IIS はどれも 500 で、ページのコードは先に進まない(4 つとも終わりの記録なし)。ポートも 500 だが、4 つともコードが最後まで動いてから答える。
+- AppDomain の重ねたリサイクル。IIS は web.config・bin・App_Code・Global.asax の変更、UnloadAppDomain で新しい AppDomain をすぐ作り、次の要求は新しい
+  アプリケーションが答え、古いアプリケーションは実行中の要求を終えてから Application_End で終わる(IIS 10 で確かめた。LifetimeTests「a restart while a request runs」:
+  10 秒の要求の途中の変更の 1.5 秒後の要求は、新しいアプリケーションで先に終わる)。.NET の既定の AssemblyLoadContext はアンロードできないので、ポートのアプリケーションは
+  ワーカー プロセス(WebFormsProcess)で、次のワーカーは古いワーカーが実行中の要求と Application_End を終えてから始まる。その間の要求は待ち受けソケットのキューで待ち、
+  次のワーカーが答える(失われない。古いワーカーの keep-alive の接続の要求は 307 で来直す)。候補: 古いワーカーが終わり始めた時に次のワーカーを始め、新しい接続をそちらへ渡す
+  (Linux は待ち受けソケットの共有、Windows は WindowsBroker の世代を 2 つ持つ)。
+  あわせて見つけて直したポートの不具合(.NET との違いではない): 再起動・アイドル タイムアウト・ホストの停止で Application_End と InProc の Session_End が呼ばれなかった
+  (HttpRuntime の解放の前にプロセスが終わっていた)。登録オブジェクトの Stop(false)・QueueBackgroundWorkItem の取り消しが、実行中の要求が終わるまで呼ばれなかった
+  (IIS はすぐ呼ぶ)。ホストの停止(Ctrl+C・SIGTERM)でアプリケーションの終了の手順が何も動かなかった(IIS はアプリケーション プールのリサイクルで、要求の完了、Stop、
+  Application_End HostingEnvironment の順)。2026-11-28。
 - AppDomain のデータ(`.appDomain`、`.appPath`、`.appVPath`、`.appId`)。ポートはロード コンテキストに置いていて、`AppDomain.GetData` で見る
   コード(System.Web.Services の既定値、System.Configuration、アプリのライブラリ)が ASP.NET の外と判断した。AppDomain にも置く(2026-10-12)。
 - IIS・http.sys の要求の制限(requestFiltering の本文 30,000,000 バイト・URL 4,096・クエリ 2,048、http.sys のパスの区切り 260)は Kestrel に無いか

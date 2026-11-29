@@ -157,7 +157,7 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
             }
             if (!IsConvertible(referenced))
             {
-                if (NotConverted(name, referenced, !string.Equals(Meta(reference, "ReferenceOutputAssembly", name)?.Trim(), "false", StringComparison.OrdinalIgnoreCase)) is { } dll)
+                if (NotConverted(name, referenced, !string.Equals(Meta(reference, "ReferenceOutputAssembly", name, judged: !isSdk)?.Trim(), "false", StringComparison.OrdinalIgnoreCase)) is { } dll)
                 {
                     deployed.Add(dll);
                     // In an SDK-style project, the reference is rewritten where it is (its conditions stay).
@@ -176,6 +176,8 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
                 continue;
             }
             Convert(referenced, false);
+            // (its conversion named its own project to the conditions: this one's again, for the next references' metadata)
+            if (!isSdk) conditions.Project(document, projectPath, sourceRoot, name);
             references.Add(referenced);
         }
 
@@ -459,9 +461,10 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
 
     static string MSBuildUnescape(string value) => Regex.Replace(value, "%([0-9A-Fa-f]{2})", m => ((char)System.Convert.ToInt32(m.Groups[1].Value, 16)).ToString());
 
-    // An item's metadata, written as a child element (the last that holds) or as an attribute.
-    string? Meta(XElement item, string name, string subject) =>
-        item.Elements().LastOrDefault(e => e.Name.LocalName == name && conditions.Holds((string?)e.Attribute("Condition"), subject))?.Value ?? (string?)item.Attribute(name);
+    // An item's metadata, written as a child element (the last that holds) or as an attribute. The conditions are those of
+    // the project conditions.Project named last (an SDK-style project's are not evaluated: judged = false takes the last).
+    string? Meta(XElement item, string name, string subject, bool judged = true) =>
+        item.Elements().LastOrDefault(e => e.Name.LocalName == name && (!judged || conditions.Holds((string?)e.Attribute("Condition"), subject)))?.Value ?? (string?)item.Attribute(name);
 
     /// <summary>
     /// The project's items of a kind as MSBuild evaluated them, in their order, each once: as the project writes it where it

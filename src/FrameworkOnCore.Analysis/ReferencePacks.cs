@@ -73,11 +73,13 @@ public static class ReferencePacks
         if (!Directory.Exists(folder))
         {
             folder = Path.Combine(toolsCache, "packages", id.ToLowerInvariant(), version.ToLowerInvariant());
-            if (!Directory.Exists(folder))
+            if (!Extracted(folder))
             {
                 using var http = new HttpClient();
                 var lower = id.ToLowerInvariant();
-                var bytes = http.GetByteArrayAsync($"https://api.nuget.org/v3-flatcontainer/{lower}/{version.ToLowerInvariant()}/{lower}.{version.ToLowerInvariant()}.nupkg").GetAwaiter().GetResult();
+                byte[] bytes;
+                try { bytes = http.GetByteArrayAsync($"https://api.nuget.org/v3-flatcontainer/{lower}/{version.ToLowerInvariant()}/{lower}.{version.ToLowerInvariant()}.nupkg").GetAwaiter().GetResult(); }
+                catch (HttpRequestException) when (Directory.Exists(folder)) { return Assets(folder); }   // (one extracted before the mark, offline)
                 Extract(new MemoryStream(bytes), folder);
             }
         }
@@ -101,15 +103,24 @@ public static class ReferencePacks
         if (!Directory.Exists(folder))
         {
             folder = Path.Combine(toolsCache, "packages", id.ToLowerInvariant(), version.ToLowerInvariant());
-            if (!Directory.Exists(folder))
+            if (!Extracted(folder))
             {
                 using var http = new HttpClient();
                 var lower = id.ToLowerInvariant();
-                var response = http.GetAsync($"https://api.nuget.org/v3-flatcontainer/{lower}/{version.ToLowerInvariant()}/{lower}.{version.ToLowerInvariant()}.nupkg").GetAwaiter().GetResult();
+                HttpResponseMessage response;
+                try { response = http.GetAsync($"https://api.nuget.org/v3-flatcontainer/{lower}/{version.ToLowerInvariant()}/{lower}.{version.ToLowerInvariant()}.nupkg").GetAwaiter().GetResult(); }
+                catch (HttpRequestException) when (Directory.Exists(folder)) { response = null!; }   // (one extracted before the mark, offline)
+                if (response == null) return FrameworkAssets(folder);
                 if (!response.IsSuccessStatusCode) return null;
                 Extract(new MemoryStream(response.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult()), folder);
             }
         }
+        return FrameworkAssets(folder);
+    }
+
+    // lib/<the best .NET Framework one>, else lib's own DLLs.
+    static IReadOnlyList<string> FrameworkAssets(string folder)
+    {
         foreach (var framework in frameworkFrameworks)
         {
             var lib = Path.Combine(folder, "lib", framework);
@@ -170,17 +181,41 @@ public static class ReferencePacks
         static string MinimumVersion(string range) => range.Trim('[', '(', ' ').Split(',')[0].Trim(']', ')', ' ');
     }
 
-    static void Extract(Stream nupkg, string folder)
+    /// <summary>The mark of a package's folder of the tools cache extracted whole (Extract writes it last).</summary>
+    internal const string CompleteMark = ".foc-complete";
+
+    /// <summary>Whether the tools cache's folder of a package is there whole.</summary>
+    internal static bool Extracted(string folder) => File.Exists(Path.Combine(folder, CompleteMark));
+
+    /// <summary>
+    /// A package's ref and lib DLLs into the folder, whole or not at all: extracted beside it, marked, then moved into its
+    /// place. Extracted in place, a download or an extraction stopped half-way (Studio's cancel, a process killed) left a
+    /// folder of some of its DLLs, which was "there": the package was never fetched again, its other assemblies missing.
+    /// A folder without the mark (one of before, or one stopped) is replaced; another process' that came first is kept.
+    /// </summary>
+    internal static void Extract(Stream nupkg, string folder)
     {
-        using var archive = new ZipArchive(nupkg);
-        foreach (var entry in archive.Entries.Where(e => e.Name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) &&
-                                                         (e.FullName.StartsWith("ref/", StringComparison.OrdinalIgnoreCase) || e.FullName.StartsWith("lib/", StringComparison.OrdinalIgnoreCase))))
+        var parent = Path.GetDirectoryName(Path.GetFullPath(folder))!;
+        Directory.CreateDirectory(parent);
+        var part = Path.Combine(parent, Path.GetFileName(folder) + ".part-" + Guid.NewGuid().ToString("N"));
+        try
         {
-            var target = Path.Combine(folder, entry.FullName.Replace('/', Path.DirectorySeparatorChar));
-            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            entry.ExtractToFile(target, overwrite: true);
+            using (var archive = new ZipArchive(nupkg))
+                foreach (var entry in archive.Entries.Where(e => e.Name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) &&
+                                                                 (e.FullName.StartsWith("ref/", StringComparison.OrdinalIgnoreCase) || e.FullName.StartsWith("lib/", StringComparison.OrdinalIgnoreCase))))
+                {
+                    var target = Path.Combine(part, entry.FullName.Replace('/', Path.DirectorySeparatorChar));
+                    Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                    entry.ExtractToFile(target, overwrite: true);
+                }
+            Directory.CreateDirectory(part);
+            File.WriteAllText(Path.Combine(part, CompleteMark), "");
+            if (Extracted(folder)) return;
+            if (Directory.Exists(folder)) FileTrees.Delete(folder);
+            try { Directory.Move(part, folder); }
+            catch (IOException) when (Extracted(folder)) { }
         }
-        Directory.CreateDirectory(folder);
+        finally { FileTrees.Delete(part); }
     }
 
     // ref/<best>, else lib/<best>.

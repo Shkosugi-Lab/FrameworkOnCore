@@ -206,7 +206,8 @@ public static class RuntimeSetup
         try
         {
             using var gh = Process.Start(new ProcessStartInfo("gh", "auth token") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true })!;
-            var token = gh.StandardOutput.ReadToEnd().Trim();
+            // (its errors redirected are read too: unread, a full pipe would hold gh)
+            var token = ProcessOutput.ReadAll(gh).Output.Trim();
             gh.WaitForExit();
             return gh.ExitCode == 0 && token.Length > 0 ? token : null;
         }

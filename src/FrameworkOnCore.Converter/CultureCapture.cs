@@ -43,8 +43,8 @@ static class CultureCapture
         try
         {
             using var process = Process.Start(start)!;
-            var stdout = process.StandardOutput.ReadToEnd();
-            var stderr = process.StandardError.ReadToEnd();
+            // (both at once: the output read to its end first, a script writing much to its errors waited for ever)
+            var (stdout, stderr) = FrameworkOnCore.Analysis.ProcessOutput.ReadAll(process);
             process.WaitForExit();
             if (process.ExitCode != 0 || !File.Exists(output))
             {

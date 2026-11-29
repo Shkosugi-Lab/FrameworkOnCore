@@ -10,6 +10,10 @@
     "SYSLIB0024": "AppDomain の作成・アンロード",
     "SYSLIB0050": "書式設定子によるシリアル化の一部"
   },
+  "$comment_notes": "Notes the analysis gives an API in its own words (Catalog.Notes): their English in components.en.json.",
+  "notes": {
+    "callReplaced": "ソースの無い DLL からの呼び出しは、変換器が互換アセンブリの拡張メンバーの呼び出しに置き換える"
+  },
   "$comment_options": "What the user can choose for a component (component id -> its options; the default first or marked). The converter's rules name the option they belong to (rules/packages.json \"option\": \"component:option\"): a rule works when its option is chosen. planned: not there yet (shown, not chosen). A component with none has noneOption.",
   "noneOption": { "id": "none", "title": "対応しない", "description": ".NET 10 に無い API はスタブになり、実行すると例外になります。変換レポートに一覧が出ます。", "detail": ".NET に無いものはコンパイルのためにスタブ(実行すると例外)、あるものはそのまま(例外や動きの違いはそのまま)。変換レポートに残る" },
   "options": {

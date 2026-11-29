@@ -142,9 +142,19 @@ api.MapDelete("/analyses/{id}", (string id, AnalysisStore store) => store.Delete
 api.MapDelete("/analyses", (string state, AnalysisStore store) =>
     state is "failed" or "done" ? Results.Ok(new { deleted = store.DeleteAll(state) }) : Results.BadRequest(new { error = "state: failed or done" }));
 
-// The result as the analysis wrote it (large: sent as the file is).
+// The result as the analysis wrote it (large: sent as the file is). To a page in English, the notes the analysis gave the
+// APIs in the catalog's words (a throwing obsoletion's, a DLL's replaced call: Japanese, as the catalog is) in its English.
 api.MapGet("/analyses/{id}/result", (string id, AnalysisStore store) =>
-    File.Exists(store.ResultFile(id)) ? Results.File(store.ResultFile(id), "application/json") : Results.NotFound());
+{
+    if (!File.Exists(store.ResultFile(id))) return Results.NotFound();
+    if (!Lang.English) return Results.File(store.ResultFile(id), "application/json");
+    var result = store.Result(id)!;
+    var japanese = store.Catalog.ThrowingObsoletions.Concat(store.Catalog.Notes).ToList();
+    var english = store.EnglishCatalog.ThrowingObsoletions.Concat(store.EnglishCatalog.Notes).ToDictionary(p => p.Key, p => p.Value);
+    string? English(string? note) =>
+        note == null ? null : japanese.Aggregate(note, (text, p) => english.TryGetValue(p.Key, out var en) ? text.Replace(p.Value, en) : text);
+    return Results.Json(result with { Apis = result.Apis.Select(a => a.Note == null ? a : a with { Note = English(a.Note) }).ToList() }, FrameworkOnCore.Analysis.AnalysisResult.Json);
+});
 
 api.MapGet("/analyses/{id}/choices", (string id, AnalysisStore store) => store.LoadChoices(id) is { } choices ? Results.Ok(choices) : Results.NotFound());
 

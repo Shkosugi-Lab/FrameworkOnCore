@@ -1,5 +1,16 @@
 {
   "$comment": "The catalog's texts in English (components.json has them in Japanese): the same ids. Studio shows these to a page in English (Catalog.InEnglish). Every title, note and description of components.json has its English here (CatalogTests).",
+  "throwingObsoletions": {
+    "SYSLIB0006": "Thread.Abort / ResetAbort: .NET cannot abort a thread",
+    "SYSLIB0007": "Cryptography's default implementations (Create without an argument)",
+    "SYSLIB0011": "BinaryFormatter (removed in .NET 9)",
+    "SYSLIB0017": "Strong-name signing (StrongNameKeyPair)",
+    "SYSLIB0024": "Creating and unloading AppDomains",
+    "SYSLIB0050": "Parts of formatter-based serialization"
+  },
+  "notes": {
+    "callReplaced": "A call from a DLL without source is replaced by the converter with a call of the compatibility assembly's extension member"
+  },
   "noneOption": {"title": "No support", "description": "APIs .NET 10 lacks are stubbed and throw when run. The conversion report lists them.", "detail": "What .NET does not have is stubbed to compile (it throws when run); what it has stays as it is (its exceptions and differences too). Listed in the conversion report"},
   "options": {
     "thread-abort": {

@@ -213,7 +213,7 @@ public sealed class ApiAnalyzer(TargetApis target, Catalog catalog, IEnumerable<
         // against it; a DLL's call is replaced by the converter with a call of it (AssemblyRetargeter.ReplaceMembers).
         var replacedCall = info is { Assembly: null } && !api.Binaries.IsEmpty;
         if (replacedCall)
-            note = (note != null ? note + " " : "") + "ソースの無い DLL からの呼び出しは、変換器が互換アセンブリの拡張メンバーの呼び出しに置き換える";
+            note = (note != null ? note + " " : "") + catalog.Notes["callReplaced"];
         return new ApiUsage
         {
             Id = api.Key.Id, Name = api.Name, Kind = api.Kind, Assembly = api.Key.Assembly, Namespace = api.Key.Namespace,

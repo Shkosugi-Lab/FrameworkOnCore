@@ -17,6 +17,7 @@ namespace FrameworkOnCore.Tests;
 public sealed class StudioApiTests : IClassFixture<StudioApiTests.Server>
 {
     public const string Id = "20261121-000000-aaaaaaaa";
+    public const string Noted = "20261121-000000-bbbbbbbb";
 
     public sealed class Server : IDisposable
     {
@@ -42,6 +43,21 @@ public sealed class StudioApiTests : IClassFixture<StudioApiTests.Server>
             };
             Directory.CreateDirectory(Path.Combine(Data, Id));
             File.WriteAllText(Path.Combine(Data, Id, "entry.json"), JsonSerializer.Serialize(entry, AnalysisResult.Json));
+            // An analysis whose APIs have the notes the analysis writes in the catalog's words (Japanese).
+            var catalog = FrameworkOnCore.Analysis.Catalog.Default();
+            Directory.CreateDirectory(Path.Combine(Data, Noted));
+            File.WriteAllText(Path.Combine(Data, Noted, "entry.json"), JsonSerializer.Serialize(entry with { Id = Noted }, AnalysisResult.Json));
+            ApiUsage Api(string id, string? note) => new()
+            {
+                Id = id, Name = id, Kind = "Method", Assembly = "mscorlib", Namespace = "System", Component = "c", Status = ApiStatus.Throws, Count = 1,
+                Files = [], Places = [], Note = note,
+            };
+            File.WriteAllText(Path.Combine(Data, Noted, "api-analysis.json"), JsonSerializer.Serialize(new AnalysisResult
+            {
+                Tool = "t", Repository = "r", Entry = "e", Configuration = "Release", Analyzed = DateTimeOffset.UtcNow, CatalogVersion = catalog.Version,
+                Projects = [], Components = [], Libraries = [], Binaries = [], Settings = [],
+                Apis = [Api("M:A", catalog.ThrowingObsoletions["SYSLIB0011"]), Api("M:B", catalog.ThrowingObsoletions["SYSLIB0006"] + " " + catalog.Notes["callReplaced"]), Api("M:C", null)],
+            }, AnalysisResult.Json));
 
             var listener = new TcpListener(IPAddress.Loopback, 0);
             listener.Start();
@@ -79,6 +95,27 @@ public sealed class StudioApiTests : IClassFixture<StudioApiTests.Server>
     public StudioApiTests(Server server) => this.server = server;
 
     HttpResponseMessage Get(string url) => server.Http.GetAsync(url).Result;
+
+    // The notes the analysis wrote in the catalog's words: to a page in English in the catalog's English (they were Japanese
+    // there: the catalog's English had no throwing obsoletions, the replaced call's note was the analysis' own Japanese).
+    [Fact]
+    public void A_page_in_English_has_the_notes_in_English()
+    {
+        List<string?> Notes(string language)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, $"api/analyses/{Noted}/result");
+            request.Headers.Add("Accept-Language", language);
+            var response = server.Http.SendAsync(request).Result;
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            return JsonSerializer.Deserialize<AnalysisResult>(response.Content.ReadAsStringAsync().Result, AnalysisResult.Json)!.Apis.Select(a => a.Note).ToList();
+        }
+        var english = Notes("en-US");
+        Assert.Equal("BinaryFormatter (removed in .NET 9)", english[0]);
+        Assert.Equal("Thread.Abort / ResetAbort: .NET cannot abort a thread A call from a DLL without source is replaced by the converter with a call of the compatibility assembly's extension member", english[1]);
+        Assert.Null(english[2]);
+        var catalog = Catalog.Default();
+        Assert.Equal(catalog.ThrowingObsoletions["SYSLIB0011"], Notes("ja-JP")[0]);
+    }
 
     [Fact]
     public void The_analyses_are_listed()
@@ -146,7 +183,7 @@ public sealed class StudioApiTests : IClassFixture<StudioApiTests.Server>
     {
         var answer = server.Http.PostAsJsonAsync("api/analyses", new { project = Path.Combine(server.Repository, "None.csproj"), root = "", configuration = "Release", name = "" }).Result;
         Assert.Equal(HttpStatusCode.BadRequest, answer.StatusCode);
-        Assert.Single(Directory.GetDirectories(server.Data));
+        Assert.Equal(2, Directory.GetDirectories(server.Data).Length);   // (the two the test made: no new one)
     }
 
     [Fact] // deleting every analysis of a state other than failed or done is refused

@@ -26,6 +26,8 @@ public sealed class Catalog
     public IReadOnlyList<Component> Components { get; }
     /// <summary>.NET's obsoletions (SYSLIB) whose members throw: diagnostic id -> what.</summary>
     public IReadOnlyDictionary<string, string> ThrowingObsoletions { get; }
+    /// <summary>The analysis' own notes of an API (key -> text): "callReplaced", a DLL's call the converter replaces.</summary>
+    public IReadOnlyDictionary<string, string> Notes { get; private init; } = new Dictionary<string, string>();
     /// <summary>The application's choices that are no API's (file names' case on Linux).</summary>
     public IReadOnlyList<Setting> Settings { get; }
     /// <summary>
@@ -72,6 +74,7 @@ public sealed class Catalog
             };
         }).ToList();
         var throwing = root.GetProperty("throwingObsoletions").EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString()!);
+        var notes = root.TryGetProperty("notes", out var n) ? n.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString()!) : new Dictionary<string, string>();
         static ComponentOption Option(JsonElement o) => new(o.GetProperty("id").GetString()!, o.GetProperty("title").GetString()!,
             o.TryGetProperty("description", out var d) ? d.GetString() : null,
             o.TryGetProperty("default", out var isDefault) && isDefault.GetBoolean(), o.TryGetProperty("planned", out var planned) && planned.GetBoolean(),
@@ -90,6 +93,7 @@ public sealed class Catalog
         return new Catalog(root.GetProperty("version").GetInt32(), components, throwing, options, Option(root.GetProperty("noneOption")), settings)
         {
             Diagnostics = Names(root),
+            Notes = notes,
         };
     }
 
@@ -137,8 +141,12 @@ public sealed class Catalog
         var componentTexts = en.TryGetProperty("components", out var ct) ? ct : default;
         var englishComponents = Components.Select(c => c with { Title = Text(componentTexts, c.Id, "title") ?? c.Title, Note = Text(componentTexts, c.Id, "note") ?? c.Note, Detail = Text(componentTexts, c.Id, "detail") ?? c.Detail, Todo = Text(componentTexts, c.Id, "todo") ?? c.Todo }).ToList();
         var englishNames = Names(en);
-        return new Catalog(Version, englishComponents, ThrowingObsoletions, englishOptions, englishNone, englishSettings)
+        // (each text English where components.en.json has it: the throwing obsoletions' and the notes' were Japanese on an English page)
+        Dictionary<string, string> English(IReadOnlyDictionary<string, string> texts, string section) =>
+            texts.ToDictionary(p => p.Key, p => Text(en, section, p.Key) ?? p.Value, StringComparer.Ordinal);
+        return new Catalog(Version, englishComponents, English(ThrowingObsoletions, "throwingObsoletions"), englishOptions, englishNone, englishSettings)
         {
+            Notes = English(Notes, "notes"),
             Diagnostics = Diagnostics.ToDictionary(p => p.Key, p => englishNames.TryGetValue(p.Key, out var name) ? name : p.Value, StringComparer.Ordinal),
         };
     }

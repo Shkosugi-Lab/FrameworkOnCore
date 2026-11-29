@@ -16,7 +16,9 @@ public sealed class CatalogEnglishTests
     static IEnumerable<string> Texts(Catalog c) =>
         c.Components.SelectMany(x => new[] { x.Title, x.Note ?? "", x.Detail ?? "", x.Todo ?? "" })
             .Concat(c.Components.SelectMany(x => c.OptionsOf(x.Id)).SelectMany(o => new[] { o.Title, o.Description ?? "", o.Detail ?? "" }))
-            .Concat(c.Settings.SelectMany(s => s.Options.SelectMany(o => new[] { o.Title, o.Description ?? "", o.Detail ?? "" }).Append(s.Title)));
+            .Concat(c.Settings.SelectMany(s => s.Options.SelectMany(o => new[] { o.Title, o.Description ?? "", o.Detail ?? "" }).Append(s.Title)))
+            // (the notes the analysis gives an API: a throwing obsoletion's, a DLL's replaced call; they were Japanese on an English page)
+            .Concat(c.ThrowingObsoletions.Values).Concat(c.Notes.Values);
 
     [Fact]
     public void Every_text_has_its_English() =>

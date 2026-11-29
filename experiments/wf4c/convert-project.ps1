@@ -1,3 +1,7 @@
+# FROZEN (2026-11-30): the converter (src/FrameworkOnCore.Converter, converter.ps1) does this, and this prototype is
+# no longer kept in step with its rules (rules/packages.json): it was, by hand, at every change of them. Kept for the
+# record of how the rules began (README.md); for a conversion use converter.ps1.
+#
 # Experiment: turn a .NET Framework web project - and the projects it references - into .NET 10
 # projects on WebFormsForCore, keeping every source file as it is. A prototype of what the new
 # converter's project step has to do; see README.md for what was learned.

@@ -112,6 +112,7 @@ frameworkoncore.slnx に含めると、読み込み済みのタスク DLL とコ
 ## wt(WingtipToys、実在の OSS)
 
 `convert-project.ps1` で旧形式の csproj から SDK 形式を作る(ソースは一切変更しない)。
+(2026-11-30 から凍結: 変換は変換器 `converter.ps1` で行う。この試作は変換規則 `rules/packages.json` と揃えるのをやめた。下の手順は当時の記録。)
 
     .\experiments\wf4c\convert-project.ps1 -Project corpora\work\wingtiptoys-master\WingtipToys\WingtipToys\WingtipToys.csproj -Out experiments\wf4c\wt -Root corpora\work\wingtiptoys-master
     # 実行: experiments\wf4c\wt\WingtipToys\WingtipToys で dotnet bin\WingtipToys.dll

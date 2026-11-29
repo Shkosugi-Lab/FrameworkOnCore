@@ -36,7 +36,7 @@ namespace System.ServiceModel.Activation
             Version target = null;
             if (config != null)
             {
-                XElement root = XDocument.Load(config).Root;
+                XElement root = global::WebFormsForCore.ConfigurationXml.Load(config).Root;
                 section = root?.Element("system.serviceModel");
                 // (by local name: old web.configs have the .NET 2.0 configuration namespace)
                 string framework = (string)root?.Elements().Where(e => e.Name.LocalName == "system.web").Elements()

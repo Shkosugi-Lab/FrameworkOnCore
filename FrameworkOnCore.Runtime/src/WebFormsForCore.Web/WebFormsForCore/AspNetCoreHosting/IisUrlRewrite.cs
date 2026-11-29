@@ -215,7 +215,7 @@ namespace System.Web.Hosting
 		{
 			var source = Attribute(element, "configSource");
 			if (string.IsNullOrEmpty(source) || fileFolder == null) return element;
-			try { return XDocument.Load(Path.Combine(fileFolder, source)).Root; }
+			try { return global::WebFormsForCore.ConfigurationXml.Load(Path.Combine(fileFolder, source)).Root; }
 			catch (Exception e) when (e is System.Xml.XmlException || e is IOException || e is UnauthorizedAccessException)
 			{
 				unsupported.Add("configSource " + source + ": " + e.Message);

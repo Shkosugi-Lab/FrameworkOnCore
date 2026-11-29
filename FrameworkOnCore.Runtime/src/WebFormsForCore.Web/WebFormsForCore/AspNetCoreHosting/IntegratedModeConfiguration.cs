@@ -74,7 +74,7 @@ namespace System.Web
 				var runAll = false;
 				try
 				{
-					var root = XDocument.Load(file).Root;
+					var root = global::WebFormsForCore.ConfigurationXml.Load(file).Root;
 					// system.webServer directly under configuration, or in a <location> for the application itself.
 					var sections = root.Elements("system.webServer")
 						.Concat(root.Elements("location")

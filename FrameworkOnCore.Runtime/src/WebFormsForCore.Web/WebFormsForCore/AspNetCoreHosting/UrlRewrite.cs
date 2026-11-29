@@ -92,7 +92,7 @@ namespace Microsoft.AspNetCore.Builder
 			if (!File.Exists(file)) file = Directory.EnumerateFiles(contentRoot, "web.config", new EnumerationOptions { MatchCasing = MatchCasing.CaseInsensitive }).FirstOrDefault();
 			if (file == null) return null;
 			XElement root;
-			try { root = XDocument.Load(file).Root; }
+			try { root = global::WebFormsForCore.ConfigurationXml.Load(file).Root; }
 			catch (Exception e) when (e is System.Xml.XmlException || e is IOException) { return null; }
 			var rewrite = root.Elements().Where(e => e.Name.LocalName == "system.webServer")
 				.Concat(root.Elements().Where(e => e.Name.LocalName == "location")

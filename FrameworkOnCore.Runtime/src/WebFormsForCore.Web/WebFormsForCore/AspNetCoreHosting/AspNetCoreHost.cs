@@ -229,7 +229,7 @@ namespace System.Web.Hosting
             catch (IOException) { return; }
             if (config == null) return;
             System.Xml.Linq.XElement section;
-            try { section = System.Xml.Linq.XDocument.Load(config).Root?.Element("system.webServer")?.Element("defaultDocument"); }
+            try { section = global::WebFormsForCore.ConfigurationXml.Load(config).Root?.Element("system.webServer")?.Element("defaultDocument"); }
             catch (System.Xml.XmlException) { return; }
             if (section == null) return;
             ApplyDefaultDocuments(section, ref enabled);

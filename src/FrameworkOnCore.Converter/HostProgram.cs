@@ -25,7 +25,7 @@ public static class HostProgram
         if (config == null) return null;
         try
         {
-            var root = XDocument.Load(config).Root;
+            var root = FrameworkOnCore.Analysis.ConfigurationXml.Load(config).Root;
             if (root == null) return null;
             var sites = root.Elements().Where(e => e.Name.LocalName == "location" && ((string?)e.Attribute("path") ?? ".") is "." or "").Prepend(root);
             return sites.SelectMany(e => e.Elements()).Where(e => e.Name.LocalName == "system.web")

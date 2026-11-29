@@ -263,7 +263,7 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
         var config = Directory.EnumerateFiles(source, "web.config", new EnumerationOptions { MatchCasing = MatchCasing.CaseInsensitive }).FirstOrDefault();
         if (config == null) yield break;
         XDocument document;
-        try { document = XDocument.Load(config); } catch (System.Xml.XmlException) { yield break; }
+        try { document = FrameworkOnCore.Analysis.ConfigurationXml.Load(config); } catch (System.Xml.XmlException) { yield break; }
         var model = document.Root?.Element("system.serviceModel");
         if (model == null) yield break;
         var compatibility = AspNetCompatibilityEnabled(model);
@@ -307,7 +307,7 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
     {
         var config = Paths.WebConfig(source);
         if (config == null) return null;
-        try { return XDocument.Load(config).Root?.Element("system.serviceModel"); } catch (System.Xml.XmlException) { return null; }
+        try { return FrameworkOnCore.Analysis.ConfigurationXml.Load(config).Root?.Element("system.serviceModel"); } catch (System.Xml.XmlException) { return null; }
     }
 
     // What the services' hosting is, as IIS's WCF activation had it: ASP.NET compatibility mode (the pipeline, HttpContext.Current),
@@ -414,7 +414,7 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
         {
             try
             {
-                services.AddRange(XDocument.Load(config).Root?.Element("system.serviceModel")?.Element("serviceHostingEnvironment")?.Element("serviceActivations")
+                services.AddRange(FrameworkOnCore.Analysis.ConfigurationXml.Load(config).Root?.Element("system.serviceModel")?.Element("serviceHostingEnvironment")?.Element("serviceActivations")
                     ?.Elements("add").Select(a => ((string?)a.Attribute("relativeAddress") ?? "").TrimStart('~', '/')).Where(a => a.Length > 0) ?? []);
             }
             catch (System.Xml.XmlException) { }

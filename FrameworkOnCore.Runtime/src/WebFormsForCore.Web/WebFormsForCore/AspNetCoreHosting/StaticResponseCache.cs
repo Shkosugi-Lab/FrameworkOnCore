@@ -107,7 +107,7 @@ namespace System.Web.Hosting
 				var file = HostingEnvironment.MapPath("~/web.config");
 				if (file == null || !FileCache.FileExists(file)) return settings;
 				XElement root;
-				try { root = XDocument.Load(file).Root; }
+				try { root = global::WebFormsForCore.ConfigurationXml.Load(file).Root; }
 				catch (Exception e) when (e is System.Xml.XmlException || e is IOException) { return settings; }
 				if (root == null) return settings;
 				var sections = root.Elements("system.webServer")

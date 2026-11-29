@@ -77,6 +77,17 @@ public class IntegratedModeConfigurationTests
 
     // --- handlers
 
+    [Fact] // a web.config of .NET 2.0's time (<configuration xmlns=".../NetConfiguration/v2.0">), which IIS and ASP.NET read as any: its modules and handlers
+    public void A_web_config_with_the_configuration_namespace_is_read()
+    {
+        const string ns = "<configuration xmlns='http://schemas.microsoft.com/.NetConfiguration/v2.0'><system.webServer>";
+        using var site = Running(ns + "<modules><clear /><add name='Mine' type='" + typeof(Second).AssemblyQualifiedName + "' /></modules>" +
+            "<handlers><remove name='OPTIONSVerbHandler' /><add name='Api' verb='*' path='api/*' type='A' /></handlers></system.webServer></configuration>");
+        Assert.Equal(new[] { "Mine" }, IntegratedModeConfiguration.ApplyModules(Modules(("First", new First()))).AllKeys);
+        site.Host();
+        Assert.Equal("A", IntegratedModeConfiguration.FindHandlerType("GET", System.Web.VirtualPath.Create("/api/x")));
+    }
+
     [Fact] // AnswersOptions: IIS's OPTIONSVerbHandler answers OPTIONS unless a managed handler of the application's takes the verb or web.config removes it (IIS 10: 200, Allow and Public)
     public void Options_is_iis_s_unless_the_application_takes_it()
     {

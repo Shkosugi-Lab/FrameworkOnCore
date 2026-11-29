@@ -32,7 +32,7 @@ namespace System.Web.Hosting
 				if (!File.Exists(file)) return null;
 				try
 				{
-					return XDocument.Load(file).Root;
+					return global::WebFormsForCore.ConfigurationXml.Load(file).Root;
 				}
 				catch (Exception e) when (e is System.Xml.XmlException || e is IOException)
 				{

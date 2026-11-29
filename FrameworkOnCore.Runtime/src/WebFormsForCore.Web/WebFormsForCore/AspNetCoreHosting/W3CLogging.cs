@@ -161,7 +161,7 @@ namespace Microsoft.AspNetCore.Builder
 			if (file == null) return !dontLog;
 			try
 			{
-				var root = XDocument.Load(file).Root;
+				var root = global::WebFormsForCore.ConfigurationXml.Load(file).Root;
 				var sections = root.Elements("system.webServer")
 					.Concat(root.Elements("location")
 						.Where(l => { var p = (string)l.Attribute("path"); return string.IsNullOrEmpty(p) || p == "."; })

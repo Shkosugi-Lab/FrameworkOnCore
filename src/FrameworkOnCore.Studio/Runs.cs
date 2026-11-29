@@ -43,7 +43,7 @@ public static class RunEnvironment
         {
             try
             {
-                foreach (var add in XDocument.Load(config).Descendants("connectionStrings").Elements("add"))
+                foreach (var add in FrameworkOnCore.Analysis.ConfigurationXml.Load(config).Descendants("connectionStrings").Elements("add"))
                 {
                     var name = (string?)add.Attribute("name");
                     if (string.IsNullOrEmpty(name)) continue;

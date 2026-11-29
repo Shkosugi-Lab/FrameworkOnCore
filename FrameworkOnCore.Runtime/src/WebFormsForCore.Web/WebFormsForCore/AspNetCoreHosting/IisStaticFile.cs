@@ -479,7 +479,7 @@ namespace System.Web
 				XElement root = null;
 				try
 				{
-					root = XDocument.Load(file).Root;
+					root = global::WebFormsForCore.ConfigurationXml.Load(file).Root;
 				}
 				catch (Exception e) when (e is System.Xml.XmlException || e is IOException)
 				{

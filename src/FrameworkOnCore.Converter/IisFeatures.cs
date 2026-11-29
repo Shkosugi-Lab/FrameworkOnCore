@@ -39,7 +39,7 @@ public static class IisFeatures
         foreach (var config in WebConfigs(siteDirectory))
         {
             XElement? root;
-            try { root = XDocument.Load(config).Root; }
+            try { root = FrameworkOnCore.Analysis.ConfigurationXml.Load(config).Root; }
             catch (System.Xml.XmlException) { continue; }
             if (root == null) continue;
             var relative = Path.GetRelativePath(siteDirectory, config).Replace('\\', '/');

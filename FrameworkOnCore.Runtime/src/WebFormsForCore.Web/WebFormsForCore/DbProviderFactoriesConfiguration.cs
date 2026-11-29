@@ -61,7 +61,7 @@ namespace System.Web
 			XElement factories;
 			try
 			{
-				factories = XDocument.Load(file).Root?.Elements().FirstOrDefault(e => e.Name.LocalName == "system.data")?
+				factories = global::WebFormsForCore.ConfigurationXml.Load(file).Root?.Elements().FirstOrDefault(e => e.Name.LocalName == "system.data")?
 					.Elements().FirstOrDefault(e => e.Name.LocalName == "DbProviderFactories");
 			}
 			// A web.config that is no XML fails the application's configuration elsewhere, with its own error.

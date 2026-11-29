@@ -84,7 +84,7 @@ namespace System.Web.Hosting
 				var relative = Path.GetRelativePath(contentRoot, folder);
 				var fileBase = relative == "." ? "" : Folder("", relative);
 				XElement root;
-				try { root = XDocument.Load(file).Root; }
+				try { root = global::WebFormsForCore.ConfigurationXml.Load(file).Root; }
 				catch (Exception e) when (e is System.Xml.XmlException || e is IOException || e is UnauthorizedAccessException) { continue; }
 				var depth = fileBase.Count(c => c == '/');
 				foreach (var webServer in Children(root, "system.webServer"))

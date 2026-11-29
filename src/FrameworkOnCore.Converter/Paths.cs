@@ -113,9 +113,18 @@ public static class Paths
         catch (Exception e) when (e is System.Xml.XmlException || e is IOException || e is UnauthorizedAccessException) { return true; }
     }
 
-    /// <summary>A path is in a folder (by the file system's case).</summary>
+    /// <summary>
+    /// A path is in a folder (below it: not the folder itself), both as full paths, by the file system's case (Windows'
+    /// any, Linux's its own). BuildFixer and OriginalBuildAdvice had theirs, which took any case on Linux too.
+    /// </summary>
     public static bool IsUnder(string path, string folder) =>
-        path.StartsWith(folder.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+        Path.GetFullPath(path).StartsWith(Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)) + Path.DirectorySeparatorChar, FileSystemCase);
+
+    /// <summary>A path is the folder or in it (as IsUnder).</summary>
+    public static bool IsSameOrUnder(string path, string folder) =>
+        IsUnder(path, folder) || string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)), Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)), FileSystemCase);
+
+    static StringComparison FileSystemCase => OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
     /// <summary>A folder CopyTree leaves out: build output, tooling, NuGet's packages (SnapshotCommand compares the trees so).</summary>
     public static bool NotCopied(DirectoryInfo directory) =>

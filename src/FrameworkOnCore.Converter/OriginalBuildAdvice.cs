@@ -124,9 +124,7 @@ public static partial class OriginalBuildAdvice
         catch (NotSupportedException) { return null; }
     }
 
-    static bool Inside(string? path, string folder) =>
-        path != null && (path.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar)
-            .StartsWith(folder.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+    static bool Inside(string? path, string folder) => path != null && Paths.IsSameOrUnder(path, folder);
 
     static IEnumerable<string> Files(string root, string pattern) =>
         Directory.EnumerateFiles(root, pattern, new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true })

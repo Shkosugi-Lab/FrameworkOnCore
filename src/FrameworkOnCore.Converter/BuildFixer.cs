@@ -144,7 +144,7 @@ public sealed partial class BuildFixer(Report report, IReadOnlyCollection<Conver
         var constants = new Dictionary<(string Name, SourceLanguage Language), bool>();
         foreach (var (file, places) in pointed.OrderBy(p => p.Key, StringComparer.Ordinal))
         {
-            if (places.Count == 0 || !File.Exists(file) || !IsUnder(file, outRoot) || SourceLanguage.For(file) is not { } language) continue;
+            if (places.Count == 0 || !File.Exists(file) || !Paths.IsUnder(file, outRoot) || SourceLanguage.For(file) is not { } language) continue;
             // As the compiler read it (its byte order mark, UTF-8, else its project's code page), written back so.
             var source = SourceFile.Read(file, CodePageFor(file));
             var text = SourceText.From(source.Text);
@@ -243,7 +243,7 @@ public sealed partial class BuildFixer(Report report, IReadOnlyCollection<Conver
 
     IEnumerable<string> SymbolsFor(string file)
     {
-        var project = projects.Where(p => IsUnder(file, Path.GetDirectoryName(p.TargetPath)!))
+        var project = projects.Where(p => Paths.IsUnder(file, Path.GetDirectoryName(p.TargetPath)!))
             .OrderByDescending(p => p.TargetPath.Length).FirstOrDefault();
         return Symbols(project);
     }
@@ -251,7 +251,7 @@ public sealed partial class BuildFixer(Report report, IReadOnlyCollection<Conver
     // The code page the file's project reads its sources without a byte order mark that are not UTF-8 in (its CodePage, else
     // the machine's): a file is read and written back in its encoding (SourceFile), not made UTF-8.
     int? CodePageFor(string file) =>
-        projects.Where(p => IsUnder(file, Path.GetDirectoryName(p.TargetPath)!)).OrderByDescending(p => p.TargetPath.Length).FirstOrDefault()?.CodePage
+        projects.Where(p => Paths.IsUnder(file, Path.GetDirectoryName(p.TargetPath)!)).OrderByDescending(p => p.TargetPath.Length).FirstOrDefault()?.CodePage
         ?? SourceEncoding.MachineCodePage;
 
     bool RunRounds(string webProject, int maxRounds)
@@ -265,7 +265,7 @@ public sealed partial class BuildFixer(Report report, IReadOnlyCollection<Conver
 
             // The compiler's errors in the sources: C#'s (CS) in .cs files, Visual Basic's (BC) in .vb files.
             var fixable = errors.Where(e => e.File != null && SourceLanguage.For(e.File) is { } language &&
-                                            e.Code.StartsWith(language == SourceLanguage.CSharp ? "CS" : "BC", StringComparison.Ordinal) && IsUnder(e.File, outRoot) &&
+                                            e.Code.StartsWith(language == SourceLanguage.CSharp ? "CS" : "BC", StringComparison.Ordinal) && Paths.IsUnder(e.File, outRoot) &&
                                             !Paths.InBuildOutput(outRoot, e.File)).ToList();
             var host = fixable.Where(e => HostFiles.Any(h => Path.GetFullPath(h).Equals(Path.GetFullPath(e.File!), StringComparison.OrdinalIgnoreCase))).ToList();
             if (host.Count > 0)
@@ -305,9 +305,6 @@ public sealed partial class BuildFixer(Report report, IReadOnlyCollection<Conver
         report.Add(Report.Kind.Error, "build", $"still failing after {maxRounds} rounds");
         return false;
     }
-
-    static bool IsUnder(string path, string directory) =>
-        Path.GetFullPath(path).StartsWith(Path.GetFullPath(directory).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
 
     string Relative(string path) => Path.GetRelativePath(outRoot, path);
 

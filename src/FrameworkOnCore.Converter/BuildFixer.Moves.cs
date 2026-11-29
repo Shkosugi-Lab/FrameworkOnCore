@@ -53,6 +53,14 @@ public sealed partial class BuildFixer
 
     readonly Dictionary<string, string> sources = new(StringComparer.OrdinalIgnoreCase);
 
+    // A source file written, and the text ImportsOldNamespace had of it forgotten. Only FixMoves forgot it: after FixFile or
+    // Rewrite changed a file (a using removed, a file excluded), the next rounds judged its imports by the text before.
+    void Write(FrameworkOnCore.Analysis.SourceFile source, string file, string text)
+    {
+        source.Write(file, text);
+        sources.Remove(file);
+    }
+
     // Whether the file imports a namespace the group's moved types were in before (System.Data for System.Data.Entity.EntityState).
     bool ImportsOldNamespace(string file, MoveGroup group)
     {
@@ -114,8 +122,7 @@ public sealed partial class BuildFixer
         }
         var result = newRoot.ToFullString();
         if (result == original) return false;
-        source.Write(file, result);
-        sources.Remove(file);
+        Write(source, file, result);
         pointed.Remove(file);
         return true;
     }

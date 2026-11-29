@@ -169,7 +169,7 @@ public sealed partial class BuildFixer(Report report, IReadOnlyCollection<Conver
             foreach (var p in left.Where(p => p.Code == "FOC1002"))
                 report.Add(Report.Kind.Unsupported, $"{Relative(file)}:{p.Line}", $"FOC1002: {p.Message} (on Linux it needs the platform's separator)");
             if (rewritten == text.ToString()) continue;
-            source.Write(file, rewritten);
+            Write(source, file, rewritten);
             changed = true;
         }
         pointed.Clear();
@@ -527,7 +527,7 @@ public sealed partial class BuildFixer(Report report, IReadOnlyCollection<Conver
         if (fixes.Any(f => f.Action == Action.ExcludeFile))
         {
             var reasons = string.Join("; ", fixes.Where(f => f.Action == Action.ExcludeFile).Select(f => f.Reason).Distinct());
-            source.Write(file, $"{syntax.Comment} Excluded by FrameworkOnCore (the original is in the source tree): {reasons.Replace("\n", " ")}\n");
+            Write(source, file, $"{syntax.Comment} Excluded by FrameworkOnCore (the original is in the source tree): {reasons.Replace("\n", " ")}\n");
             pointed.Remove(file);
             Stubbed(Relative(file), $"file excluded: {reasons}", reasons);
             return true;
@@ -564,7 +564,7 @@ public sealed partial class BuildFixer(Report report, IReadOnlyCollection<Conver
 
         var result = newRoot.ToFullString();
         if (result == original) return false;
-        source.Write(file, result);
+        Write(source, file, result);
         // The places the build pointed at in it have moved: its project builds again, and points at them again.
         pointed.Remove(file);
         return true;

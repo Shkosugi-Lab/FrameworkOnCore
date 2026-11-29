@@ -278,21 +278,7 @@ File.Delete(buildLog);
 // One conversion's build at a time for a runtime folder: the converted projects reference its shim projects, built
 // where they are (two builds at once: "Cannot open ...FrameworkOnCore.Compat.ForDlls.dll for writing"). Held until this
 // process ends; without it where the folder cannot be written.
-FileStream? buildLock = null;
-if (build)
-{
-    var lockFile = Path.Combine(runtimeDirectory, ".build.lock");
-    for (var waited = 0; buildLock == null && waited < 3600; waited++)
-    {
-        try { buildLock = new FileStream(lockFile, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose); }
-        catch (UnauthorizedAccessException) { break; }
-        catch (IOException)
-        {
-            if (waited == 0) Console.WriteLine($"waiting for another conversion's build to end (they share {runtimeDirectory})");
-            Thread.Sleep(1000);
-        }
-    }
-}
+FileStream? buildLock = build ? RuntimeSetup.BuildLock(runtimeDirectory, Console.WriteLine) : null;
 if (build) succeeded = new BuildFixer(report, converter.Converted, outRoot, rules)
 {
     Log = buildLog,

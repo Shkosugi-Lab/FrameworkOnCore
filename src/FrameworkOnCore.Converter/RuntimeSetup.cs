@@ -256,9 +256,33 @@ public static class RuntimeSetup
     public static string ShimAssembly(string project) =>
         Path.Combine(Path.GetDirectoryName(project)!, "bin", "Debug", "net10.0", Path.GetFileNameWithoutExtension(project) + ".dll");
 
-    /// <summary>Builds the shims that have not been built.</summary>
+    /// <summary>
+    /// The runtime folder's build lock, waited for (an hour at most): one build at a time of the shim projects, which are
+    /// built where they are (a conversion's build through its project references, the analysis' EnsureShims). Two at once
+    /// wrote the same output ("Cannot open ...SchwabenCode.QuickIO.dll for writing": Studio's analysis beside a
+    /// conversion's build). Null where the folder cannot be written. Released when disposed (or the process ends).
+    /// </summary>
+    public static FileStream? BuildLock(string runtimeDirectory, Action<string>? log = null)
+    {
+        var lockFile = Path.Combine(runtimeDirectory, ".build.lock");
+        for (var waited = 0; waited < 3600; waited++)
+        {
+            try { return new FileStream(lockFile, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose); }
+            catch (UnauthorizedAccessException) { return null; }
+            catch (IOException)
+            {
+                if (waited == 0) log?.Invoke($"waiting for another build to end (they share {runtimeDirectory})");
+                Thread.Sleep(1000);
+            }
+        }
+        return null;
+    }
+
+    /// <summary>Builds the shims that have not been built (under the runtime folder's build lock).</summary>
     public static void EnsureShims(string runtimeDirectory, Action<string>? log = null)
     {
+        if (ShimProjects(runtimeDirectory).All(p => File.Exists(ShimAssembly(p)))) return;
+        using var buildLock = BuildLock(runtimeDirectory, log);
         foreach (var project in ShimProjects(runtimeDirectory).Where(p => !File.Exists(ShimAssembly(p))))
         {
             log?.Invoke($"building {Path.GetFileNameWithoutExtension(project)}");

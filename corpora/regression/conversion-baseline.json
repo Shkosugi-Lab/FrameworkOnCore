@@ -2,7 +2,7 @@
     "be":  {
                "build":  1,
                "unresolved":  0,
-               "stubs":  23
+               "stubs":  8
            },
     "contoso":  {
                     "build":  1,
@@ -22,7 +22,7 @@
     "mojo":  {
                  "build":  1,
                  "unresolved":  0,
-                 "stubs":  13
+                 "stubs":  1
              },
     "mvcmovie":  {
                      "build":  1,

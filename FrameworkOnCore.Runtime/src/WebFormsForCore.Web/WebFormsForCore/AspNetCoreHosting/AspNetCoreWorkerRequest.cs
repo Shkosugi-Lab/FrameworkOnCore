@@ -746,19 +746,6 @@ namespace System.Web.Hosting
 
 				// FIX: #12506
 				case HeaderContentType:
-
-					string contentType = null;
-
-					if (value == "application/octet-stream")
-					{
-						// application/octet-stream is default for unknown so lets
-						// take a shot at determining the type.
-						// don't do this for other content-types as you are going to
-						// end up sending text/plain for endpoints that are handled by
-						// asp.net such as .aspx, .asmx, .axd, etc etc
-						//contentType = CommonExtensions.GetContentType(pathTranslated);
-					}
-					value = contentType ?? value;
 					Context.Response.ContentType = value;
 					return;
 			}

@@ -850,7 +850,7 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
         File.WriteAllText(targetPath, text.ToString().Replace("\r\n", "\n"), new UTF8Encoding(false));
 
         report.Add(Report.Kind.Project, name, $"{compile.Count} files, {packages.Count} packages, {binaryReferences.Count} DLLs -> {Path.GetRelativePath(outRoot, targetPath)}");
-        return new ConvertedProject(name, projectPath, targetPath, isWeb, defines.Concat(ConfigurationSymbols(visualBasic)).Distinct().ToList(), assemblyName,
+        return new ConvertedProject(name, projectPath, targetPath, isWeb, defines.Concat(ConfigurationSymbols()).Distinct().ToList(), assemblyName,
             CodePage: codePage ?? SourceEncodingFallback, Packages: packages.Keys.ToList());
     }
 
@@ -999,15 +999,14 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
         // Built for .NET too (netstandard, netcoreapp, net5+): its code runs on Linux as it is, and what it does with
         // Windows' separators is meant (Lucene.Net: a backslash is refused in a name on every platform).
         var crossPlatform = frameworks.Any(f => Regex.IsMatch(f, @"^(netstandard|netcoreapp|net[5-9]\.|net\d\d\.)"));
-        return new ConvertedProject(name, projectPath, targetPath, isWeb, defines.Concat(frameworkSymbols).Concat(ConfigurationSymbols(false)).Distinct().ToList(),
+        return new ConvertedProject(name, projectPath, targetPath, isWeb, defines.Concat(frameworkSymbols).Concat(ConfigurationSymbols()).Distinct().ToList(),
             Elements(project, "AssemblyName").FirstOrDefault()?.Value ?? name, crossPlatform, ImplicitFrameworkDefines: netfx.Count == 0,
             CodePage: projectCodePage ?? codePage ?? SourceEncodingFallback,
             Packages: Elements(project, "PackageReference").Select(p => (string?)p.Attribute("Include")).OfType<string>().ToList());
     }
 
-    // What the SDK defines for the configuration (C#: TRACE, and DEBUG for Debug; Visual Basic's are its own: DEBUG=-1,
-    // TRACE=-1, read as defined).
-    IEnumerable<string> ConfigurationSymbols(bool visualBasic) =>
+    // What the SDK defines for the configuration (TRACE, and DEBUG for Debug), for the build's analyzers of every language.
+    IEnumerable<string> ConfigurationSymbols() =>
         conditions.Configuration.Equals("Debug", StringComparison.OrdinalIgnoreCase) ? new[] { "DEBUG", "TRACE" } : new[] { "TRACE" };
 
     // A path an MSBuild item names (Windows' separators) as this system's: the converter's tests run on Linux too.
@@ -1115,16 +1114,15 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
             catch (System.Xml.XmlException) { return false; }
         });
 
-    string? DeployedBin => deployedBin;
 
     // Copied into the output (.deployed), referenced from there: null without a deployed site, or
     // without that assembly in it.
     (string Assembly, string Dll)? DeployedAssembly(string producer)
     {
-        if (DeployedBin == null || !File.Exists(producer)) return null;
+        if (deployedBin == null || !File.Exists(producer)) return null;
         // (a C++ project's is its TargetName)
         var assembly = FrameworkOnCore.Analysis.ProjectKinds.AssemblyNameOf(producer);
-        var dll = Path.Combine(DeployedBin, assembly + ".dll");
+        var dll = Path.Combine(deployedBin, assembly + ".dll");
         if (!File.Exists(dll)) return null;
         var copy = Path.Combine(outRoot, ".deployed", assembly + ".dll");
         Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
@@ -1285,13 +1283,3 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
     static bool BuildsAssembly(string project) => FrameworkOnCore.Analysis.ProjectKinds.BuildsAssembly(FrameworkOnCore.Analysis.ProjectKinds.Of(project));
 }
 
-static class XPathExtensions
-{
-    /// <summary>Elements at a slash-separated path of local names, from the root.</summary>
-    public static IEnumerable<XElement> XPathSelect(this XDocument document, string path)
-    {
-        IEnumerable<XElement> current = new[] { document.Root! }.Where(r => r.Name.LocalName == path.Split('/')[0]);
-        foreach (var segment in path.Split('/').Skip(1)) current = current.Elements().Where(e => e.Name.LocalName == segment);
-        return current;
-    }
-}

@@ -54,6 +54,9 @@
     <ProjectReference Include="..\..\FrameworkOnCore.Runtime\src\WebFormsForCore.Web.Http.WebHost\WebFormsForCore.Web.Http.WebHost.csproj" />
     <!-- WCF's services over CoreWCF (FrameworkOnCore.ServiceModel): a site's services served with Web Forms (Wcf/WcfServerTests). -->
     <ProjectReference Include="..\..\FrameworkOnCore.Runtime\src\WebFormsForCore.ServiceModel\WebFormsForCore.ServiceModel.csproj" />
+    <!-- FrameworkOnCore.Compat (the converted application's helpers): not compiled against (its FrameworkNumbers has
+         System.Web.Util's name's twin), its assembly copied for Util/FrameworkNumbersTwinTests, which calls it by reflection. -->
+    <ProjectReference Include="..\..\experiments\wf4c\shims\FrameworkOnCore.Compat\FrameworkOnCore.Compat.csproj" ReferenceOutputAssembly="false" OutputItemType="Content" CopyToOutputDirectory="PreserveNewest" />
     <!-- The Ajax Control Toolkit (FrameworkOnCore's, 20.1 with the 4.1 compatibility): its controls' server side (Web/ToolkitTests). -->
     <ProjectReference Include="..\..\FrameworkOnCore.Runtime\src\WebFormsForCore.AjaxControlToolkit\AjaxControlToolkit\AjaxControlToolkit.csproj" SetTargetFramework="TargetFramework=net10.0" />
   </ItemGroup>

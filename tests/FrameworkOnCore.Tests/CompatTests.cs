@@ -63,6 +63,18 @@ public class CompatTests
         Assert.Equal("http://cdn.example.com/x.js", WindowsUri.Create("http://cdn.example.com/x.js").ToString());
     }
 
+    // System.Web's own refusal of a culture name (System.Web.Util.FrameworkCultures.ThrowIfRefused: <globalization>, a page's
+    // Culture, Accept-Language) and the application code's (FrameworkCultures.Create, here) take the same names: Windows'
+    // grammar of a locale name, and of .NET Framework's 914 names the ones it does not take. System.Web lists those by
+    // name (zh-CHS, zh-CHT): were the list's others to fail the grammar, the two would refuse otherwise.
+    [Fact]
+    public void Of_NET_Framework_s_culture_names_the_grammar_refuses_zh_CHS_and_zh_CHT_only()
+    {
+        var names = (HashSet<string>)typeof(FrameworkCultures).GetField("frameworkNames", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!;
+        Assert.True(names.Count > 900, names.Count.ToString());
+        Assert.Equal(new[] { "zh-CHS", "zh-CHT" }, names.Where(n => n.Length > 0 && !FrameworkCultures.WindowsLocaleName(n)).Order(StringComparer.OrdinalIgnoreCase));
+    }
+
     [Fact] // BlogEngine.NET's admin pages: new CultureInfo("Auto") threw on .NET Framework and Windows; ICU made a culture of it
     public void A_culture_name_net_framework_does_not_know_throws_on_every_platform()
     {

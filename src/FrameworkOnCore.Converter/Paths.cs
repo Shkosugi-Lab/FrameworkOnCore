@@ -57,8 +57,8 @@ public static class Paths
                 m.Groups[1].Value == "SolutionDir" ? top + "\\" : m.Groups[1].Value == "MSBuildProjectDirectory" ? folder : folder + "\\", RegexOptions.IgnoreCase);
             if (evaluated != null) path = Regex.Replace(path, @"\$\((\w+)\)", m => evaluated.Properties.TryGetValue(m.Groups[1].Value, out var value) ? value : m.Value);
             if (path.Contains("$(")) return null;
-            try { return Path.GetFullPath(Path.Combine(folder, Uri.UnescapeDataString(path).Replace('\\', Path.DirectorySeparatorChar))); }
-            catch (Exception e) when (e is ArgumentException || e is NotSupportedException || e is PathTooLongException || e is UriFormatException) { return null; }
+            try { return Path.GetFullPath(Path.Combine(folder, FrameworkOnCore.Analysis.MSBuildText.Unescape(path).Replace('\\', Path.DirectorySeparatorChar))); }
+            catch (Exception e) when (e is ArgumentException || e is NotSupportedException || e is PathTooLongException) { return null; }
         }
         List<string> references, dlls, items;
         try
@@ -252,5 +252,5 @@ public static class Paths
     /// <summary>A relative path as MSBuild reads it, from the project's folder.</summary>
     public static string FromProject(string projectDirectory, string path) =>
         // (a '%' with two hexadecimal digits after it is MSBuild's escape of another character: written as itself, "%25")
-        "$(MSBuildThisFileDirectory)" + Regex.Replace(Path.GetRelativePath(projectDirectory, path).Replace('/', '\\'), "%(?=[0-9A-Fa-f]{2})", "%25");
+        "$(MSBuildThisFileDirectory)" + FrameworkOnCore.Analysis.MSBuildText.EscapePath(Path.GetRelativePath(projectDirectory, path).Replace('/', '\\'));
 }

@@ -49,7 +49,6 @@ public sealed record VisualBasicOptions(string RootNamespace, IReadOnlyList<stri
 public sealed class ProjectLoader(string root, string configuration, string platform = "AnyCPU")
 {
     static readonly XNamespace msbuild = "http://schemas.microsoft.com/developer/msbuild/2003";
-    static readonly string[] skippedFolders = ["bin", "obj", "packages", "node_modules", ".git", ".vs"];
 
     readonly Dictionary<string, ProjectInput> loaded = new(StringComparer.OrdinalIgnoreCase);
     readonly HashSet<string> loading = new(StringComparer.OrdinalIgnoreCase);
@@ -358,11 +357,10 @@ public sealed class ProjectLoader(string root, string configuration, string plat
     }
 
     static bool IsSkipped(string relative) =>
-        relative.Split('/', '\\').SkipLast(1).Any(part => skippedFolders.Contains(part, StringComparer.OrdinalIgnoreCase));
+        relative.Split('/', '\\').SkipLast(1).Any(SourceFolders.NotSource.Contains);
 
     // An item's name as MSBuild has it: its escapes undone (%XX: Visual Studio writes "%28" for '(' and the like).
-    static string Unescape(string include) =>
-        System.Text.RegularExpressions.Regex.Replace(include, "%([0-9A-Fa-f]{2})", m => ((char)System.Convert.ToInt32(m.Groups[1].Value, 16)).ToString());
+    static string Unescape(string include) => MSBuildText.Unescape(include);
 
     // A path in a project, written with Windows' separators, on the platform the analysis runs on.
     static string Full(string directory, string path) =>

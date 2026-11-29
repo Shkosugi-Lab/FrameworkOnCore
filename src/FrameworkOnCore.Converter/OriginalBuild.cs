@@ -505,7 +505,7 @@ public sealed partial class OriginalBuild(Report report, string log, string? con
 
     static IEnumerable<string> SourceFiles(string root, string pattern) =>
         Directory.EnumerateFiles(root, pattern, SearchOption.AllDirectories)
-            .Where(f => !Paths.InFolder(root, f, "node_modules", "packages", "bin", "obj", ".git"));
+            .Where(f => !FrameworkOnCore.Analysis.SourceFolders.InNotSource(root, f));
 
     static bool ReferencesPackage(string project, string package)
     {

@@ -130,7 +130,7 @@ public static partial class OriginalBuildAdvice
 
     static IEnumerable<string> Files(string root, string pattern) =>
         Directory.EnumerateFiles(root, pattern, new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true })
-            .Where(f => !Paths.InFolder(root, f, "node_modules", "packages", "bin", "obj", ".git"));
+            .Where(f => !FrameworkOnCore.Analysis.SourceFolders.InNotSource(root, f));
 
     static string Text(string file)
     {

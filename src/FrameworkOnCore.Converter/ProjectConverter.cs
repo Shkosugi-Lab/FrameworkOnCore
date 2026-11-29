@@ -455,11 +455,9 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
     static XElement Unescaped(XElement item)
     {
         var copy = new XElement(item);
-        if (copy.Attribute("Include") is { } include) include.Value = MSBuildUnescape(include.Value);
+        if (copy.Attribute("Include") is { } include) include.Value = FrameworkOnCore.Analysis.MSBuildText.Unescape(include.Value);
         return copy;
     }
-
-    static string MSBuildUnescape(string value) => Regex.Replace(value, "%([0-9A-Fa-f]{2})", m => ((char)System.Convert.ToInt32(m.Groups[1].Value, 16)).ToString());
 
     // An item's metadata, written as a child element (the last that holds) or as an attribute. The conditions are those of
     // the project conditions.Project named last (an SDK-style project's are not evaluated: judged = false takes the last).
@@ -474,7 +472,6 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
     /// </summary>
     static (List<string> Includes, Dictionary<string, string> Excludes, List<string> Removes) EvaluatedItems(FrameworkOnCore.Analysis.EvaluatedProject evaluated, string kind, string directory)
     {
-        static string Escape(string name) => Regex.Replace(name, @"[%$@;?*'()]", m => "%" + ((int)m.Value[0]).ToString("X2"));
         var includes = new List<string>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var item in evaluated.ItemsOf(kind))
@@ -483,7 +480,7 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
             var literal = !item.Imported && item.Unevaluated.IndexOfAny(['*', '?', ';', '$', '@']) < 0;
             // (a full path, "$(MSBuildProjectDirectory)\A.cs" evaluated: from the project's folder, as the converted project has it: the original's is not its)
             var include = Path.IsPathRooted(item.Include) ? Path.GetRelativePath(directory, item.FullPath).Replace('/', '\\') : item.Include;
-            includes.Add(literal ? item.Unevaluated.Trim() : Escape(include));
+            includes.Add(literal ? item.Unevaluated.Trim() : FrameworkOnCore.Analysis.MSBuildText.EscapeItem(include));
         }
         return (includes, new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase), new List<string>());
     }
@@ -618,7 +615,7 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
         {
             var assembly = ((string)reference.Attribute("Include")!).Split(',')[0].Trim();
             var hint = Meta(reference, "HintPath", name);
-            if (hint != null && evaluated == null) hint = MSBuildUnescape(hint);
+            if (hint != null && evaluated == null) hint = FrameworkOnCore.Analysis.MSBuildText.Unescape(hint);
             // The DLL's path as the reference ("..\lib\Dep.dll", no HintPath): that file, as MSBuild takes it.
             if (string.IsNullOrEmpty(hint) && (assembly.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) || assembly.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) &&
                 File.Exists(Path.Combine(source, Native(assembly))))
@@ -1106,7 +1103,7 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
     /// for by the Include as it is: an escaped name, and every item in a folder on Linux, was "not in the repository".
     /// </summary>
     internal static string ItemFile(string directory, string include) =>
-        Path.Combine(directory, Native(Regex.Replace(include, "%([0-9A-Fa-f]{2})", m => ((char)System.Convert.ToInt32(m.Groups[1].Value, 16)).ToString())));
+        Path.Combine(directory, Native(FrameworkOnCore.Analysis.MSBuildText.Unescape(include)));
 
     // The DLL of a package's .NET Framework asset, by the package's path property (GeneratePathProperty).
     internal static string FrameworkAssetPath(string id, string asset) => $"$(Pkg{id.Replace('.', '_').Replace('-', '_')})\\{asset.Replace('/', '\\')}";

@@ -33,7 +33,7 @@ public sealed record ProjectInfo(
         foreach (var file in Directory.EnumerateFiles(folder, "*.*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true }))
         {
             var relative = Path.GetRelativePath(folder, file);
-            if (relative.Split(Path.DirectorySeparatorChar).Any(p => p is "bin" or "obj" or "node_modules" or "packages")) continue;
+            if (FrameworkOnCore.Analysis.SourceFolders.InNotSource(folder, file)) continue;
             var extension = Path.GetExtension(file);
             if (Kinds.Contains(extension, StringComparer.OrdinalIgnoreCase)) files[extension.ToLowerInvariant()] = files.GetValueOrDefault(extension.ToLowerInvariant()) + 1;
         }

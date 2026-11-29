@@ -315,7 +315,7 @@ public sealed partial class BuildFixer(Report report, IReadOnlyCollection<Conver
 
     /// <summary>A value on MSBuild's command line (-p:Name=value) as itself: the characters MSBuild takes there for its own, escaped.</summary>
     internal static string MSBuildEscape(string value) =>
-        Regex.Replace(value, @"[%$@;,'()*?""]", m => "%" + ((int)m.Value[0]).ToString("X2"));
+        FrameworkOnCore.Analysis.MSBuildText.EscapeValue(value);
 
     internal static (int ExitCode, string Output) Dotnet(string arguments, string? log = null)
     {

@@ -82,8 +82,7 @@ public static class BuildConfiguration
     static List<string> PropsFiles(string outRoot)
     {
         var files = Directory.EnumerateFiles(outRoot, "Directory.Build.props", SearchOption.AllDirectories)
-            .Where(f => !Path.GetRelativePath(outRoot, f).Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
-                .Any(part => part is "node_modules" or "bin" or "obj" or "packages"))
+            .Where(f => !FrameworkOnCore.Analysis.SourceFolders.InNotSource(outRoot, f))
             .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
             .ToList();
         var root = Path.Combine(outRoot, "Directory.Build.props");

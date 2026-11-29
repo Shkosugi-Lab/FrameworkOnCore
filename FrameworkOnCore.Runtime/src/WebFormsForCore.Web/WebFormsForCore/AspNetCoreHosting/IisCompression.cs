@@ -222,7 +222,7 @@ namespace System.Web.Hosting
 			if (response.StatusCode != 200 || response.Headers.ContainsKey("Content-Encoding")) return null;
 			var request = context.Request;
 			var scheme = Scheme(request);
-			var path = (request.PathBase.Value ?? "") + (request.Path.Value ?? "/");
+			var path = IisRequest.PathOf(request);
 			var folder = For(path);
 			var file = context.Features.Get<IisStaticResponse>();
 			if (file != null)
@@ -249,7 +249,7 @@ namespace System.Web.Hosting
 			var request = context.Request;
 			var scheme = Scheme(request);
 			if (scheme == null) return null;
-			var folder = For((request.PathBase.Value ?? "") + (request.Path.Value ?? "/"));
+			var folder = For(IisRequest.PathOf(request));
 			var file = context.Features.Get<IisStaticResponse>();
 			if (file != null)
 			{
@@ -271,7 +271,7 @@ namespace System.Web.Hosting
 			var file = context.Features.Get<IisStaticResponse>();
 			if (file == null || context.Response.StatusCode != 200 || server.IgnoreHitFrequency) return;
 			var request = context.Request;
-			Frequent(file.PhysicalPath, For((request.PathBase.Value ?? "") + (request.Path.Value ?? "/")));
+			Frequent(file.PhysicalPath, For(IisRequest.PathOf(request)));
 		}
 
 		bool Frequent(string file, Folder folder)

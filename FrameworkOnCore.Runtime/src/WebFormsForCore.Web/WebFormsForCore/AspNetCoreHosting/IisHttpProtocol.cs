@@ -75,7 +75,7 @@ namespace System.Web.Hosting
 		internal string CustomHeader(Core.HttpContext context, string name)
 		{
 			var request = context.Request;
-			foreach (var (header, value) in For((request.PathBase.Value ?? "") + (request.Path.Value ?? "/")).Custom)
+			foreach (var (header, value) in For(IisRequest.PathOf(request)).Custom)
 				if (string.Equals(header, name, StringComparison.OrdinalIgnoreCase)) return value;
 			return null;
 		}
@@ -84,7 +84,7 @@ namespace System.Web.Hosting
 		Task AddHeaders(Core.HttpContext context)
 		{
 			var request = context.Request;
-			var headers = For((request.PathBase.Value ?? "") + (request.Path.Value ?? "/"));
+			var headers = For(IisRequest.PathOf(request));
 			var response = context.Response;
 			var redirect = response.StatusCode >= 300 && response.StatusCode < 400;
 			// URL Rewrite's 500.52 of an answer its outbound rules could not rewrite: IIS's page without the custom headers
@@ -240,7 +240,7 @@ namespace System.Web.Hosting
 		string Location(Core.HttpContext context)
 		{
 			var request = context.Request;
-			var path = (request.PathBase.Value ?? "") + (request.Path.Value ?? "");
+			var path = IisRequest.PathOf(request);
 			if (path.Length == 0) path = "/";
 			var settings = For(path);
 			if (!settings.Enabled) return null;
@@ -324,7 +324,7 @@ namespace System.Web.Hosting
 					await next(context);
 					return;
 				}
-				var status = redirect.For((context.Request.PathBase.Value ?? "") + (context.Request.Path.Value ?? "/")).Status;
+				var status = redirect.For(IisRequest.PathOf(context.Request)).Status;
 				IisDecision.Set(context, IisDecision.Redirect);
 				var body = IisUrlRewrite.Redirect(context, status, location.Replace(" ", "%20"));
 				if (!Core.HttpMethods.IsHead(context.Request.Method)) await context.Response.Body.WriteAsync(body, 0, body.Length);

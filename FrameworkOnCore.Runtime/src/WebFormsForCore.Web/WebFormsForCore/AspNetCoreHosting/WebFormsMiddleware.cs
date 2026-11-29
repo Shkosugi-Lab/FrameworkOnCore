@@ -166,7 +166,7 @@ namespace Microsoft.AspNetCore.Builder
 			// file's 404, a page under forms authentication its redirect.
 			// Before the static files' answers (a static file's path info is not theirs to answer for OPTIONS: IIS 10's OPTIONS
 			// "/y.secret/x" is 200); not the asterisk form ("OPTIONS *": IIS's 500.50).
-			if (Core.HttpMethods.IsOptions(context.Request.Method) && (context.Request.Path.Value ?? "").StartsWith('/') && IntegratedModeConfiguration.AnswersOptions((context.Request.PathBase.Value ?? "") + (context.Request.Path.Value ?? "")))
+			if (Core.HttpMethods.IsOptions(context.Request.Method) && (context.Request.Path.Value ?? "").StartsWith('/') && IntegratedModeConfiguration.AnswersOptions(IisRequest.PathOf(context.Request)))
 			{
 				context.Response.StatusCode = 200;
 				context.Response.Headers["Allow"] = "OPTIONS, TRACE, GET, HEAD, POST";
@@ -178,7 +178,7 @@ namespace Microsoft.AspNetCore.Builder
 			// TRACE that no handler of the application's takes (IIS's TRACEVerbHandler: its protocol support module's 501.0, of a
 			// page, a handler, a static file, of nothing; after its request filtering - TRACE of App_Data is 404.8 - and URL
 			// Rewrite - of a rule's URL its 301). ASP.NET's handlers answered 405.
-			if (Core.HttpMethods.IsTrace(context.Request.Method) && (context.Request.Path.Value ?? "").StartsWith('/') && IntegratedModeConfiguration.AnswersTrace((context.Request.PathBase.Value ?? "") + (context.Request.Path.Value ?? "")))
+			if (Core.HttpMethods.IsTrace(context.Request.Method) && (context.Request.Path.Value ?? "").StartsWith('/') && IntegratedModeConfiguration.AnswersTrace(IisRequest.PathOf(context.Request)))
 			{
 				System.Web.Hosting.IisLogStatus.Set(context, 0);
 				context.Response.StatusCode = 501;
@@ -203,7 +203,7 @@ namespace Microsoft.AspNetCore.Builder
 			if (host.IsStaticFileWithPathInfo(context))
 			{
 				// (no static file handler, a folder's web.config removed it: IIS's 404.4; its Read access not given: 403.2; IIS 10)
-				var staticPath = (context.Request.PathBase.Value ?? "") + (context.Request.Path.Value ?? "");
+				var staticPath = IisRequest.PathOf(context.Request);
 				var readDenied = IntegratedModeConfiguration.AccessDenied("Read", staticPath);
 				if (!IntegratedModeConfiguration.HasIisHandler("StaticFile", staticPath)) System.Web.Hosting.IisLogStatus.Set(context, 4);
 				else if (readDenied != 0)
@@ -264,7 +264,7 @@ namespace Microsoft.AspNetCore.Builder
 		bool Handler(Core.HttpContext context)
 		{
 			if (host == null) return false;
-			var path = (context.Request.PathBase.Value ?? "") + (context.Request.Path.Value ?? "");
+			var path = IisRequest.PathOf(context.Request);
 			if (path.Length == 0) path = "/";
 			// (mapped by the file a path info follows when a handler of its type takes it: "/a.txt/x" is a "*.txt" handler's;
 			// else by the whole URL, a static file's path info the extensionless URLs' handler's, IIS 10)
@@ -342,7 +342,7 @@ namespace Microsoft.AspNetCore.Builder
 			// URL sequences (404.5), the hidden segments and the denied file extensions, the query's sequences (404.18), the
 			// headers' sizes (431), the filtering rules (404.19). A URL of alwaysAllowedUrls skips the URL's own checks, a query
 			// of alwaysAllowedQueryStrings the query's. Each refusal closes the connection (IIS's Connection: close).
-			var requestPath = (context.Request.PathBase.Value ?? "") + (context.Request.Path.Value ?? "");
+			var requestPath = IisRequest.PathOf(context.Request);
 			var filtering = IntegratedModeConfiguration.RequestFiltering(requestPath);
 			var rawQuery = (context.Request.QueryString.Value ?? "").TrimStart('?');
 			bool Refuse(int status, int subStatus)

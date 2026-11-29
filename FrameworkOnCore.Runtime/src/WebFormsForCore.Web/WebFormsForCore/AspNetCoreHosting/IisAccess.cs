@@ -201,7 +201,7 @@ namespace System.Web.Hosting
 		internal static bool RefusesTls(Core.HttpContext context, string root)
 		{
 			if (root == null) return false;
-			var path = (context.Request.PathBase.Value ?? "") + (context.Request.Path.Value ?? "");
+			var path = IisRequest.PathOf(context.Request);
 			var ssl = SslRefusal(context, For(root, path.Length == 0 ? "/" : path).SslFlags);
 			if (ssl == 0) return false;
 			IisDecision.Set(context, "SslAccess");
@@ -212,7 +212,7 @@ namespace System.Web.Hosting
 		internal static bool Refuses(Core.HttpContext context, string root)
 		{
 			if (root == null) return false;
-			var path = (context.Request.PathBase.Value ?? "") + (context.Request.Path.Value ?? "");
+			var path = IisRequest.PathOf(context.Request);
 			if (path.Length == 0) path = "/";
 			var settings = For(root, path);
 

@@ -536,7 +536,7 @@ namespace System.Web.Hosting
 		string DecodedPath()
 		{
 			var request = Context.Request;
-			var decoded = (request.PathBase.Value ?? "") + (request.Path.Value ?? "");
+			var decoded = IisRequest.PathOf(request);
 			if (decoded.IndexOf('%') >= 0) decoded = decoded.Replace("%2F", "/").Replace("%2f", "/");
 			return decoded.Length == 0 ? "/" : decoded;
 		}

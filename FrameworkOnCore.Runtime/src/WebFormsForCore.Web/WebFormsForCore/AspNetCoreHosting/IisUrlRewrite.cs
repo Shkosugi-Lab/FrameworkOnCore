@@ -372,7 +372,7 @@ namespace System.Web.Hosting
 			var state = new State
 			{
 				Context = context,
-				Path = (request.PathBase.Value ?? "") + (request.Path.Value ?? ""),
+				Path = IisRequest.PathOf(request),
 				Query = request.QueryString.HasValue ? request.QueryString.Value.Substring(1) : "",
 				RawTarget = AspNetCoreWorkerRequest.RawTarget(context),
 			};

@@ -155,7 +155,7 @@ namespace System.Web.Hosting
 
 		static string Path(Core.HttpContext context)
 		{
-			var path = (context.Request.PathBase.Value ?? "") + (context.Request.Path.Value ?? "");
+			var path = IisRequest.PathOf(context.Request);
 			return path.Length == 0 ? "/" : path;
 		}
 

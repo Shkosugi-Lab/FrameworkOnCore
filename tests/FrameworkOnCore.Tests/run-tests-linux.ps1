@@ -19,18 +19,9 @@ param([string]$Image = 'mcr.microsoft.com/dotnet/sdk:10.0', [switch]$SqlServer, 
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $arguments = @()
 if ($SqlServer) {
-    $sqlPassword = 'W2l_local_Passw0rd'   # a throwaway local container
-    docker network create w2l 2>$null | Out-Null
-    if ((docker inspect -f '{{.State.Running}}' w2l-sql 2>$null) -ne 'true') {
-        docker rm -f w2l-sql 2>$null | Out-Null
-        docker run -d --name w2l-sql --network w2l -e ACCEPT_EULA=Y -e "MSSQL_SA_PASSWORD=$sqlPassword" mcr.microsoft.com/mssql/server:2022-latest | Out-Null
-        if ($LASTEXITCODE -ne 0) { throw 'could not start SQL Server' }
-    }
-    foreach ($attempt in 1..60) {
-        docker exec w2l-sql /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P $sqlPassword -C -Q 'SELECT 1' 2>$null | Out-Null
-        if ($LASTEXITCODE -eq 0) { break }
-        Start-Sleep -Seconds 2
-    }
+    . (Join-Path $repo 'experiments\wf4c\w2l-sql.ps1')
+    Start-W2lSql
+    $sqlPassword = $W2lSqlPassword
     $arguments = @('--network', 'w2l', '-e', "FOC_TEST_SQLSERVER=Data Source=w2l-sql;Initial Catalog=master;User ID=sa;Password=$sqlPassword;TrustServerCertificate=True")
 }
 if ($Matrix) {

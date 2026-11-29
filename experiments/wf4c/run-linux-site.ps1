@@ -43,19 +43,10 @@ $overlay = Join-Path $logDir 'overlay'
 if (Test-Path $overlay) { Remove-Item $overlay -Recurse -Force }
 New-Item -ItemType Directory $overlay -Force | Out-Null
 
-# SQL Server (as run-linux.ps1 runs it).
-$sqlPassword = 'W2l_local_Passw0rd'   # a throwaway local container
-docker network create w2l 2>$null | Out-Null
-if ((docker inspect -f '{{.State.Running}}' w2l-sql 2>$null) -ne 'true') {
-    docker rm -f w2l-sql 2>$null | Out-Null
-    docker run -d --name w2l-sql --network w2l -e ACCEPT_EULA=Y -e "MSSQL_SA_PASSWORD=$sqlPassword" mcr.microsoft.com/mssql/server:2022-latest | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw 'could not start SQL Server' }
-}
-foreach ($attempt in 1..60) {
-    docker exec w2l-sql /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P $sqlPassword -C -Q 'SELECT 1' 2>$null | Out-Null
-    if ($LASTEXITCODE -eq 0) { break }
-    Start-Sleep -Seconds 2
-}
+# SQL Server (the container run-linux.ps1 shares).
+. (Join-Path $PSScriptRoot 'w2l-sql.ps1')
+Start-W2lSql
+$sqlPassword = $W2lSqlPassword
 if ($Database) {
     docker exec w2l-sql /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P $sqlPassword -C -b -Q "IF DB_ID('$Database') IS NOT NULL BEGIN ALTER DATABASE [$Database] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [$Database] END; CREATE DATABASE [$Database]" | Out-Null
     foreach ($sqlScript in $SqlScripts) {

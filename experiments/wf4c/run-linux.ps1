@@ -142,18 +142,9 @@ if (Test-Path $overlay) { Remove-Item $overlay -Recurse -Force }
 New-Item -ItemType Directory $overlay -Force | Out-Null
 $network = @()
 if ($SqlServer) {
-    docker network create w2l 2>$null | Out-Null
-    # Published on this machine's loopback (127.0.0.1:14333): the operations suite's state checks read the database.
-    if ((docker inspect -f '{{.State.Running}}' w2l-sql 2>$null) -ne 'true' -or -not (docker port w2l-sql 1433 2>$null)) {
-        docker rm -f w2l-sql 2>$null | Out-Null
-        docker run -d --name w2l-sql --network w2l -p 127.0.0.1:14333:1433 -e ACCEPT_EULA=Y -e "MSSQL_SA_PASSWORD=$sqlPassword" mcr.microsoft.com/mssql/server:2022-latest | Out-Null
-        if ($LASTEXITCODE -ne 0) { throw "could not start SQL Server" }
-    }
-    foreach ($attempt in 1..60) {
-        docker exec w2l-sql /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P $sqlPassword -C -Q 'SELECT 1' 2>$null | Out-Null
-        if ($LASTEXITCODE -eq 0) { break }
-        Start-Sleep -Seconds 2
-    }
+    # (published on this machine's loopback, 127.0.0.1:14333: the operations suite's state checks read the database)
+    . (Join-Path $PSScriptRoot 'w2l-sql.ps1')
+    Start-W2lSql
     $network = @('--network', 'w2l')
     if ($nopOperations) {
         # The known state: the sample store's database (as on IIS: record-nop-operations.ps1), and the connection string

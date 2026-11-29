@@ -231,6 +231,7 @@ foreach ($attempt in 1..10) {
 }
 $converter = Join-Path $repo 'src\FrameworkOnCore.Converter\bin\Debug\net10.0\FrameworkOnCore.Converter.dll'
 dotnet build (Join-Path $repo 'src\FrameworkOnCore.Converter') --nologo -v q | Out-Null
+if ($LASTEXITCODE -ne 0) { throw 'the converter does not build (the conversion would be the DLL of before)' }
 & dotnet $converter (Join-Path $sample 'ChartProbe.csproj') --out $converted --root $sample --deploy container
 if ($LASTEXITCODE -ne 0) { throw 'the conversion failed' }
 

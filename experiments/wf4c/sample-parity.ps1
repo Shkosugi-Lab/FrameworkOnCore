@@ -146,6 +146,7 @@ $converted = Join-Path $work 'converted'
 Remove-Folder $converted
 $converter = Join-Path $repo 'src\FrameworkOnCore.Converter\bin\Debug\net10.0\FrameworkOnCore.Converter.dll'
 dotnet build (Join-Path $repo 'src\FrameworkOnCore.Converter') --nologo -v q | Out-Null
+if ($LASTEXITCODE -ne 0) { throw 'the converter does not build (the conversion would be the DLL of before)' }
 # A sample with samples\<Name>\cultures.txt (culture names, comma-separated): their data captured here, where IIS runs it
 # (capture-culture.ps1, Windows PowerShell), given to the converter (--culture-profile): Linux's ICU data made the same.
 $cultureArguments = @()

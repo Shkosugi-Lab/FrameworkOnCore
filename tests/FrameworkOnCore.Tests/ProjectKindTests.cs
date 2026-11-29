@@ -380,20 +380,6 @@ public sealed class ProjectKindTests : IDisposable
         Assert.Equal(expected, Compiled(Path.Combine(output, "Web", "App.csproj"), original: false));
     }
 
-    [Fact]
-    public void Read_by_hand_a_project_has_the_items_of_the_shared_projects_it_imports()
-    {
-        Put(Path.Combine(root, "Shared", "Shared.projitems"), SharedItems);
-        var project = Path.Combine(root, "Web", "App.csproj");
-        var element = System.Xml.Linq.XElement.Parse($"""<Project xmlns="{Ns}"><ItemGroup><Compile Include="A.cs" /></ItemGroup><Import Project="..\Shared\Shared.projitems" Label="Shared" /></Project>""");
-        var with = ProjectKinds.WithSharedItems(element, project);
-        Assert.Equal(new[] { "A.cs", @"..\Shared\Helper.cs", @"..\Shared\Models\Thing.cs" },
-            with.Descendants(System.Xml.Linq.XName.Get("Compile", Ns)).Select(c => (string)c.Attribute("Include")!).ToArray());
-        // (none imported: the project itself)
-        var without = System.Xml.Linq.XElement.Parse($"""<Project xmlns="{Ns}"><ItemGroup><Compile Include="A.cs" /></ItemGroup></Project>""");
-        Assert.Same(without, ProjectKinds.WithSharedItems(without, project));
-    }
-
     // ---- what is given as the web project
 
     [Fact]

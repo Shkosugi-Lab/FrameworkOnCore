@@ -191,46 +191,6 @@ public static class ProjectKinds
         catch (Exception e) when (e is BadImageFormatException or IOException or UnauthorizedAccessException or InvalidOperationException) { return null; }
     }
 
-    /// <summary>
-    /// A project read by hand (MSBuild could not evaluate it) with the items of the shared projects it imports
-    /// (&lt;Import Project="..\Shared\Shared.projitems" Label="Shared" /&gt;): their item groups after its own, as MSBuild
-    /// imports them, each Include's $(MSBuildThisFileDirectory) the .projitems' folder from the project's (MSBuild's
-    /// evaluation has them as its own items; by hand they were not read: the shared code was neither analyzed nor compiled).
-    /// The project itself where it imports none.
-    /// </summary>
-    public static XElement WithSharedItems(XElement project, string projectPath)
-    {
-        var directory = Path.GetDirectoryName(projectPath)!;
-        var imports = project.Elements().Where(e => e.Name.LocalName == "Import" && ((string?)e.Attribute("Project") ?? "").EndsWith(".projitems", StringComparison.OrdinalIgnoreCase)).ToList();
-        if (imports.Count == 0) return project;
-        var copy = new XElement(project);
-        foreach (var import in imports)
-        {
-            var written = ((string)import.Attribute("Project")!).Replace("$(MSBuildThisFileDirectory)", "").Replace("$(MSBuildProjectDirectory)\\", "").Replace("$(MSBuildProjectDirectory)", "");
-            if (written.Contains("$(")) continue;
-            var file = Path.GetFullPath(Path.Combine(directory, written.Replace('\\', Path.DirectorySeparatorChar)));
-            if (!File.Exists(file)) continue;
-            XElement items;
-            try { items = XDocument.Load(file).Root!; }
-            catch (System.Xml.XmlException) { continue; }
-            var folder = Path.GetRelativePath(directory, Path.GetDirectoryName(file)!).Replace('/', '\\');
-            var prefix = folder == "." ? "" : folder + "\\";
-            foreach (var group in items.Elements().Where(e => e.Name.LocalName == "ItemGroup"))
-            {
-                var moved = new XElement(project.Name.Namespace + "ItemGroup", group.Attributes());
-                foreach (var item in group.Elements())
-                {
-                    var element = new XElement(project.Name.Namespace + item.Name.LocalName, item.Attributes(), item.Nodes());
-                    foreach (var attribute in new[] { "Include", "Exclude", "Remove" }.Select(a => element.Attribute(a)).OfType<XAttribute>())
-                        attribute.Value = attribute.Value.Replace("$(MSBuildThisFileDirectory)", prefix);
-                    moved.Add(element);
-                }
-                copy.Add(moved);
-            }
-        }
-        return copy;
-    }
-
     /// <summary>Why .NET does not run an assembly of a kind (null: it does).</summary>
     public static string? NotLoaded(ImageKind kind) => kind switch
     {

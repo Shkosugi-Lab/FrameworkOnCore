@@ -84,21 +84,21 @@ public sealed class ProjectLoader(string root, string configuration, string plat
     ProjectInput LoadOld(string projectPath, string name, bool visualBasic, XElement project)
     {
         var directory = System.IO.Path.GetDirectoryName(projectPath)!;
-        // As MSBuild itself reads it for the configuration (MSBuildEvaluation): its properties' final values, the sources
-        // it compiles. By hand (MSBuildCondition) where MSBuild cannot.
+        // As MSBuild itself reads it for the configuration (MSBuildEvaluation): its properties' final values, its items (those
+        // of a Choose, of an imported file and of the shared projects it imports, updated, removed, their metadata with their
+        // properties put in). A project MSBuild cannot read is not analyzed, and told why: it was read by hand, approximately
+        // (wildcards without their Exclude and Remove), which no analysis of the corpora or the real applications needed.
         var evaluated = MSBuildEvaluation.Evaluate(projectPath, configuration, platform, root, out var notEvaluated);
-        if (evaluated == null) Warnings.Add($"{name}: MSBuild did not read the project ({notEvaluated}): read by hand");
-        // (by hand, the items of the shared projects it imports too: MSBuild's evaluation has them as its own)
-        if (evaluated == null) project = ProjectKinds.WithSharedItems(project, projectPath);
-        var properties = evaluated != null ? new Dictionary<string, string>(evaluated.Properties, StringComparer.OrdinalIgnoreCase) : Properties(project, projectPath, msbuild);
+        if (evaluated == null)
+        {
+            Warnings.Add($"{name}: MSBuild does not read the project ({notEvaluated}): not analyzed");
+            return new ProjectInput { Path = projectPath, Name = name, AssemblyName = name, VisualBasic = visualBasic, Skipped = $"MSBuild does not read the project: {notEvaluated}" };
+        }
+        var properties = new Dictionary<string, string>(evaluated.Properties, StringComparer.OrdinalIgnoreCase);
         string? Property(string p) => properties.TryGetValue(p, out var v) && v.Length > 0 ? v : null;
-        // The references as MSBuild evaluated them too (those of a Choose, of an imported file, updated, removed, the
-        // HintPath that holds with its properties put in: only the project file's own item groups were read, by hand).
-        IEnumerable<XElement> Items(string kind) => evaluated != null ? evaluated.ElementsOf(kind, msbuild)
-            : project.Elements(msbuild + "ItemGroup").Where(g => Holds(g, projectPath, properties))
-                .Elements(msbuild + kind).Where(i => i.Attribute("Include") != null && Holds(i, projectPath, properties));   // (an element of a Remove or an Update only: no item)
+        IEnumerable<XElement> Items(string kind) => evaluated.ElementsOf(kind, msbuild);
 
-        var sources = (evaluated != null ? evaluated.ItemsOf("Compile").Select(i => i.FullPath) : Items("Compile").SelectMany(i => Expand(directory, Include(i, properties, directory))))
+        var sources = evaluated.ItemsOf("Compile").Select(i => i.FullPath)
             .Where(f => f.EndsWith(visualBasic ? ".vb" : ".cs", StringComparison.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
         var framework = new List<string>();
@@ -107,9 +107,8 @@ public sealed class ProjectLoader(string root, string configuration, string plat
         foreach (var reference in Items("Reference"))
         {
             var assembly = ((string)reference.Attribute("Include")!).Split(',')[0].Trim();
-            var hint = reference.Elements(msbuild + "HintPath").LastOrDefault(h => Holds(h, projectPath, properties))?.Value ?? (string?)reference.Attribute("HintPath");
-            // (read by hand, MSBuild's escapes are still there: "lib%20two")
-            var dll = hint != null ? Full(directory, evaluated != null ? hint : Unescape(ExpandProperties(hint, properties, directory))) : null;
+            var hint = reference.Elements(msbuild + "HintPath").LastOrDefault()?.Value ?? (string?)reference.Attribute("HintPath");
+            var dll = hint != null ? Full(directory, hint) : null;
             // The DLL's path as the reference ("..\lib\Dep.dll", no HintPath): that file, as MSBuild takes it.
             if (dll == null && (assembly.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) || assembly.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) &&
                 File.Exists(Full(directory, assembly)))
@@ -145,7 +144,7 @@ public sealed class ProjectLoader(string root, string configuration, string plat
         }
         foreach (var reference in Items("ProjectReference"))
         {
-            var path = Full(directory, evaluated != null ? (string)reference.Attribute("Include")! : Unescape(ExpandProperties((string)reference.Attribute("Include")!, properties, directory)));
+            var path = Full(directory, (string)reference.Attribute("Include")!);
             if (!File.Exists(path))
             {
                 // As Visual Studio: the project of its GUID; else one of its file name.
@@ -318,49 +317,8 @@ public sealed class ProjectLoader(string root, string configuration, string plat
         MSBuildCondition.Properties(project, projectPath, configuration, platform, root,
             condition => Warnings.Add($"{System.IO.Path.GetFileName(projectPath)}: condition taken as true: {condition}"));
 
-    string ExpandProperties(string value, Dictionary<string, string> properties, string directory) =>
-        Regex.Replace(value, @"\$\((?<name>[\w.]+)\)", m =>
-        {
-            var name = m.Groups["name"].Value;
-            return name switch
-            {
-                "MSBuildProjectDirectory" or "MSBuildThisFileDirectory" or "ProjectDir" => directory + System.IO.Path.DirectorySeparatorChar,
-                "SolutionDir" => root + System.IO.Path.DirectorySeparatorChar,
-                _ => properties.TryGetValue(name, out var v) ? v : m.Value,
-            };
-        });
-
-    static string Include(XElement item, Dictionary<string, string> properties, string directory) =>
-        ((string)item.Attribute("Include")!).Replace("$(MSBuildProjectDirectory)", directory).Replace("$(MSBuildThisFileDirectory)", directory + "\\");
-
-    // An item's files: as written, or its wildcards (*.cs, **\*.cs) expanded.
-    IEnumerable<string> Expand(string directory, string include)
-    {
-        foreach (var part in include.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            if (part.Contains('$')) { Warnings.Add($"{directory}: item {part} not expanded"); continue; }
-            // (MSBuild's escapes undone after the split: "%3b" is a ';' of the name, "%28" Visual Studio's '(')
-            if (!part.Contains('*')) { yield return Full(directory, Unescape(part)); continue; }
-            var normalized = Unescape(part).Replace('\\', '/');
-            var recursive = normalized.Contains("**/");
-            // The folder: the path before the first wildcard's segment ("Models/Generated*.cs" is Models' "Generated*.cs";
-            // everything before the '*' was taken, a folder "Models/Generated" that is not there: the files left out).
-            var star = normalized.IndexOf('*');
-            var folder = Full(directory, normalized.Substring(0, Math.Max(0, normalized.LastIndexOf('/', star))));
-            var pattern = normalized.Substring(normalized.LastIndexOf('/') + 1);
-            if (!Directory.Exists(folder)) continue;
-            foreach (var file in Directory.EnumerateFiles(folder, pattern, recursive ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly))
-            {
-                if (!IsSkipped(System.IO.Path.GetRelativePath(directory, file))) yield return file;
-            }
-        }
-    }
-
     static bool IsSkipped(string relative) =>
         relative.Split('/', '\\').SkipLast(1).Any(SourceFolders.NotSource.Contains);
-
-    // An item's name as MSBuild has it: its escapes undone (%XX: Visual Studio writes "%28" for '(' and the like).
-    static string Unescape(string include) => MSBuildText.Unescape(include);
 
     // A path in a project, written with Windows' separators, on the platform the analysis runs on.
     static string Full(string directory, string path) =>
@@ -444,21 +402,6 @@ public sealed class ProjectLoader(string root, string configuration, string plat
                     candidates.Add(System.IO.Path.Combine(folder, sub, assembly + ".dll"));
         candidates.Add(System.IO.Path.Combine(directory, "bin", configuration, assembly + ".dll"));
         return candidates.FirstOrDefault(File.Exists);
-    }
-
-    // MSBuild's conditions, for the configuration: comparisons joined by and/or; one not understood holds (reported).
-    // An element's condition, as MSBuild evaluates it with the project's properties so far (MSBuildCondition). Only
-    // Configuration, Platform and SolutionDir were put in, the rest compared as text, and "or" and "and" read left to right:
-    // an item under "'$(UseFoo)' == 'true'" was left out, one under "!=" read, without a warning.
-    bool Holds(XElement element, string projectPath, IReadOnlyDictionary<string, string> properties)
-    {
-        var condition = (string?)element.Attribute("Condition");
-        if (string.IsNullOrWhiteSpace(condition)) return true;
-        var known = new Dictionary<string, string>(properties.Count + 1, StringComparer.OrdinalIgnoreCase) { ["SolutionDir"] = root + System.IO.Path.DirectorySeparatorChar };
-        foreach (var (name, value) in properties) known[name] = value;
-        var holds = MSBuildCondition.Holds(condition, known, System.IO.Path.GetDirectoryName(projectPath)!, out var unknown);
-        if (unknown) Warnings.Add($"{System.IO.Path.GetFileName(projectPath)}: condition taken as true: {condition}");
-        return holds;
     }
 
     // The repository's projects, by assembly name, GUID and file name.

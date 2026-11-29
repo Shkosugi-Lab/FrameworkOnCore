@@ -140,6 +140,19 @@ namespace System.Web.Hosting
 		/// The handler's answer from the cache (true when it answered), else the answer the next step makes, kept when it is to
 		/// be (keep: the managed pipeline's answer, not a static file's).
 		/// </summary>
+		// The page's bytes as answered: a page System.Web flushed has its own chunks in what was written (the sizes before each
+		// part, "Transfer-Encoding: chunked" its header, sent so): kept so, the cache answered "11\r\n<html>..." with a
+		// Content-Length. Read back as compression and URL Rewrite's outbound rules read them (ChunkedBody); the answer being
+		// sent is left as it is.
+		static byte[] PageBytes(Core.HttpContext context, MemoryStream written)
+		{
+			if (!context.Response.Headers.TryGetValue("Transfer-Encoding", out var encoding) || !string.Equals(encoding.ToString().Trim(), "chunked", StringComparison.OrdinalIgnoreCase))
+				return written.ToArray();
+			var page = new MemoryStream();
+			new ChunkedBody().Decode(written.GetBuffer().AsSpan(0, (int)written.Length), page);
+			return page.ToArray();
+		}
+
 		internal async Task<bool> RunAsync(Core.HttpContext context, Func<Task> next)
 		{
 			var path = Path(context);
@@ -194,7 +207,7 @@ namespace System.Web.Hosting
 					Expires = profile.Policy.Equals("CacheForTimePeriod", StringComparison.OrdinalIgnoreCase) ? now + profile.Duration : DateTime.MaxValue,
 					ContentType = context.Response.ContentType,
 					CacheControl = context.Response.Headers.CacheControl.Count > 0 ? context.Response.Headers.CacheControl.ToString() : null,
-					Body = copy.ToArray(),
+					Body = PageBytes(context, copy),
 				};
 			return true;
 		}

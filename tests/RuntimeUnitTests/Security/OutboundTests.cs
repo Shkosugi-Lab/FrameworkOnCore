@@ -93,6 +93,21 @@ public sealed class OutboundTests : IClassFixture<OutboundTests.Server>
         File.WriteAllText(GoldenFile, JsonSerializer.Serialize(file, Json).Replace("\r\n", "\n") + "\n");
     }
 
+    // IIS's output cache (a profile of .probe) and a page System.Web flushed (its own chunks: their sizes written in the
+    // body, "Transfer-Encoding: chunked" its header): the page kept (on the second request: frequentHitThreshold 2) is
+    // answered from the cache as it was answered, its bytes the page's, without the chunks' sizes (which it kept, and
+    // sent with a Content-Length: the page was "6\r\n<html>...").
+    [Fact]
+    public void A_flushed_page_kept_by_the_output_cache_is_answered_as_it_was()
+    {
+        var target = server.Target;
+        var answers = Enumerable.Range(0, 3).Select(_ => target.Get("/o/output-cache/x.probe?do=chunks&flushed=1")).ToList();
+        Assert.All(answers, a => Assert.Equal(200, a.Status));
+        Assert.StartsWith("<html><body>", answers[0].Text);
+        Assert.Equal(answers[0].Text, answers[1].Text);
+        Assert.Equal(answers[0].Text, answers[2].Text);
+    }
+
     // ---- the port against IIS
 
     [Theory]

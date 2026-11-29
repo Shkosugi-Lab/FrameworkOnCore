@@ -5,7 +5,7 @@ using Microsoft.CodeAnalysis.Text;
 namespace FrameworkOnCore.Converter;
 
 /// <summary>
-/// A place the build pointed at for a rewrite: an analyzer's diagnostic (FOC1001-1006: its line and column, and the
+/// A place the build pointed at for a rewrite: an analyzer's diagnostic (FOC1001-1009: its line and column, and the
 /// node's length and what it is at the end of its message, FrameworkOnCore.Analyzers' Located) or the compiler's
 /// (CS9258, SYSLIB0007: a line and column only).
 /// </summary>

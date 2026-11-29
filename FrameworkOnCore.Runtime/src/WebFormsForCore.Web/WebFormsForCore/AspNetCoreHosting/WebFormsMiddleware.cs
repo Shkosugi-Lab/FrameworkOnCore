@@ -238,13 +238,6 @@ namespace Microsoft.AspNetCore.Builder
 
 		public virtual bool IsLegacyRequest(Core.HttpContext context) => host.IsLegacyRequest(context);
 
-		/// <summary>
-		/// IIS's request filtering (RequestFilteringModule) for the URL as the request has it now: true when it refused it
-		/// (the status set: its page is httpErrors'). IIS runs it on the URL as sent, before URL Rewrite, and again on the
-		/// URL a rule rewrote it to (observed on IIS 10: "/App_Data/from" rewritten to "/a.txt" is 404.8, "/to-data"
-		/// rewritten to "/App_Data/users.xml" is 404.8): UseWebFormsIis runs it before URL Rewrite, Invoke after. It ran
-		/// after only: a protected URL a rule rewrote was served.
-		/// </summary>
 		/// <summary>The default document a folder's URL is served by (null: none), for the modules that see the child request's URL.</summary>
 		internal string DefaultDocument(string virtualPath)
 		{
@@ -329,6 +322,13 @@ namespace Microsoft.AspNetCore.Builder
 		internal static Task AfterFiltering(Core.HttpContext context) =>
 			context.Response.StatusCode == 413 ? AspNetCoreWorkerRequest.TooLargeAsync(context) : Task.CompletedTask;
 
+		/// <summary>
+		/// IIS's request filtering (RequestFilteringModule) for the URL as the request has it now: true when it refused it
+		/// (the status set: its page is httpErrors'). IIS runs it on the URL as sent, before URL Rewrite, and again on the
+		/// URL a rule rewrote it to (observed on IIS 10: "/App_Data/from" rewritten to "/a.txt" is 404.8, "/to-data"
+		/// rewritten to "/App_Data/users.xml" is 404.8): UseWebFormsIis runs it before URL Rewrite, Invoke after. It ran
+		/// after only: a protected URL a rule rewrote was served.
+		/// </summary>
 		internal bool RequestFiltering(Core.HttpContext context)
 		{
 			// (A folder's URL without its '/': IIS's courtesy redirect comes after the managed pipeline has run for it, from its

@@ -167,7 +167,7 @@ namespace System.Web.Hosting
 					context.Response.ContentType = entry.ContentType;
 					if (entry.CacheControl != null) context.Response.Headers.CacheControl = entry.CacheControl;
 					context.Response.ContentLength = entry.Body.Length;
-					IisDecision.Set(context, "HttpCacheModule");
+					IisDecision.Set(context, IisDecision.HttpCache);
 					await context.Response.Body.WriteAsync(entry.Body, 0, entry.Body.Length);
 					return true;
 				}

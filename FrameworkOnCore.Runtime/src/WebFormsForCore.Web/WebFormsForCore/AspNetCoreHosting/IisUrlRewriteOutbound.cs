@@ -793,7 +793,7 @@ namespace System.Web.Hosting
 					{
 						context.Features.Set(new HeadersDone());
 						// (the output cache's kept answer: rewritten as it was kept)
-						if (context.Features.Get<IisDecision>()?.Module == "HttpCacheModule") return;
+						if (context.Features.Get<IisDecision>()?.Module == IisDecision.HttpCache) return;
 					}
 					else if (!outbound.RewriteHeaders(context, scope, dryRun: true)) { Refuse(52); return; }
 					rules = scope.Rules.Where(r => !r.OfHeader && outbound.Passes(r, scope, state)).ToList();

@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 using FrameworkOnCore.Converter;
 
 // FrameworkOnCore: converts a .NET Framework web application (Web Forms, C#) to .NET 10 on
-// WebFormsForCore, to run on Linux. See LINUX-CONVERTER-DESIGN.md. Its projects are C# and Visual Basic.
+// WebFormsForCore, to run on Linux. See LINUX-CONVERTER-DESIGN.md. Its projects are C# and Visual Basic, and F# libraries.
 //
 //   FrameworkOnCore.Converter <web project .csproj|.vbproj> --out <dir> [--root <dir>] [--runtime <dir>]
 //                             [--culture-profile <file>] [--iis-profile <file>] [--no-build]

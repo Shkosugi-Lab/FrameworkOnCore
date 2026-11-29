@@ -96,7 +96,7 @@ public sealed partial class OriginalBuild(Report report, string log, string? con
         // No build script: the solution, as Visual Studio builds it. In the configuration given (--configuration: openIMIS's
         // DemoRelease, whose web.config transform the repository has; Web.Release.config it has not), else Release, as a
         // deployment builds it: not Debug, the configuration the projects are read in when none is given (Studio's).
-        // The configuration given was not used: always Release.
+        // (The configuration given was not used before: always Release.)
         if (result == null) (result, kind) = (RunSolution(root, webProject, steps, configuration is null or "Debug" ? "Release" : configuration), "solution");
         return (result, kind);
     }
@@ -188,11 +188,8 @@ public sealed partial class OriginalBuild(Report report, string log, string? con
         }
     }
 
-    // A source archive, not a clone: the copy is made a repository of its own, with one commit, since
-    // builds derive their version from git (GitVersion: DNN) and would otherwise find the repository
-    // the copy happens to be in. Tagged with the version the archive's name ends with (GitHub's
-    // "<repository>-<tag>"), which GitVersion takes as the version.
-    // The copy (without .git: a clone's history can be large, and a shallow one is refused by GitVersion) made a
+    // The copy is made a repository of its own, since builds derive their version from git (GitVersion: DNN) and would
+    // otherwise find the repository the copy happens to be in. The copy (without .git: a clone's history can be large, and a shallow one is refused by GitVersion) made a
     // repository with one commit, tagged with the version: a clone's tag (git describe), else the archive's name
     // (Dnn.Platform-9.13.10). It was made one only when the source was no clone: a cloned DNN's copy had no repository,
     // and its build stopped ("Cannot find the .git directory", GitVersion).

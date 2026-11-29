@@ -50,8 +50,6 @@ public static class HostProgram
         return new StreamReader(stream).ReadToEnd().Replace("\r\n", "\n");
     }
 
-    /// <summary>The entry point's text.</summary>
-    /// <param name="allRequests">Every request to Web Forms (HandleAllRequestsWithWebForms).</param>
     /// <summary>
     /// The host's modes for IIS's features, as the choices' settings have them (iis, aspnetcore, off), into the web project's
     /// appsettings.json (kept what it has besides): W3CLogging:Mode (off: W3CLogging:Enabled false), UrlRewrite:Mode,
@@ -89,6 +87,8 @@ public static class HostProgram
 
     /// <param name="sessionMode">web.config's session state mode (SessionStateMode).</param>
     /// <param name="serviceModel">WCF's services (CoreWCF: FrameworkOnCore.ServiceModel) before Web Forms.</param>
+    /// <summary>The entry point's text.</summary>
+    /// <param name="allRequests">Every request to Web Forms (HandleAllRequestsWithWebForms).</param>
     /// <param name="sessionTimeout">web.config's session timeout (SessionTimeout): ASP.NET Core's session expires the items
     /// (its IdleTimeout, 20 minutes unless told), where it keeps them.</param>
     /// <param name="netTcp">web.config's netTcpBinding endpoints: the host listens for net.tcp (UseWebFormsNetTcp).</param>

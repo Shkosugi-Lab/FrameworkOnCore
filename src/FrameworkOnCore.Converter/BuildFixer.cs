@@ -49,7 +49,7 @@ public sealed partial class BuildFixer(Report report, IReadOnlyCollection<Conver
     readonly Dictionary<string, string> obsoletions = new();
 
     // The places the build points at for a rewrite (SourceEdits), by file: the analyzers' (FrameworkOnCore.Analyzers,
-    // FOC1001-1006, C# and Visual Basic), and the compiler's that are rewrites: SYSLIB0007 (the parameterless Create
+    // FOC1001-1009, C# and Visual Basic), and the compiler's that are rewrites: SYSLIB0007 (the parameterless Create
     // of the cryptography base classes, which returned the .NET Framework default algorithm and throws on .NET) and
     // CS9258 ("field" in a property's accessor, which C# 14 binds to the backing field; the source meant its type's
     // member named field: N2's Castle DynamicProxy).

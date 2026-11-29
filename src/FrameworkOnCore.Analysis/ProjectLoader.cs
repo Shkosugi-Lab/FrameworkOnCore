@@ -44,7 +44,8 @@ public sealed record VisualBasicOptions(string RootNamespace, IReadOnlyList<stri
 /// <summary>
 /// Reads .NET Framework projects (old-style .csproj / .vbproj) as their build did, for one configuration, with the projects
 /// they reference: by ProjectReference, and by a HintPath to another project's output (DNN's ..\bin\DotNetNuke.dll). An
-/// SDK-style project is read only if it is built for .NET Framework alone (one built for .NET too runs there already).
+/// SDK-style project built for .NET Framework alone is analyzed; one built for .NET too (or for .NET Standard) runs there
+/// as it is, and is compiled for its types only (CompileOnly), as the projects referencing it need them.
 /// </summary>
 public sealed class ProjectLoader(string root, string configuration, string platform = "AnyCPU")
 {

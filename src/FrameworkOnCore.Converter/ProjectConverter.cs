@@ -139,11 +139,9 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
 
         var references = new List<string>();
         var deployed = new List<(string Assembly, string Dll)>();
-        // An old-style project's references as MSBuild evaluated them for the configuration (Items): the conditions were read
-        // with the properties of the project converted before this one, a reference of a Choose taken whatever its
-        // condition, one of an imported file or with a property in its path not found.
-        if (!isSdk) conditions.Project(document, projectPath, sourceRoot, name);
-        foreach (var reference in isSdk ? Elements(document, "ProjectReference").ToList() : Items(document, "ProjectReference", name))
+        // An old-style project's references as MSBuild evaluated them for the configuration (Items).
+        var ownEvaluation = isSdk ? null : conditions.Of(projectPath, sourceRoot, name);
+        foreach (var reference in ownEvaluation == null ? Elements(document, "ProjectReference").ToList() : Items(ownEvaluation, "ProjectReference"))
         {
             if (reference.Attribute("Include") == null) continue;
             var referenced = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(projectPath)!, Native((string)reference.Attribute("Include")!)));
@@ -157,7 +155,7 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
             }
             if (!IsConvertible(referenced))
             {
-                if (NotConverted(name, referenced, !string.Equals(Meta(reference, "ReferenceOutputAssembly", name, judged: !isSdk)?.Trim(), "false", StringComparison.OrdinalIgnoreCase)) is { } dll)
+                if (NotConverted(name, referenced, !string.Equals(Meta(reference, "ReferenceOutputAssembly")?.Trim(), "false", StringComparison.OrdinalIgnoreCase)) is { } dll)
                 {
                     deployed.Add(dll);
                     // In an SDK-style project, the reference is rewritten where it is (its conditions stay).
@@ -176,8 +174,6 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
                 continue;
             }
             Convert(referenced, false);
-            // (its conversion named its own project to the conditions: this one's again, for the next references' metadata)
-            if (!isSdk) conditions.Project(document, projectPath, sourceRoot, name);
             references.Add(referenced);
         }
 
@@ -432,37 +428,18 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
     static IEnumerable<XElement> Elements(XDocument document, string localName) =>
         document.Descendants().Where(e => e.Name.LocalName == localName).ToList();
 
-    // An item the project has in the configuration built: its Include (an element with a Remove or an Update only is no
-    // item of its own: ItemsOf).
-    bool ItemHolds(XElement item, string subject) => item.Attribute("Include") != null && ConditionsHold(item, subject);
-
-    bool ConditionsHold(XElement item, string subject) =>
-        conditions.Holds((string?)item.Attribute("Condition"), subject) &&
-        conditions.Holds((string?)item.Parent?.Attribute("Condition"), subject);
-
     /// <summary>
     /// An old-style project's items of a kind that are references (Reference, ProjectReference, PackageReference, Visual
     /// Basic's Import), for the configuration built: as MSBuild evaluated them (EvaluatedProject.ElementsOf: those of a
     /// Choose, of an imported file, updated, removed; the Include and the metadata with their properties put in and
-    /// unescaped), else the project file's elements whose conditions hold, read by hand. The project is the one
-    /// conditions.Project named last.
+    /// unescaped).
     /// </summary>
-    List<XElement> Items(XDocument old, string kind, string subject) =>
-        conditions.Evaluated is { } evaluated ? evaluated.ElementsOf(kind, msbuild).ToList()
-            : old.Descendants(msbuild + kind).Where(e => ItemHolds(e, subject)).Select(Unescaped).ToList();
+    static List<XElement> Items(FrameworkOnCore.Analysis.EvaluatedProject evaluated, string kind) => evaluated.ElementsOf(kind, msbuild).ToList();
 
-    // (read by hand: MSBuild's escapes of the Include undone, "..\Lib%20Two\Second.csproj")
-    static XElement Unescaped(XElement item)
-    {
-        var copy = new XElement(item);
-        if (copy.Attribute("Include") is { } include) include.Value = FrameworkOnCore.Analysis.MSBuildText.Unescape(include.Value);
-        return copy;
-    }
-
-    // An item's metadata, written as a child element (the last that holds) or as an attribute. The conditions are those of
-    // the project conditions.Project named last (an SDK-style project's are not evaluated: judged = false takes the last).
-    string? Meta(XElement item, string name, string subject, bool judged = true) =>
-        item.Elements().LastOrDefault(e => e.Name.LocalName == name && (!judged || conditions.Holds((string?)e.Attribute("Condition"), subject)))?.Value ?? (string?)item.Attribute(name);
+    // An item's metadata, written as a child element (the last) or as an attribute. An evaluated item's have no conditions
+    // (MSBuild applied them); an SDK-style project's are not evaluated (kept as they are): the last.
+    static string? Meta(XElement item, string name) =>
+        item.Elements().LastOrDefault(e => e.Name.LocalName == name)?.Value ?? (string?)item.Attribute(name);
 
     /// <summary>
     /// The project's items of a kind as MSBuild evaluated them, in their order, each once: as the project writes it where it
@@ -470,7 +447,7 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
     /// the files MSBuild made of it (a wildcard's with its Exclude and the Removes after it, a property's list, another
     /// item's, an imported file's, Choose's), escaped as MSBuild writes names.
     /// </summary>
-    static (List<string> Includes, Dictionary<string, string> Excludes, List<string> Removes) EvaluatedItems(FrameworkOnCore.Analysis.EvaluatedProject evaluated, string kind, string directory)
+    static List<string> EvaluatedItems(FrameworkOnCore.Analysis.EvaluatedProject evaluated, string kind, string directory)
     {
         var includes = new List<string>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -482,44 +459,7 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
             var include = Path.IsPathRooted(item.Include) ? Path.GetRelativePath(directory, item.FullPath).Replace('/', '\\') : item.Include;
             includes.Add(literal ? item.Unevaluated.Trim() : FrameworkOnCore.Analysis.MSBuildText.EscapeItem(include));
         }
-        return (includes, new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase), new List<string>());
-    }
-
-    /// <summary>
-    /// The project's items of a kind as MSBuild takes them, in their order: an Include of several (';' between them, spaces
-    /// and line ends around), each once (a file listed twice is compiled once, as Visual Studio does: openIMIS's
-    /// Resource1.designer.vb); an Exclude (of a wildcard: kept with it; of a file: the file left out); a Remove after them
-    /// (the files of its name taken out, and kept for the wildcards before it).
-    /// </summary>
-    (List<string> Includes, Dictionary<string, string> Excludes, List<string> Removes) ItemsOf(XDocument old, string kind, string subject)
-    {
-        static IEnumerable<string> Parts(string? list) => (list ?? "").Split(';').Select(p => p.Trim()).Where(p => p.Length > 0);
-        static string Key(string spec) => Regex.Replace(spec.Replace('/', '\\'), @"(^|\\)\.(?=\\)", "").TrimStart('\\');
-        static bool Same(string a, string b) => string.Equals(Key(a), Key(b), StringComparison.OrdinalIgnoreCase);
-        var includes = new List<string>();
-        var excludes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var removes = new List<string>();
-        foreach (var item in old.Descendants(msbuild + kind).Where(e => ConditionsHold(e, subject)))
-        {
-            if (item.Attribute("Include") is { } include)
-            {
-                var excluded = Parts((string?)item.Attribute("Exclude")).ToList();
-                foreach (var part in Parts(include.Value))
-                {
-                    if (excluded.Any(x => Same(x, part)) || includes.Contains(part, StringComparer.OrdinalIgnoreCase)) continue;
-                    includes.Add(part);
-                    if (excluded.Count > 0 && part.Contains('*')) excludes[part] = string.Join(";", excluded);
-                }
-            }
-            else if (item.Attribute("Remove") is { } remove)
-                foreach (var part in Parts(remove.Value))
-                {
-                    includes.RemoveAll(i => Same(i, part));
-                    removes.Add(part);
-                }
-        }
-        if (!includes.Any(i => i.Contains('*'))) removes.Clear();
-        return (includes, excludes, removes);
+        return includes;
     }
 
     // ------------------------------------------------------------------------------------------
@@ -528,19 +468,14 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
     ConvertedProject ConvertOld(string projectPath, string name, XDocument old, bool isWeb, bool copyLocal, List<string> projectReferences, List<(string Assembly, string Dll)> deployed)
     {
         var source = Path.GetDirectoryName(projectPath)!;
-        conditions.Project(old, projectPath, sourceRoot, name);
+        var evaluated = conditions.Of(projectPath, sourceRoot, name);
         var targetPath = TargetOf(projectPath);
         var target = Path.GetDirectoryName(targetPath)!;
         // A property the project has: its value as MSBuild evaluated it for the configuration (the last definition that
-        // holds, its $(...) put in: "$(Product).Core", an AssemblyName by the configuration); as its first element writes it
-        // where MSBuild could not read the project. One the project does not define is none (MSBuild's own defaults are not its).
-        var evaluated = conditions.Evaluated;
-        // Read by hand (MSBuild could not), the items of the shared projects it imports too (.projitems): MSBuild's evaluation
-        // has them as its own; by hand they were not compiled.
-        if (evaluated == null && FrameworkOnCore.Analysis.ProjectKinds.WithSharedItems(old.Root!, projectPath) is { } withShared && withShared != old.Root)
-            old = new XDocument(withShared);
+        // holds, its $(...) put in: "$(Product).Core", an AssemblyName by the configuration). One the project does not define
+        // is none (MSBuild's own defaults, a language's targets', are not its).
         string? Property(string property) =>
-            old.Descendants(msbuild + property).FirstOrDefault() is { } written ? evaluated != null ? evaluated.Property(property) ?? "" : written.Value : null;
+            old.Descendants(msbuild + property).Any() ? evaluated.Property(property) ?? "" : null;
 
         // What the original compiled and embedded, in its order (linked files keep their paths: the
         // repository is copied as a whole). A file listed twice is compiled once, as Visual Studio does (openIMIS's
@@ -549,7 +484,7 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
         // F#: an SDK-style F# project of net10.0, its files compiled in the original's order (F#'s order is its meaning: a
         // file sees what the files before it define); FSharp.Core the one version every project has (FSharpCore).
         var fsharp = IsFSharp(projectPath);
-        var (compile, compileExcludes, compileRemoves) = evaluated != null ? EvaluatedItems(evaluated, "Compile", source) : ItemsOf(old, "Compile", name);
+        var compile = EvaluatedItems(evaluated, "Compile", source);
         // A file the project lists that the repository does not have (the original does not build either: CS2001): left
         // out and reported (MvcMovie of AspNetDocs has no Properties\AssemblyInfo.cs).
         foreach (var missing in compile.Where(c => !c.Contains('*') && !c.Contains("$(") && !File.Exists(ItemFile(source, c))).ToList())
@@ -557,7 +492,7 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
             compile.Remove(missing);
             report.Add(Report.Kind.Project, name, $"{missing}: listed by the project, not in the repository (the original build fails on it: CS2001); left out");
         }
-        var (embedded, embeddedExcludes, embeddedRemoves) = evaluated != null ? EvaluatedItems(evaluated, "EmbeddedResource", source) : ItemsOf(old, "EmbeddedResource", name);
+        var embedded = EvaluatedItems(evaluated, "EmbeddedResource", source);
         foreach (var missing in embedded.Where(c => !c.Contains('*') && !c.Contains("$(") && !File.Exists(ItemFile(source, c))).ToList())
         {
             embedded.Remove(missing);
@@ -568,17 +503,13 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
         // the project's name).
         var rootNamespace = visualBasic ? Property("RootNamespace")?.Trim() ?? "" : Property("RootNamespace") ?? assemblyName;
         // Conditional compilation symbols of the configuration built (NET_4_0 and the like select code).
-        // (MSBuild's final DefineConstants: a later definition replaces the one before unless it builds on it; by hand, every one that holds)
-        var defines = (evaluated != null
-                ? (evaluated.Property("DefineConstants") ?? "").Split(';', ',')
-                : old.Descendants(msbuild + "DefineConstants")
-                    .Where(d => conditions.Holds((string?)d.Parent?.Attribute("Condition"), name))
-                    .SelectMany(d => d.Value.Split(';', ',')))
+        // (MSBuild's final DefineConstants: a later definition replaces the one before unless it builds on it)
+        var defines = (evaluated.Property("DefineConstants") ?? "").Split(';', ',')
             .Select(s => s.Trim()).Where(s => s.Length > 0 && !s.Contains('$')).Distinct().ToList();
         // The code page its sources without a byte order mark that are not UTF-8 are in: the project's (csc /codepage), else
         // the machine's (ProjectConverter.Encodings.cs).
-        var projectCodePage = old.Descendants(msbuild + "CodePage").Where(d => conditions.Holds((string?)d.Parent?.Attribute("Condition"), name))
-            .Select(d => ParseCodePage(d.Value)).LastOrDefault(p => p != null);
+        // (MSBuild's value: the last definition that holds, of an imported file too; the first that held was taken)
+        var projectCodePage = ParseCodePage(Property("CodePage"));
         var codePage = SourcesCodePage(name, compile.Select(c => ItemFile(source, c)), projectCodePage) ?? projectCodePage;
 
         var packages = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -602,20 +533,19 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
             if (pinned.Count > 0)
                 report.Add(Report.Kind.Project, name, $"replaced packages kept at their version with nothing of them used (ExcludeAssets all), for the packages that depend on them: {string.Join(", ", pinned)}");
         }
-        foreach (var p in Items(old, "PackageReference", name))
+        foreach (var p in Items(evaluated, "PackageReference"))
         {
-            AddListed((string)p.Attribute("Include")!, Meta(p, "Version", name) is { Length: > 0 } packageVersion ? packageVersion : "*");
+            AddListed((string)p.Attribute("Include")!, Meta(p, "Version") is { Length: > 0 } packageVersion ? packageVersion : "*");
         }
         if (isWeb) AddWebPackages(name, source, AddPackage);
 
         var binaryReferences = deployed.Select(d => (d.Assembly, HintPath: Paths.FromProject(target, d.Dll), Aliases: (string?)null)).ToList();
         var builtReferences = new List<string>();
         var external = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var reference in Items(old, "Reference", name))
+        foreach (var reference in Items(evaluated, "Reference"))
         {
             var assembly = ((string)reference.Attribute("Include")!).Split(',')[0].Trim();
-            var hint = Meta(reference, "HintPath", name);
-            if (hint != null && evaluated == null) hint = FrameworkOnCore.Analysis.MSBuildText.Unescape(hint);
+            var hint = Meta(reference, "HintPath");
             // The DLL's path as the reference ("..\lib\Dep.dll", no HintPath): that file, as MSBuild takes it.
             if (string.IsNullOrEmpty(hint) && (assembly.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) || assembly.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) &&
                 File.Exists(Path.Combine(source, Native(assembly))))
@@ -637,14 +567,10 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
                     if (!IsConvertible(producer))
                     {
                         if (NotConverted(name, producer, true, $"{assembly} (a DLL of its build's output)") is { } deployedDll)
-                            binaryReferences.Add((deployedDll.Assembly, Paths.FromProject(target, deployedDll.Dll), Meta(reference, "Aliases", name)));
+                            binaryReferences.Add((deployedDll.Assembly, Paths.FromProject(target, deployedDll.Dll), Meta(reference, "Aliases")));
                         continue;
                     }
                     Convert(producer, false);
-                    // (the producer's conversion named its own project to the conditions: this one's again, its evaluation
-                    // and properties, for what is read after it: the conditions, the project references' metadata, the
-                    // imports and analyzers; DNN's Instrumentation lost its source generator's OutputItemType="Analyzer")
-                    conditions.Project(old, projectPath, sourceRoot, name);
                     builtReferences.Add(producer);
                     continue;
                 }
@@ -690,7 +616,7 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
                 // path, named nothing in the converted project, or the original's folder).
                 if (Paths.IsUnder(dll, sourceRoot))
                 {
-                    binaryReferences.Add((assembly, Paths.FromProject(target, TargetOf(dll)), Meta(reference, "Aliases", name)));
+                    binaryReferences.Add((assembly, Paths.FromProject(target, TargetOf(dll)), Meta(reference, "Aliases")));
                     continue;
                 }
                 // A DLL outside the repository (a shared folder of the original's machine): a copy in the converted project,
@@ -706,7 +632,7 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
                     external[dll] = copy;
                     report.Add(Report.Kind.Project, name, $"{assembly}: a DLL outside the repository ({dll}), copied into the converted project ({Paths.FromProject(target, copy)}); the files beside it are not");
                 }
-                binaryReferences.Add((assembly, Paths.FromProject(target, copy), Meta(reference, "Aliases", name)));
+                binaryReferences.Add((assembly, Paths.FromProject(target, copy), Meta(reference, "Aliases")));
             }
             else AddFrameworkReference(name, assembly, AddPackage);
         }
@@ -758,7 +684,8 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
         {
             // The language options the sources were written for (Option Strict Off: late binding), and the project's
             // imports as they are (the SDK's own set differs: System.Threading.Tasks, no System.Data).
-            string? Option(string option) => old.Descendants(msbuild + option).FirstOrDefault(o => conditions.Holds((string?)o.Parent?.Attribute("Condition"), name))?.Value.Trim();
+            // (MSBuild's value of the ones the project writes: the last that holds, not the first)
+            string? Option(string option) => Property(option)?.Trim();
             foreach (var option in new[] { "OptionExplicit", "OptionCompare", "OptionStrict", "OptionInfer" })
             {
                 if (Option(option) is { Length: > 0 } value) Prop(option, value);
@@ -807,15 +734,13 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
         }
 
         text.Append("  <ItemGroup>\n");
-        foreach (var c in compile) text.Append($"    <Compile Include=\"{SecurityElement.Escape(c)}\"{(compileExcludes.TryGetValue(c, out var without) ? $" Exclude=\"{SecurityElement.Escape(without)}\"" : "")} />\n");
-        foreach (var c in compileRemoves) text.Append($"    <Compile Remove=\"{SecurityElement.Escape(c)}\" />\n");
+        foreach (var c in compile) text.Append($"    <Compile Include=\"{SecurityElement.Escape(c)}\" />\n");
         if (isWeb) text.Append($"    <Compile Include=\"{ProgramFile(projectPath)}\" />\n");
-        foreach (var import in Items(old, "Import", name))
+        foreach (var import in Items(evaluated, "Import"))
             text.Append($"    <Import Include=\"{SecurityElement.Escape((string)import.Attribute("Include")!)}\" />\n");
-        foreach (var e in embedded) text.Append($"    <EmbeddedResource Include=\"{SecurityElement.Escape(e)}\"{(embeddedExcludes.TryGetValue(e, out var without) ? $" Exclude=\"{SecurityElement.Escape(without)}\"" : "")} />\n");
-        foreach (var e in embeddedRemoves) text.Append($"    <EmbeddedResource Remove=\"{SecurityElement.Escape(e)}\" />\n");
+        foreach (var e in embedded) text.Append($"    <EmbeddedResource Include=\"{SecurityElement.Escape(e)}\" />\n");
         // The models embedded for EF6 (entity-framework-4: ef6, the default).
-        foreach (var (file, logicalName) in rules.IsChosen("entity-framework-4:ef6") ? EntityDeploy(name, old, source, target) : [])
+        foreach (var (file, logicalName) in rules.IsChosen("entity-framework-4:ef6") ? EntityDeploy(name, evaluated, source, target) : [])
             text.Append($"    <EmbeddedResource Include=\"{SecurityElement.Escape(file)}\" LogicalName=\"{SecurityElement.Escape(logicalName)}\" />\n");
         text.Append("  </ItemGroup>\n\n  <ItemGroup>\n");
         foreach (var (id, version) in packages)
@@ -837,14 +762,14 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
         }
         // Analyzers and source generators referenced as projects (DNN generates the defining parts of
         // partial methods, CS0759 without it): with their metadata, as the original has them.
-        var projectItems = Items(old, "ProjectReference", name);
+        var projectItems = Items(evaluated, "ProjectReference");
         var analyzers = projectItems
-            .Where(r => string.Equals(Meta(r, "OutputItemType", name), "Analyzer", StringComparison.OrdinalIgnoreCase))
+            .Where(r => string.Equals(Meta(r, "OutputItemType"), "Analyzer", StringComparison.OrdinalIgnoreCase))
             .Select(r => Path.GetFullPath(Path.Combine(source, Native((string)r.Attribute("Include")!))))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         // extern alias names on project references (Aliases), as the original has them.
         var aliases = projectItems
-            .Select(r => (Path: Path.GetFullPath(Path.Combine(source, Native((string)r.Attribute("Include")!))), Aliases: Meta(r, "Aliases", name)))
+            .Select(r => (Path: Path.GetFullPath(Path.Combine(source, Native((string)r.Attribute("Include")!))), Aliases: Meta(r, "Aliases")))
             .Where(r => !string.IsNullOrWhiteSpace(r.Aliases)).DistinctBy(r => r.Path, StringComparer.OrdinalIgnoreCase).ToDictionary(r => r.Path, r => r.Aliases!, StringComparer.OrdinalIgnoreCase);
         foreach (var referenced in projectReferences.Concat(builtReferences).Distinct(StringComparer.OrdinalIgnoreCase))
         {
@@ -854,7 +779,7 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
         }
         // Analyzers checked into the repository (not the ones of packages: the PackageReference brings them).
         // (as the DLLs referenced: MSBuild's evaluation of the items, the path from the converted project)
-        foreach (var analyzer in Items(old, "Analyzer", name).Select(e => (string)e.Attribute("Include")!))
+        foreach (var analyzer in Items(evaluated, "Analyzer").Select(e => (string)e.Attribute("Include")!))
         {
             var file = Path.GetFullPath(Path.Combine(source, Native(analyzer)));
             if (Regex.IsMatch(Path.GetRelativePath(source, file).Replace('/', '\\'), @"(^|\\)packages\\", RegexOptions.IgnoreCase) || !File.Exists(file) || !Paths.IsUnder(file, sourceRoot)) continue;
@@ -1124,10 +1049,10 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
     // and mapping models and embedded them (Data\NopModel.edmx: Data.NopModel.csdl, .ssdl, .msl; the connection string names
     // them, res://*/Data.NopModel.csdl). The .NET SDK has no EntityDeploy: split here, embedded by the same names (nopCommerce's
     // EF4, openIMIS's EF6 model).
-    List<(string File, string LogicalName)> EntityDeploy(string name, XDocument old, string source, string target)
+    List<(string File, string LogicalName)> EntityDeploy(string name, FrameworkOnCore.Analysis.EvaluatedProject evaluated, string source, string target)
     {
         var resources = new List<(string, string)>();
-        foreach (var model in old.Descendants(msbuild + "EntityDeploy").Where(e => ItemHolds(e, name)).Select(e => (string)e.Attribute("Include")!))
+        foreach (var model in evaluated.ItemsOf("EntityDeploy").Select(i => i.Unevaluated.IndexOfAny(['*', '?', ';', '$', '@']) < 0 ? i.Unevaluated.Trim() : FrameworkOnCore.Analysis.MSBuildText.EscapeItem(i.Include)))
         {
             var path = ItemFile(source, model);
             if (!File.Exists(path)) { report.Add(Report.Kind.Error, name, $"EntityDeploy {model}: not there"); continue; }

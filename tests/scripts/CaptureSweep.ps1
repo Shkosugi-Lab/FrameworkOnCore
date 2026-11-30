@@ -216,6 +216,28 @@ Check 'capture-iis: a site that is not there' {
     if (Test-Path -LiteralPath $out) { return 'a profile was written' }
 }
 
+# ---- the pipeline mode of the site's pool (applicationPool managedPipelineMode): the pool the root application names, else
+# the defaults'; its mode, else the pools' defaults', else Integrated
+foreach ($case in @(
+    @{ Name = 'a classic pool named'; App = ' applicationPool="Old"'; Pools = '<add name="Old" managedPipelineMode="Classic" /><add name="DefaultAppPool" />'; Expected = 'Classic' },
+    @{ Name = 'an integrated pool named'; App = ' applicationPool="New"'; Pools = '<add name="New" managedPipelineMode="Integrated" />'; Expected = 'Integrated' },
+    @{ Name = 'the default pool, classic by the defaults'; App = ''; Pools = '<applicationPoolDefaults managedPipelineMode="Classic" /><add name="DefaultAppPool" />'; Expected = 'Classic' },
+    @{ Name = 'a pool that says nothing'; App = ' applicationPool="Plain"'; Pools = '<add name="Plain" />'; Expected = 'Integrated' },
+    @{ Name = 'no pools at all'; App = ''; Pools = $null; Expected = 'Integrated' })) {
+    Check "capture-iis: the pipeline mode of $($case.Name)" {
+        $folder = New-Folder ('pool-' + ($case.Name -replace '\W', ''))
+        $config = (New-ApplicationHost) -replace '<application path="/">', "<application path=`"/`"$($case.App)>"
+        if ($case.Pools) { $config = $config -replace '<system.applicationHost>', "<system.applicationHost><applicationPools>$($case.Pools)</applicationPools>" }
+        [IO.File]::WriteAllText((Join-Path $folder 'applicationHost.config'), $config, $utf8)
+        $out = Join-Path $folder 'profile.config'
+        $run = Run-Script $captureIis @('-Site', 'App', '-Out', $out, '-ApplicationHost', (Join-Path $folder 'applicationHost.config'))
+        if ($run.Exit -ne 0) { return "exit $($run.Exit): $($run.Output.Trim())" }
+        $mode = (Read-Profile $out).DocumentElement.SelectSingleNode('applicationPool').managedPipelineMode
+        if ($mode -ne $case.Expected) { return "the mode is '$mode', not $($case.Expected)" }
+        if ((Get-Content -LiteralPath $out -Raw) -match 'Old|New|Plain') { return "the pool's name is written" }
+    }
+}
+
 # ---- a shared configuration (redirection.config)
 foreach ($case in @(@{ Name = 'enabled'; Enabled = 'true'; Expected = 'Shared' }, @{ Name = 'not enabled'; Enabled = 'false'; Expected = 'Local' })) {
     Check "capture-iis: a shared configuration $($case.Name)" {
@@ -425,7 +447,11 @@ if (Test-Path -LiteralPath $Converter) {
     # The checkout's runtime is given unless one is, and not to the commands that take none.
     Check 'converter.ps1: --runtime of the checkout, unless given' {
         $none = Join-Path $work 'no-runtime'
-        $run = Run-Script (Join-Path $checkout 'converter.ps1') @((Join-Path $checkout 'converter.ps1'), '--out', (Join-Path $work 'rt-out'), '--no-build', '--runtime', $none)
+        # (a project file that is there: the converter tells a file that is no project's first, before the runtime)
+        $projectFile = Join-Path $work 'rt-app\App.csproj'
+        [void](New-Item -ItemType Directory -Force (Split-Path $projectFile))
+        [IO.File]::WriteAllText($projectFile, '<Project ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003" />')
+        $run = Run-Script (Join-Path $checkout 'converter.ps1') @($projectFile, '--out', (Join-Path $work 'rt-out'), '--no-build', '--runtime', $none)
         if ($run.Output -notmatch [regex]::Escape("--runtime ${none}: no such folder")) { return "the runtime given was not the one taken: $($run.Output.Trim())" }
         $run = Run-Script (Join-Path $checkout 'converter.ps1') @('snapshot')
         if ($run.Exit -ne 2 -or $run.Output -notmatch 'usage: FrameworkOnCore.Converter snapshot') { return "snapshot was given more: $($run.Output.Trim())" }

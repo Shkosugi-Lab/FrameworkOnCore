@@ -1,0 +1,52 @@
+{
+  "SourceUrl": "http://localhost:5096",
+  "Snapshots": [
+    {
+      "Name": "mode-what integrated mode allows",
+      "Path": "/mode",
+      "Title": "Integrated mode probe",
+      "Text": [
+        "UsingIntegratedPipeline = True",
+        "CurrentNotification = ExecuteRequestHandler",
+        "IsPostNotification = False",
+        "Response.Headers readable = True",
+        "Response.Headers.Add = added",
+        "Response.Headers.Set = set",
+        "Response.Headers.Remove = (none)",
+        "Request.Headers.Add = in",
+        "Request.Headers.Set = set",
+        "Request.ServerVariables set = var",
+        "Response.SubStatusCode = 7",
+        "Request.InsertEntityBody = done",
+        "Response.HeadersWritten = False",
+        "classic-only module ran = no"
+      ],
+      "Tables": [],
+      "Inputs": {},
+      "Elements": {
+        "log": {
+          "Tag": "pre",
+          "Attributes": {},
+          "Style": {}
+        }
+      }
+    },
+    {
+      "Name": "events-a module's events of a whole request",
+      "Path": "/events",
+      "Title": "Integrated mode probe: events",
+      "Text": [
+        "BeginRequest(BeginRequest), AuthenticateRequest(AuthenticateRequest), PostAuthenticateRequest(AuthenticateRequest+), AuthorizeRequest(AuthorizeRequest), ResolveRequestCache(ResolveRequestCache), MapRequestHandler(MapRequestHandler), PostMapRequestHandler(MapRequestHandler+), AcquireRequestState(AcquireRequestState), PreRequestHandlerExecute(PreExecuteRequestHandler), PostRequestHandlerExecute(ExecuteRequestHandler+), ReleaseRequestState(ReleaseRequestState), UpdateRequestCache(UpdateRequestCache), LogRequest(LogRequest), PostLogRequest(LogRequest+), EndRequest(EndRequest)"
+      ],
+      "Tables": [],
+      "Inputs": {},
+      "Elements": {
+        "log": {
+          "Tag": "pre",
+          "Attributes": {},
+          "Style": {}
+        }
+      }
+    }
+  ]
+}

@@ -142,6 +142,24 @@ if ($defaults) {
 $log = $root.SelectSingleNode('system.applicationHost/log')
 if ($log) { [void]$iisProfile.AppendChild((Copy-Clean $log)) }
 
+# The pipeline mode of the pool that runs the site's root application (managedPipelineMode: Integrated, IIS's default, or
+# Classic): the converted application is told it (HttpRuntime.UsingIntegratedPipeline). The pool by the application's
+# applicationPool, else the site's applicationDefaults', else the sites' defaults'; its mode, else the pools' defaults',
+# else Integrated. (The pool's name is not written.)
+$application = @($siteNode.SelectNodes('application')) | Where-Object { [string]$_.path -eq '/' } | Select-Object -First 1
+$poolName = if ($application -and $application.applicationPool) { [string]$application.applicationPool }
+    elseif ($siteNode.SelectSingleNode('applicationDefaults') -and $siteNode.SelectSingleNode('applicationDefaults').applicationPool) { [string]$siteNode.SelectSingleNode('applicationDefaults').applicationPool }
+    elseif ($sitesNode.SelectSingleNode('applicationDefaults') -and $sitesNode.SelectSingleNode('applicationDefaults').applicationPool) { [string]$sitesNode.SelectSingleNode('applicationDefaults').applicationPool }
+    else { 'DefaultAppPool' }
+$pools = $root.SelectSingleNode('system.applicationHost/applicationPools')
+$poolNode = if ($pools) { @($pools.SelectNodes('add')) | Where-Object { [string]$_.name -eq $poolName } | Select-Object -First 1 }
+$poolDefaults = if ($pools) { $pools.SelectSingleNode('applicationPoolDefaults') }
+$mode = if ($poolNode -and $poolNode.managedPipelineMode) { [string]$poolNode.managedPipelineMode }
+    elseif ($poolDefaults -and $poolDefaults.managedPipelineMode) { [string]$poolDefaults.managedPipelineMode }
+    else { 'Integrated' }
+$poolCopy = $iisProfile.AppendChild($document.CreateElement('applicationPool'))
+$poolCopy.SetAttribute('managedPipelineMode', $mode)
+
 # The site's <location>s (the site and its folders): their paths relative to the site.
 foreach ($location in @($root.SelectNodes('location'))) {
     # (without regard to case, as IIS takes a location's path: "app/Admin" is the site App's)

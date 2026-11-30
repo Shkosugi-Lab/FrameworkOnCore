@@ -61,6 +61,10 @@
       "project": "HeadersProbe.csproj"
     },
     {
+      "name": "IntegratedModeProbe",
+      "project": "IntegratedModeProbe.csproj"
+    },
+    {
       "name": "LegacyRenderProbe",
       "project": "LegacyRenderProbe.csproj"
     },

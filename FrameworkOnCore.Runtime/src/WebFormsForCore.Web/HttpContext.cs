@@ -2023,6 +2023,13 @@ namespace System.Web {
             get {
                 EnsureHasNotTransitionedToWebSocket();
 
+#if WebFormsForCore
+                // FrameworkOnCore: the classic engine's stage, told as the integrated pipeline the application ran in names it.
+                if (!HttpRuntime.UseIntegratedPipeline && HttpRuntime.UsingIntegratedPipeline && ApplicationInstance != null &&
+                    ApplicationInstance.TryGetCurrentStage(out var stage, out _)) {
+                    return stage;
+                }
+#endif
                 if (!HttpRuntime.UseIntegratedPipeline) {
                     throw new PlatformNotSupportedException(SR.GetString(SR.Requires_Iis_Integrated_Mode));
                 }
@@ -2156,6 +2163,12 @@ namespace System.Web {
             get {
                 EnsureHasNotTransitionedToWebSocket();
 
+#if WebFormsForCore
+                if (!HttpRuntime.UseIntegratedPipeline && HttpRuntime.UsingIntegratedPipeline && ApplicationInstance != null &&
+                    ApplicationInstance.TryGetCurrentStage(out _, out var isPost)) {
+                    return isPost;
+                }
+#endif
                 if (!HttpRuntime.UseIntegratedPipeline) {
                     throw new PlatformNotSupportedException(SR.GetString(SR.Requires_Iis_Integrated_Mode));
                 }

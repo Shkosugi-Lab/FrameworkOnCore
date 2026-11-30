@@ -108,6 +108,12 @@ namespace System.Web.Hosting
 
         // The server's list given in code (null: IIS's own).
         string[] serverDefaultDocuments;
+        /// <summary>
+        /// The pipeline mode the application is told (HttpRuntime.UsingIntegratedPipeline, the integrated mode's APIs and its
+        /// configuration): IIS's integrated pipeline (false: an application pool's default), or the classic one (true: the
+        /// original server's pool was classic). The requests are run by the classic engine whichever it is: integrated mode's
+        /// is IIS's native pipeline (UseIntegratedMode made the first request fail: BuildIntegratedModuleCollection).
+        /// </summary>
         public bool UseClassicMode = false;
         public Compilation.ClientBuildManager ClientBuildManager { get; set; } 
 		public AppDomain AppDomain
@@ -575,7 +581,8 @@ namespace System.Web.Hosting
             // waited for it for ever: no restart, every request answered 503 from then on.
             try
             {
-                if (UseClassicMode) HttpRuntime.SetClassicPipeline();
+                HttpRuntime.SetClassicPipeline();
+                HttpRuntime.PresentsIntegratedPipeline = !UseClassicMode;
 
                 var worker = new AspNetCoreWorkerRequest(this, context);
                 await worker.Process();

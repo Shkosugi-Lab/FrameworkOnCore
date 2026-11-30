@@ -3222,7 +3222,13 @@ namespace System.Web {
             EnsureHasNotTransitionedToWebSocket();
 
             IIS7WorkerRequest wr = _wr as IIS7WorkerRequest;
+#if WebFormsForCore
+            // FrameworkOnCore: IIS takes a copy of the body managed code read, for its own components after it; here none is
+            // below, and the body read stays readable (InputStream). The arguments checked as .NET Framework checks them.
+            if (wr == null && !(_wr is AspNetCoreWorkerRequest && HttpRuntime.UsingIntegratedPipeline))
+#else
             if (wr == null)
+#endif
                 throw new PlatformNotSupportedException(SR.GetString(SR.Requires_Iis_Integrated_Mode));
             if (buffer == null)
                 throw new ArgumentNullException("buffer");
@@ -3232,6 +3238,9 @@ namespace System.Web {
                 throw new ArgumentOutOfRangeException("count");
             if (buffer.Length - offset < count)
                 throw new ArgumentException(SR.GetString(SR.InvalidOffsetOrCount, "offset", "count"));
+#if WebFormsForCore
+            if (wr == null) return;
+#endif
 
             wr.InsertEntityBody(buffer, offset, count);
             NeedToInsertEntityBody = false;
@@ -3244,6 +3253,10 @@ namespace System.Web {
         // request entity after it has been read by ASP.NET.
         public void InsertEntityBody() {
             IIS7WorkerRequest wr = _wr as IIS7WorkerRequest;
+#if WebFormsForCore
+            // FrameworkOnCore: as the overload above (the body read stays readable).
+            if (wr == null && _wr is AspNetCoreWorkerRequest && HttpRuntime.UsingIntegratedPipeline) return;
+#endif
             if (wr == null)
                 throw new PlatformNotSupportedException(SR.GetString(SR.Requires_Iis_Integrated_Mode));
             byte[] buffer = EntityBody;

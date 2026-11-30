@@ -26,7 +26,9 @@ namespace Microsoft.AspNetCore.Builder
 		public string PhysicalPath { get; set; }
 		public string AppId { get; set; }
 		public bool HandleAllRequestsWithWebForms = false;
-		public bool UseClassicMode = true;
+		// (the application told IIS's integrated pipeline unless told classic, as an application pool's default is: it was told
+		// classic, the default here, and its integrated mode's APIs refused: AspNetCoreHost.UseClassicMode)
+		public bool UseClassicMode = false;
 		public IEnumerable<string> HandleExtensions = null;
 		public IEnumerable<string> AddHandleExtensions = Array.Empty<string>();
 		public IEnumerable<string> DefaultDocuments = null;

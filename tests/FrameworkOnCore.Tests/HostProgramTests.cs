@@ -41,6 +41,31 @@ public class HostProgramTests : IDisposable
         Assert.True(session < 0 || middleware < session, program);
     }
 
+    // IIS's pipeline mode the application ran in (ClassicPipeline): the original server's pool's (the IIS profile), else
+    // classic where web.config's classic registrations with IIS's check on would be 500.22 in an integrated pool; else
+    // integrated (IIS's default).
+    [Theory]
+    [InlineData(null, "<configuration />", false)]
+    [InlineData(null, "<configuration><system.web><httpModules><add name='M' type='T' /></httpModules></system.web></configuration>", true)]
+    [InlineData(null, "<configuration><system.web><httpHandlers><add path='*.x' verb='*' type='T' /></httpHandlers></system.web></configuration>", true)]
+    [InlineData(null, "<configuration><system.web><httpModules><add name='M' type='T' /></httpModules></system.web><system.webServer><validation validateIntegratedModeConfiguration='false' /></system.webServer></configuration>", false)]
+    [InlineData(null, "<configuration><system.web><httpModules><clear /></httpModules></system.web></configuration>", false)]
+    [InlineData("Classic", "<configuration />", true)]
+    [InlineData("Integrated", "<configuration><system.web><httpModules><add name='M' type='T' /></httpModules></system.web></configuration>", false)]
+    public void The_pipeline_mode_is_the_original_s(string? poolMode, string webConfig, bool classic)
+    {
+        File.WriteAllText(Path.Combine(root, "Web.config"), webConfig);
+        string? profile = null;
+        if (poolMode != null)
+        {
+            profile = Path.Combine(root, "iis-profile.config");
+            File.WriteAllText(profile, $"<iisProfile><applicationPool managedPipelineMode='{poolMode}' /></iisProfile>");
+        }
+        Assert.Equal(classic, HostProgram.ClassicPipeline(root, profile) != null);
+        var program = HostProgram.Write(false, false, "InProc", false, classicPipeline: classic);
+        Assert.Equal(classic, program.Contains("UseClassicMode()", StringComparison.Ordinal));
+    }
+
     [Fact] // ASP.NET's default
     public void No_web_config_is_InProc() => Assert.Equal("InProc", HostProgram.SessionStateMode(root));
 

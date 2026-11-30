@@ -50,7 +50,7 @@ namespace System.Web
 				c.Equals("runtimeVersionv2.0", StringComparison.OrdinalIgnoreCase) || c.Equals("runtimeVersionv1.1", StringComparison.OrdinalIgnoreCase));
 
 		static readonly object gate = new object();
-		static (DateTime Written, List<XElement> Modules, List<Handler> Handlers, bool RunAllManagedModules) cache;
+		static (DateTime Written, List<XElement> Modules, List<Handler> Handlers, bool RunAllManagedModules, HashSet<string> ClassicModules) cache;
 		static long cacheCheckedUntil;
 
 		// web.config's time looked at once a second at most, not on every request (a file system call each: on Linux, through
@@ -58,20 +58,24 @@ namespace System.Web
 		const int CheckEveryMilliseconds = 1000;
 
 		// The application's web.config (read again when it changes: DNN writes it at run time).
-		static (List<XElement> Modules, List<Handler> Handlers, bool RunAllManagedModules) Read()
+		static (List<XElement> Modules, List<Handler> Handlers, bool RunAllManagedModules) Read() => ReadAll() is var all ? (all.Modules, all.Handlers, all.RunAllManagedModules) : default;
+
+		// ... and the modules the application's web.config registers in system.web/httpModules (classic mode's registration).
+		static (List<XElement> Modules, List<Handler> Handlers, bool RunAllManagedModules, HashSet<string> ClassicModules) ReadAll()
 		{
 			var cached = cache;
-			if (cached.Modules != null && Environment.TickCount64 < Volatile.Read(ref cacheCheckedUntil)) return (cached.Modules, cached.Handlers, cached.RunAllManagedModules);
+			if (cached.Modules != null && Environment.TickCount64 < Volatile.Read(ref cacheCheckedUntil)) return (cached.Modules, cached.Handlers, cached.RunAllManagedModules, cached.ClassicModules);
 			Volatile.Write(ref cacheCheckedUntil, Environment.TickCount64 + CheckEveryMilliseconds);
 			var file = HostingEnvironment.MapPath("~/web.config");
-			if (file == null || !File.Exists(file)) return (new List<XElement>(), new List<Handler>(IisHandlers), false);
+			if (file == null || !File.Exists(file)) return (new List<XElement>(), new List<Handler>(IisHandlers), false, new HashSet<string>(StringComparer.OrdinalIgnoreCase));
 			var written = File.GetLastWriteTimeUtc(file);
 			lock (gate)
 			{
-				if (cache.Modules != null && cache.Written == written) return (cache.Modules, cache.Handlers, cache.RunAllManagedModules);
+				if (cache.Modules != null && cache.Written == written) return (cache.Modules, cache.Handlers, cache.RunAllManagedModules, cache.ClassicModules);
 				var modules = new List<XElement>();
 				var handlers = new List<Handler>(IisHandlers);
 				var runAll = false;
+				var classic = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 				try
 				{
 					var root = global::WebFormsForCore.ConfigurationXml.Load(file).Root;
@@ -80,6 +84,10 @@ namespace System.Web
 						.Concat(root.Elements("location")
 							.Where(l => { var p = (string)l.Attribute("path"); return string.IsNullOrEmpty(p) || p == "."; })
 							.Elements("system.webServer"));
+					foreach (var add in root.Elements("system.web")
+							.Concat(root.Elements("location").Where(l => { var p = (string)l.Attribute("path"); return string.IsNullOrEmpty(p) || p == "."; }).Elements("system.web"))
+							.Elements("httpModules").Elements("add"))
+						if ((string)add.Attribute("name") is { Length: > 0 } classicName) classic.Add(classicName);
 					foreach (var section in sections)
 					{
 						modules.AddRange(section.Elements("modules").Elements());
@@ -91,8 +99,8 @@ namespace System.Web
 				catch (Exception e) when (e is System.Xml.XmlException || e is IOException)
 				{
 				}
-				cache = (written, modules, handlers, runAll);
-				return (modules, handlers, runAll);
+				cache = (written, modules, handlers, runAll, classic);
+				return (modules, handlers, runAll, classic);
 			}
 		}
 
@@ -227,9 +235,14 @@ namespace System.Web
 		/// </summary>
 		internal static HttpModuleCollection ApplyModules(HttpModuleCollection modules)
 		{
-			var (entries, _, runAll) = Read();
-			if (entries.Count == 0) return modules;
+			var (entries, _, runAll, classic) = ReadAll();
+			// The application's own modules of system.web/httpModules (classic mode's registration): IIS's integrated pipeline
+			// does not run them (documented; IntegratedModeProbe, IIS 10: a module there only did not run). ASP.NET's own
+			// (Session, FormsAuthentication: the root web.config's) are IIS's modules there too, and stay.
+			var ignoreClassic = HttpRuntime.UsingIntegratedPipeline && classic.Count > 0;
+			if (entries.Count == 0 && !ignoreClassic) return modules;
 			var list = Enumerable.Range(0, modules.Count).Select(i => (Name: modules.GetKey(i), Module: modules[i])).ToList();
+			if (ignoreClassic) list.RemoveAll(m => classic.Contains(m.Name));
 			foreach (var entry in entries)
 			{
 				var name = (string)entry.Attribute("name") ?? "";

@@ -426,8 +426,12 @@ void WriteHost(ConvertedProject web)
         : $"session state: {sessionMode}, System.Web's own, in the process as on IIS");
     // WCF's services (FrameworkOnCore.ServiceModel: the site has .svc files): CoreWCF before Web Forms, which would take
     // their requests (a site whose every request goes to Web Forms).
+    // IIS's pipeline mode the application ran in, which it is told: integrated (IIS's default), or classic (HostProgram.ClassicPipeline).
+    var classicPipeline = HostProgram.ClassicPipeline(directory, iisProfile);
+    if (classicPipeline != null)
+        report.Add(Report.Kind.Project, web.Name, $"IIS's classic pipeline, as on the original server: {classicPipeline} (the application is told so: HttpRuntime.UsingIntegratedPipeline false)");
     var program = HostProgram.Write(visualBasic, allRequests, sessionMode, web.ServesWcf, HostProgram.SessionTimeout(directory),
-        web.ServesWcf && ProjectConverter.WcfNetTcp(directory));
+        web.ServesWcf && ProjectConverter.WcfNetTcp(directory), classicPipeline != null);
     File.WriteAllText(Path.Combine(directory, ProjectConverter.ProgramFile(web.TargetPath)), program, new UTF8Encoding(false));
     // The host's modes for IIS's features (the choices' settings): appsettings.json, where the host reads them and where
     // they can be changed after the conversion (or with environment variables: W3CLogging__Mode ...).

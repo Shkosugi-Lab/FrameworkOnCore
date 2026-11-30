@@ -87,16 +87,51 @@ public static class HostProgram
 
     /// <param name="sessionMode">web.config's session state mode (SessionStateMode).</param>
     /// <param name="serviceModel">WCF's services (CoreWCF: FrameworkOnCore.ServiceModel) before Web Forms.</param>
+    /// <summary>
+    /// Why the original application ran in IIS's classic pipeline (null: the integrated one, IIS's default, which the
+    /// converted application is told: HttpRuntime.UsingIntegratedPipeline). The original server's pool's mode, when its
+    /// settings were captured (capture-iis.ps1: applicationPool managedPipelineMode); else web.config's: classic mode's
+    /// registrations (system.web/httpModules, httpHandlers) with IIS's check of them on (validateIntegratedModeConfiguration,
+    /// true unless set) are answered 500.22 by an integrated pool: the application ran in a classic one.
+    /// </summary>
+    public static string? ClassicPipeline(string directory, string? iisProfile)
+    {
+        if (iisProfile != null)
+        {
+            try
+            {
+                var mode = (string?)FrameworkOnCore.Analysis.ConfigurationXml.Load(iisProfile).Root?.Element("applicationPool")?.Attribute("managedPipelineMode");
+                if (mode != null)
+                    return mode.Trim().Equals("Classic", StringComparison.OrdinalIgnoreCase) ? "the original server's application pool is Classic (the IIS profile)" : null;
+            }
+            catch (Exception e) when (e is XmlException || e is IOException) { }
+        }
+        if (Paths.WebConfig(directory) is not { } config) return null;
+        XElement? root;
+        try { root = FrameworkOnCore.Analysis.ConfigurationXml.Load(config).Root; }
+        catch (Exception e) when (e is XmlException || e is IOException) { return null; }
+        if (root == null) return null;
+        var own = root.Elements().Where(e => e.Name.LocalName == "location" && ((string?)e.Attribute("path") ?? ".") is "." or "").Prepend(root).ToList();
+        var classic = own.Elements("system.web").SelectMany(w => w.Elements("httpModules").Concat(w.Elements("httpHandlers"))).Elements("add").Any();
+        var checkOff = own.Elements("system.webServer").Elements("validation")
+            .Any(v => string.Equals(((string?)v.Attribute("validateIntegratedModeConfiguration"))?.Trim(), "false", StringComparison.OrdinalIgnoreCase));
+        return classic && !checkOff
+            ? "web.config registers classic mode's modules or handlers (system.web/httpModules, httpHandlers) with IIS's check of them on: an integrated pool answers it 500.22, so the original pool was Classic"
+            : null;
+    }
+
     /// <summary>The entry point's text.</summary>
     /// <param name="allRequests">Every request to Web Forms (HandleAllRequestsWithWebForms).</param>
     /// <param name="sessionTimeout">web.config's session timeout (SessionTimeout): ASP.NET Core's session expires the items
     /// (its IdleTimeout, 20 minutes unless told), where it keeps them.</param>
     /// <param name="netTcp">web.config's netTcpBinding endpoints: the host listens for net.tcp (UseWebFormsNetTcp).</param>
-    public static string Write(bool visualBasic, bool allRequests, string sessionMode, bool serviceModel, int? sessionTimeout = null, bool netTcp = false)
+    /// <param name="classicPipeline">The original server's pool was classic (ClassicPipeline): the application is told so (UseClassicMode).</param>
+    public static string Write(bool visualBasic, bool allRequests, string sessionMode, bool serviceModel, int? sessionTimeout = null, bool netTcp = false, bool classicPipeline = false)
     {
         var program = Template(visualBasic);
         var options = new List<string>();
         if (allRequests) options.Add("HandleAllRequestsWithWebForms()");
+        if (classicPipeline) options.Add("UseClassicMode()");
         if (SerializesSession(sessionMode))
         {
             options.Add("UseAspNetCoreSessionProvider()");

@@ -1524,9 +1524,24 @@ namespace System.Web
         // DevDivBugs 190952: public method for querying runtime pipeline mode
         public static bool UsingIntegratedPipeline {
             get {
+#if WebFormsForCore
+                // FrameworkOnCore: the mode the application ran in on IIS (an application pool's integrated pipeline, IIS's
+                // default; classic where the original server's pool was), which the application is told. The port runs the
+                // classic engine whichever it is (UseIntegratedPipeline: integrated mode's engine is IIS's native pipeline, which
+                // drives ASP.NET by its notifications; there is none here), with IIS's integrated mode's configuration and
+                // events (system.webServer, MapRequestHandler, LogRequest): applications were told "classic" (DNN's installer
+                // stopped, mojoPortal rewrote its URLs another way).
+                return UseIntegratedPipeline || PresentsIntegratedPipeline;
+#else
                 return UseIntegratedPipeline;
+#endif
             }
         }
+
+#if WebFormsForCore
+        /// <summary>Whether the application is told the integrated pipeline (UsingIntegratedPipeline) while the classic engine runs it.</summary>
+        internal static bool PresentsIntegratedPipeline = true;
+#endif
 
         internal static bool UseIntegratedPipeline {
             get {

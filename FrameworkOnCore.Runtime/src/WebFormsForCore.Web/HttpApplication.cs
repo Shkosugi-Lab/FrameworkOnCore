@@ -118,6 +118,15 @@ namespace System.Web
 
 		// execution steps
 		private StepManager _stepManager;
+#if WebFormsForCore
+		/// <summary>The stage of the request's step running (the classic engine's), as IIS's integrated pipeline names it.</summary>
+		internal bool TryGetCurrentStage(out RequestNotification notification, out bool isPost)
+		{
+			notification = default;
+			isPost = false;
+			return _stepManager != null && _stepManager.TryGetCurrentStage(out notification, out isPost);
+		}
+#endif
 
 		// callback for Application ResumeSteps
 #pragma warning disable 0649
@@ -4513,6 +4522,16 @@ namespace System.Web
 
 			internal bool IsCompleted { get { return _requestCompleted; } }
 
+#if WebFormsForCore
+			/// <summary>The stage of the step running (the classic engine's: ApplicationStepManager), as IIS's integrated pipeline names it.</summary>
+			internal virtual bool TryGetCurrentStage(out RequestNotification notification, out bool isPost)
+			{
+				notification = default;
+				isPost = false;
+				return false;
+			}
+#endif
+
 			internal abstract void BuildSteps(WaitCallback stepCallback);
 
 			internal void CompleteRequest()
@@ -4538,6 +4557,23 @@ namespace System.Web
 			private IExecutionStep[] _execSteps;
 			private WaitCallback _resumeStepsWaitCallback;
 			private int _currentStepIndex;
+#if WebFormsForCore
+			private (RequestNotification Notification, bool IsPost)[] _stages;
+
+			internal override bool TryGetCurrentStage(out RequestNotification notification, out bool isPost)
+			{
+				var stages = _stages;
+				var index = _currentStepIndex;
+				if (stages == null || index < 0 || index >= stages.Length)
+				{
+					// (before the first step: the request begins)
+					(notification, isPost) = (RequestNotification.BeginRequest, false);
+					return stages != null && index < 0;
+				}
+				(notification, isPost) = stages[index];
+				return true;
+			}
+#endif
 			private int _numStepCalls;
 			private int _numSyncStepCalls;
 			private int _endRequestStepIndex;
@@ -4561,43 +4597,75 @@ namespace System.Web
 				if (urlMappingsEnabled)
 					steps.Add(new UrlMappingsExecutionStep(app)); // url mappings
 
+#if WebFormsForCore
+				// Each step's stage as IIS's integrated pipeline names it (CurrentNotification, IsPostNotification): the steps added
+				// since the last mark are of it.
+				var stages = new List<(RequestNotification Notification, bool IsPost)>();
+				void Stage(RequestNotification notification, bool isPost = false) { while (stages.Count < steps.Count) stages.Add((notification, isPost)); }
+#else
+				void Stage(RequestNotification notification, bool isPost = false) { }
+#endif
 				app.CreateEventExecutionSteps(HttpApplication.EventBeginRequest, steps);
+				Stage(RequestNotification.BeginRequest);
 				app.CreateEventExecutionSteps(HttpApplication.EventAuthenticateRequest, steps);
 				app.CreateEventExecutionSteps(HttpApplication.EventDefaultAuthentication, steps);
+				Stage(RequestNotification.AuthenticateRequest);
 				app.CreateEventExecutionSteps(HttpApplication.EventPostAuthenticateRequest, steps);
+				Stage(RequestNotification.AuthenticateRequest, true);
 				app.CreateEventExecutionSteps(HttpApplication.EventAuthorizeRequest, steps);
+				Stage(RequestNotification.AuthorizeRequest);
 				app.CreateEventExecutionSteps(HttpApplication.EventPostAuthorizeRequest, steps);
+				Stage(RequestNotification.AuthorizeRequest, true);
 				app.CreateEventExecutionSteps(HttpApplication.EventResolveRequestCache, steps);
+				Stage(RequestNotification.ResolveRequestCache);
 				app.CreateEventExecutionSteps(HttpApplication.EventPostResolveRequestCache, steps);
+				Stage(RequestNotification.ResolveRequestCache, true);
 #if !NETFRAMEWORK
 				// IIS's integrated pipeline, which the applications were written for: MapRequestHandler before the handler is mapped
 				// (HttpContext.RemapHandler there still counts), LogRequest and PostLogRequest before EndRequest (below).
 				app.CreateEventExecutionSteps(HttpApplication.EventMapRequestHandler, steps);
 #endif
 				steps.Add(new MapHandlerExecutionStep(app));     // map handler
+				Stage(RequestNotification.MapRequestHandler);
 				app.CreateEventExecutionSteps(HttpApplication.EventPostMapRequestHandler, steps);
+				Stage(RequestNotification.MapRequestHandler, true);
 				app.CreateEventExecutionSteps(HttpApplication.EventAcquireRequestState, steps);
+				Stage(RequestNotification.AcquireRequestState);
 				app.CreateEventExecutionSteps(HttpApplication.EventPostAcquireRequestState, steps);
+				Stage(RequestNotification.AcquireRequestState, true);
 				app.CreateEventExecutionSteps(HttpApplication.EventPreRequestHandlerExecute, steps);
+				Stage(RequestNotification.PreExecuteRequestHandler);
 				steps.Add(app.CreateImplicitAsyncPreloadExecutionStep()); // implict async preload step
 				steps.Add(new CallHandlerExecutionStep(app));  // execute handler
+				Stage(RequestNotification.ExecuteRequestHandler);
 				app.CreateEventExecutionSteps(HttpApplication.EventPostRequestHandlerExecute, steps);
+				Stage(RequestNotification.ExecuteRequestHandler, true);
 				app.CreateEventExecutionSteps(HttpApplication.EventReleaseRequestState, steps);
+				Stage(RequestNotification.ReleaseRequestState);
 				app.CreateEventExecutionSteps(HttpApplication.EventPostReleaseRequestState, steps);
 				steps.Add(new CallFilterExecutionStep(app));  // filtering
+				Stage(RequestNotification.ReleaseRequestState, true);
 				app.CreateEventExecutionSteps(HttpApplication.EventUpdateRequestCache, steps);
+				Stage(RequestNotification.UpdateRequestCache);
 				app.CreateEventExecutionSteps(HttpApplication.EventPostUpdateRequestCache, steps);
+				Stage(RequestNotification.UpdateRequestCache, true);
 				_endRequestStepIndex = steps.Count;
 #if !NETFRAMEWORK
 				// Raised for a request completed early too (CompleteRequest), as IIS logs every request.
 				app.CreateEventExecutionSteps(HttpApplication.EventLogRequest, steps);
+				Stage(RequestNotification.LogRequest);
 				app.CreateEventExecutionSteps(HttpApplication.EventPostLogRequest, steps);
+				Stage(RequestNotification.LogRequest, true);
 #endif
 				app.CreateEventExecutionSteps(HttpApplication.EventEndRequest, steps);
 				steps.Add(new NoopExecutionStep()); // the last is always there
+				Stage(RequestNotification.EndRequest);
 
 				_execSteps = new IExecutionStep[steps.Count];
 				steps.CopyTo(_execSteps);
+#if WebFormsForCore
+				_stages = stages.ToArray();
+#endif
 
 				// callback for async completion when reposting to threadpool thread
 				_resumeStepsWaitCallback = stepCallback;

@@ -89,9 +89,25 @@ namespace System.Web.Hosting
             return split.PathInfo.Length > 0 && IntegratedModeConfiguration.Resolve(context.Request.Method, pathBase + split.FilePath, null)?.Kind is "Managed" or "NativeTyped"
                 ? split : (path, "");
         }
-        // IIS's defaultDocument, in its order and with its names (Default.asp, classic ASP, left out): a folder's file is found by
-        // them without regard to case. It was another order, "iisstart.htm" was "iistart.htm".
-        public string[] DefaultDocuments { get; set; } = new string[] { "Default.htm", "index.htm", "index.html", "iisstart.htm", "default.aspx" };
+        /// <summary>
+        /// The default documents of the site's root, as IIS has them (DefaultDocumentsFor("/")). Set (WebFormsOptions'
+        /// DefaultDocuments, AddDefaultDocuments): the server's list in code, in place of IIS's own (the list of
+        /// applicationHost.config on .NET Framework), which the original server's settings (IisProfile) and the
+        /// application's web.config files change as on IIS. It was set and read by nobody since the list became each
+        /// folder's (DefaultDocumentsFor): the options did nothing.
+        /// </summary>
+        public string[] DefaultDocuments
+        {
+            get => DefaultDocumentsFor("/");
+            set { serverDefaultDocuments = value; defaultDocumentsByFolder.Clear(); }
+        }
+
+        /// <summary>Documents after the server's list (WebFormsOptions.AddDefaultDocuments), each once.</summary>
+        public void AddDefaultDocuments(IEnumerable<string> documents) =>
+            DefaultDocuments = (serverDefaultDocuments ?? IisDefaultDocuments).Concat(documents).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+
+        // The server's list given in code (null: IIS's own).
+        string[] serverDefaultDocuments;
         public bool UseClassicMode = false;
         public Compilation.ClientBuildManager ClientBuildManager { get; set; } 
 		public AppDomain AppDomain
@@ -201,46 +217,6 @@ namespace System.Web.Hosting
             Configure(virtualPath, physicalPath, false, false);
         }
 
-        /// <summary>
-        /// The defaultDocument IIS reads (system.webServer): the original server's (IisProfile: the server's, the site's), then
-        /// the application's web.config's, each over the list before it: enabled false, none; its files' clear, remove and add,
-        /// the ones added before the ones it has (IIS's schema: the collection merges with mergeAppend false). Without a
-        /// profile, IIS's own list. Default.asp left out (classic ASP: none here).
-        /// </summary>
-        void ReadDefaultDocuments(string physicalPath)
-        {
-            var enabled = true;
-            ReadDefaultDocuments(physicalPath, ref enabled);
-            // (enabled false: none for the root; the list itself stays for the folders that turn them on again, DefaultDocumentsFor)
-            if (!enabled) DefaultDocuments = Array.Empty<string>();
-        }
-
-        void ReadDefaultDocuments(string physicalPath, ref bool enabled)
-        {
-            var profile = IisProfile.Of(physicalPath);
-            var serverSections = System.Xml.Linq.Extensions.Elements(IisProfile.WebServer(profile), "defaultDocument").ToList();
-            if (serverSections.Any(s => s.Element("files") != null)) DefaultDocuments = Array.Empty<string>();
-            foreach (var serverSection in serverSections) ApplyDefaultDocuments(serverSection, ref enabled);
-            string config;
-            try
-            {
-                config = Directory.EnumerateFiles(physicalPath, "web.config", new EnumerationOptions { MatchCasing = MatchCasing.CaseInsensitive }).FirstOrDefault();
-            }
-            catch (IOException) { return; }
-            if (config == null) return;
-            System.Xml.Linq.XElement section;
-            try { section = global::WebFormsForCore.ConfigurationXml.Load(config).Root?.Element("system.webServer")?.Element("defaultDocument"); }
-            catch (System.Xml.XmlException) { return; }
-            if (section == null) return;
-            ApplyDefaultDocuments(section, ref enabled);
-        }
-
-        void ApplyDefaultDocuments(System.Xml.Linq.XElement section, ref bool enabled)
-        {
-            DefaultDocuments = ApplyDefaultDocuments(DefaultDocuments, section);
-            if ((string)section.Attribute("enabled") is { } value) enabled = !string.Equals(value, "false", StringComparison.OrdinalIgnoreCase);
-        }
-
         readonly System.Collections.Concurrent.ConcurrentDictionary<string, string[]> defaultDocumentsByFolder =
             new System.Collections.Concurrent.ConcurrentDictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
 
@@ -251,13 +227,14 @@ namespace System.Web.Hosting
         internal string[] DefaultDocumentsFor(string path)
         {
             var root = physicalPath;
-            if (root == null) return DefaultDocuments;
+            if (root == null) return serverDefaultDocuments ?? IisDefaultDocuments;
             return defaultDocumentsByFolder.GetOrAdd(IisConfiguration.Deepest(root, path), _ =>
             {
                 var sections = IisConfiguration.For(root, path)
                     .Select(s => (s.Server, Section: IisConfiguration.Child(s.WebServer, "defaultDocument"))).Where(s => s.Section != null).ToList();
-                // The original server's list is the one IIS starts from (applicationHost.config's), not IIS's own.
-                var documents = sections.Any(s => s.Server && IisConfiguration.Child(s.Section, "files") != null) ? Array.Empty<string>() : IisDefaultDocuments;
+                // The original server's list is the one IIS starts from (applicationHost.config's), not IIS's own; the list given in
+                // code takes IIS's own's place.
+                var documents = sections.Any(s => s.Server && IisConfiguration.Child(s.Section, "files") != null) ? Array.Empty<string>() : serverDefaultDocuments ?? IisDefaultDocuments;
                 // enabled false turns the default documents off for the folder, not its list: a folder below that turns them
                 // on again has the list (IIS 10: enabled false in a folder, true in one below, whose Default.htm is served;
                 // the list was emptied and the folder below answered 403.14).
@@ -282,6 +259,8 @@ namespace System.Web.Hosting
             return enabled;
         }
 
+        // IIS's defaultDocument, in its order and with its names (Default.asp, classic ASP, left out): a folder's file is found by
+        // them without regard to case. It was another order, "iisstart.htm" was "iistart.htm".
         static readonly string[] IisDefaultDocuments = { "Default.htm", "index.htm", "index.html", "iisstart.htm", "default.aspx" };
 
         static string[] ApplyDefaultDocuments(string[] current, System.Xml.Linq.XElement section)
@@ -328,7 +307,7 @@ namespace System.Web.Hosting
             // (nopCommerce: PhysicalApplicationPath + "images\\thumbs", which went to "...appimages" otherwise).
             physicalPath = FileUtil.FixUpPhysicalDirectory(physicalPath);
             this.physicalPath = physicalPath;
-            ReadDefaultDocuments(physicalPath);
+            defaultDocumentsByFolder.Clear();
             // The application's files' state kept until they change (as IIS's file cache): the static files' requests.
             FileCache.Watch(physicalPath);
 

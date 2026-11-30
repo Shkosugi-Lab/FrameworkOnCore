@@ -50,7 +50,7 @@ namespace Microsoft.AspNetCore.Builder
 					if (HandleExtensions != null) host.HandleExtensions = HandleExtensions.ToArray();
 					if (AddHandleExtensions.Any()) host.HandleExtensions = host.HandleExtensions.Concat(AddHandleExtensions).ToArray();
 					if (DefaultDocuments != null) host.DefaultDocuments = DefaultDocuments.ToArray();
-					if (AddDefaultDocuments.Any()) host.DefaultDocuments = host.DefaultDocuments.Concat(AddDefaultDocuments).ToArray();
+					if (AddDefaultDocuments.Any()) host.AddDefaultDocuments(AddDefaultDocuments);
 					host.HandleAllRequestsWithWebForms = HandleAllRequestsWithWebForms;
 					host.UseClassicMode = UseClassicMode;
 				}

@@ -185,6 +185,51 @@ public class AspNetCoreHostTests
         Assert.Equal(new[] { "start.aspx" }, server.Host().DefaultDocumentsFor("/"));
     }
 
+    // The options' list (WebFormsOptions.DefaultDocuments, AddDefaultDocuments): the server's list in code, in place of IIS's
+    // own (applicationHost.config's on .NET Framework), which web.config changes as on IIS. They did nothing: the list was
+    // each folder's, from IIS's own.
+    [Fact] // the host's choice, as IIS's two levels (documented: defaultDocument, the server's collection and a site's)
+    public void The_list_given_in_code_is_the_server_s()
+    {
+        using (var site = new Site())
+        {
+            var host = site.Host();
+            host.DefaultDocuments = new[] { "home.aspx" };
+            Assert.Equal(new[] { "home.aspx" }, host.DefaultDocumentsFor("/"));
+            Assert.Equal(new[] { "home.aspx" }, host.DefaultDocuments);
+            host.AddDefaultDocuments(new[] { "start.aspx", "HOME.aspx" });
+            Assert.Equal(new[] { "home.aspx", "start.aspx" }, host.DefaultDocumentsFor("/sub"));
+        }
+        // web.config over it: its own added before the inherited (IIS 10, observed), its clear empties it
+        using (var site = new Site(DefaultDocument("<add value='first.aspx' />")))
+        {
+            var host = site.Host();
+            host.DefaultDocuments = new[] { "home.aspx" };
+            Assert.Equal(new[] { "first.aspx", "home.aspx" }, host.DefaultDocumentsFor("/"));
+        }
+        using (var site = new Site(DefaultDocument("<clear /><add value='only.aspx' />")))
+        {
+            var host = site.Host();
+            host.AddDefaultDocuments(new[] { "x.aspx" });
+            Assert.Equal(new[] { "only.aspx" }, host.DefaultDocumentsFor("/"));
+        }
+        // added to IIS's own when no list was given
+        using (var site = new Site())
+        {
+            var host = site.Host();
+            host.AddDefaultDocuments(new[] { "x.aspx" });
+            Assert.Equal(6, host.DefaultDocumentsFor("/").Length);
+            Assert.Equal("x.aspx", host.DefaultDocumentsFor("/")[^1]);
+        }
+        // the original server's list (its applicationHost.config, captured) is the one IIS started from: it, not the code's
+        using (var server = new Site(profile: Site.Profile("<defaultDocument><files><add value='start.aspx' /></files></defaultDocument>")))
+        {
+            var host = server.Host();
+            host.DefaultDocuments = new[] { "home.aspx" };
+            Assert.Equal(new[] { "start.aspx" }, host.DefaultDocumentsFor("/"));
+        }
+    }
+
     [Fact] // the host's choice (not in .NET Framework's/IIS's docs): a host not configured has its list for every folder
     public void An_unconfigured_host_has_its_list()
     {

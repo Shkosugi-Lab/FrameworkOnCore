@@ -22,6 +22,10 @@ namespace System.Configuration {
         private static volatile InitState       s_initState;
         private static object                   s_initLock;
         private static volatile Exception       s_initError;
+#if WebFormsForCore
+        // The configuration system is the one a host set (SetConfigurationSystem: ASP.NET's), not the exe's.
+        private static bool                     s_setByHost;
+#endif
 
         private enum InitState  {
             // Initialization has not yet started.
@@ -53,9 +57,21 @@ namespace System.Configuration {
         internal static void SetConfigurationSystem(IInternalConfigSystem configSystem, bool initComplete) {
             lock (s_initLock) {
                 // It is an error if the configuration system has already been set.
+#if WebFormsForCore
+                // ASP.NET's own may replace the exe's one the application's code made before it (ClientConfigurationSystem,
+                // with its error if it had one): on .NET Framework ASP.NET's was set before any of the application's code
+                // ran, while in the ASP.NET Core host its code can run first (a WCF service's factory run as the services
+                // are added, its Program's code), and the site did not start.
+                if (s_initState != InitState.NotStarted && (s_setByHost || s_initState == InitState.Started)) {
+                    throw new InvalidOperationException(SR.GetString(SR.Config_system_already_set));
+                }
+                s_setByHost = true;
+                s_initError = null;
+#else
                 if (s_initState != InitState.NotStarted) {
                     throw new InvalidOperationException(SR.GetString(SR.Config_system_already_set));
                 }
+#endif
 
                 s_configSystem = configSystem;
                 if (initComplete) {

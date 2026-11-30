@@ -113,6 +113,7 @@ namespace FrameworkOnCore.Runtime.Tests.Wcf
                 operation.OutgoingMessageProperties[HttpResponseMessageProperty.Name] = response;
             }
             what["factory.log"] = string.Join(" | ", Log.Entries);
+            what["setting"] = System.Web.Configuration.WebConfigurationManager.AppSettings["where"];
             return what;
         }
 
@@ -235,6 +236,17 @@ namespace FrameworkOnCore.Runtime.Tests.Wcf
         }
     }
 
+    // mojoPortal's reads its settings (SiteUtils.SslIsAvailable): System.Configuration before ASP.NET's configuration system
+    // is set, as the factory runs while the services are added.
+    public class SettingsFactory : ServiceHostFactory
+    {
+        protected override ServiceHost CreateServiceHost(Type serviceType, Uri[] baseAddresses)
+        {
+            Log.Add("SettingsFactory where=" + System.Web.Configuration.WebConfigurationManager.AppSettings["where"]);
+            return new ServiceHost(serviceType, baseAddresses);
+        }
+    }
+
     public class Host : ServiceHost
     {
         public Host(Type serviceType, params Uri[] baseAddresses) : base(serviceType, baseAddresses)
@@ -334,6 +346,7 @@ namespace FrameworkOnCore.Runtime.Tests.Wcf
                 ["CodeEndpoint.svc"] = $"<%@ ServiceHost Language=\"C#\" Service=\"{ns}CodeMade\" Factory=\"{ns}CodeEndpointFactory\" %>",
                 ["Twice.svc"] = $"<%@ ServiceHost Language=\"C#\" Service=\"{ns}TwiceMade\" Factory=\"System.ServiceModel.Activation.WebServiceHostFactory\" %>",
                 ["Single.svc"] = $"<%@ ServiceHost Language=\"C#\" Service=\"{ns}Single\" Factory=\"{ns}SingleFactory\" %>",
+                ["Settings.svc"] = $"<%@ ServiceHost Language=\"C#\" Service=\"{ns}SoapAllowed\" Factory=\"{ns}SettingsFactory\" %>",
                 ["Tcp.svc"] = $"<%@ ServiceHost Language=\"C#\" Service=\"{ns}TcpService\" %>",
                 ["Missing.svc"] = $"<%@ ServiceHost Language=\"C#\" Service=\"{ns}RestAllowed\" Factory=\"{ns}NoSuchFactory\" %>",
             };
@@ -342,6 +355,7 @@ namespace FrameworkOnCore.Runtime.Tests.Wcf
             File.WriteAllText(Path.Combine(root, "web.config"), $"""
                 <?xml version="1.0" encoding="utf-8"?>
                 <configuration>
+                  <appSettings><add key="where" value="web.config" /></appSettings>
                   <system.web>
                     <compilation debug="true" targetFramework="4.8" />
                     {(targetFramework == null ? "<httpRuntime />" : $"<httpRuntime targetFramework=\"{targetFramework}\" />")}

@@ -311,6 +311,9 @@ namespace FrameworkOnCore.Runtime.Tests.Stress
               </location>
               <system.webServer>
                 <urlCompression doStaticCompression="true" />
+                <!-- (registered for both pipelines, as the applications do: IIS's integrated pipeline does not run system.web's) -->
+                <validation validateIntegratedModeConfiguration="false" />
+                <modules><add name="StressModule" type="StressModule" /></modules>
               </system.webServer>
             </configuration>
             """;

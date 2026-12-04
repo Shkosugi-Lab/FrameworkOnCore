@@ -29,17 +29,10 @@ namespace System.Web.Hosting
 	{
 		private const int MaxChunkLength = 64 * 1024;
 
-		private const int MaxHeaderBytes = 32 * 1024;
-
 
 
 		private TaskCompletionSource<bool> Completed = new TaskCompletionSource<bool>();
 
-
-		private static readonly char[] IntToHex = new[]
-			{
-				'0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e', 'f'
-			};
 
 		// IIS's hidden segments (request filtering: applicationHost.config's, web.config's hiddenSegments over them,
 		// IntegratedModeConfiguration.RequestFiltering): a URL with one of them as any of its segments is answered 404 (404.8).
@@ -49,22 +42,7 @@ namespace System.Web.Hosting
 
 		public AspNetCoreHost Host { get; private set; }
 
-		private string allRawHeaders;
-
-		private byte[] body;
-
-		private int bodyLength;
-
-		private int contentLength;
-
-		// security permission to Assert remoting calls to connection
-		private int endHeadersOffset;
-
 		private string filePath;
-
-		private byte[] headerBytes;
-
-		private List<ByteString> headerByteStrings;
 
 		private bool headersSent;
 
@@ -81,22 +59,8 @@ namespace System.Web.Hosting
 		private string pathTranslated;
 
 
-		private string queryString;
-		private byte[] queryStringBytes;
-
-		private List<byte[]> responseBodyBytes;
-
-		private StringBuilder responseHeadersBuilder;
-
-		private int responseStatus;
-
-		private int startHeadersOffset;
-
 		private string[][] unknownRequestHeaders;
 
-		private string url;
-
-		private string verb;
 
 		public Core.HttpContext Context { get; private set; }
 		public AspNetCoreWorkerRequest(AspNetCoreHost host, Core.HttpContext context)
@@ -926,108 +890,38 @@ namespace System.Web.Hosting
 				headers[name] = value;
 			else
 				headers[name] = StringValues.Concat(headers[name], value);
-			allRawHeaders = null;
 			ParseHeaders();
 		}
 
+		// The request's headers as System.Web reads them: the known ones by their index, the others (and aspnet_filter's) by
+		// their name, in the order sent.
 		private void ParseHeaders()
 		{
 			knownRequestHeaders = new string[RequestHeaderMaximum];
-
-			// construct unknown headers as array list of name1,value1,...
-			var headers = new List<string>();
-
-
+			var unknown = new List<string[]>();
 			foreach (var header in Context.Request.Headers)
 			{
-				string name = header.Key;
-				var strValues = header.Value;
-				string str;
-				switch (strValues.Count)
-				{
-					case 0:
-						str = (string)null;
-						break;
-					case 1:
-						str = strValues[0];
-						break;
-					default:
-						// A header sent more than once, as http.sys gives it (RFC 9110 5.3: ", "; observed on IIS 10); the
-						// cookies with "; " (RFC 9113 8.2.3: HTTP/2's cookie crumbs; System.Web splits cookies at ';' only).
-						str = string.Join(name.Equals("Cookie", StringComparison.OrdinalIgnoreCase) ? "; " : ", ", (IEnumerable<string?>)strValues);
-						break;
-				}
-
-				// remember
-				int knownIndex = GetKnownRequestHeaderIndex(name);
-				if (knownIndex >= 0)
-				{
-					knownRequestHeaders[knownIndex] = str;
-				}
-				else
-				{
-					headers.Add(name);
-					headers.Add(str);
-				}
-			} 
-            
-            // aspnet_filter's AspFilterSessionId: the URL's cookieless values (FilterCookielessValues)
-            FilterCookielessValues();
-            if (cookielessValues != null)
-            {
-                headers.Add(System.Web.Security.CookielessHelperClass.COOKIELESS_SESSION_FILTER_HEADER);
-                headers.Add(cookielessValues);
-            }
-
-            // copy to array unknown headers
-			int n = headers.Count / 2;
-			unknownRequestHeaders = new string[n][];
-			int j = 0;
-
-			for (int i = 0; i < n; i++)
-			{
-				unknownRequestHeaders[i] = new string[2];
-				unknownRequestHeaders[i][0] = headers[j++];
-				unknownRequestHeaders[i][1] = headers[j++];
+				var value = HeaderValue(header.Key, header.Value);
+				int knownIndex = GetKnownRequestHeaderIndex(header.Key);
+				if (knownIndex >= 0) knownRequestHeaders[knownIndex] = value;
+				else unknown.Add(new[] { header.Key, value });
 			}
+			// aspnet_filter's AspFilterSessionId: the URL's cookieless values (FilterCookielessValues)
+			FilterCookielessValues();
+			if (cookielessValues != null) unknown.Add(new[] { System.Web.Security.CookielessHelperClass.COOKIELESS_SESSION_FILTER_HEADER, cookielessValues });
+			unknownRequestHeaders = unknown.ToArray();
 		}
 
-		private void ParsePostedContent()
+		// A header's value: a header sent more than once as http.sys gives it (RFC 9110 5.3: ", "; observed on IIS 10); the
+		// cookies with "; " (RFC 9113 8.2.3: HTTP/2's cookie crumbs; System.Web splits cookies at ';' only).
+		static string HeaderValue(string name, StringValues values)
 		{
-			contentLength = 0;
-			bodyLength = 0;
-
-			string contentLengthValue = knownRequestHeaders[HeaderContentLength];
-			if (contentLengthValue != null)
+			switch (values.Count)
 			{
-				try
-				{
-					contentLength = Int32.Parse(contentLengthValue, CultureInfo.InvariantCulture);
-				}
-				// ReSharper disable EmptyGeneralCatchClause
-				catch
-				// ReSharper restore EmptyGeneralCatchClause
-				{
-				}
+				case 0: return null;
+				case 1: return values[0];
+				default: return string.Join(name.Equals("Cookie", StringComparison.OrdinalIgnoreCase) ? "; " : ", ", (IEnumerable<string?>)values);
 			}
-
-			/*
-			if (headerBytes.Length > endHeadersOffset)
-			{
-				bodyLength = headerBytes.Length - endHeadersOffset;
-
-				if (bodyLength > contentLength)
-				{
-					bodyLength = contentLength; // don't read more than the content-length
-				}
-
-				if (bodyLength > 0)
-				{
-					body = new byte[bodyLength];
-					Buffer.BlockCopy(headerBytes, endHeadersOffset, body, 0, bodyLength);
-					//connection.LogRequestBody(body);
-				}
-			} */
 		}
 
 		bool requestParsed = false;
@@ -1058,28 +952,13 @@ namespace System.Web.Hosting
 
 		private void Reset()
 		{
-			headerBytes = null;
-			startHeadersOffset = 0;
-			endHeadersOffset = 0;
-			headerByteStrings = null;
-
 			isClientScriptPath = false;
-
-			verb = null;
-			url = null;
 
 			path = null;
 			filePath = null;
 			pathInfo = null;
 			pathTranslated = null;
-			queryString = null;
-			queryStringBytes = null;
 
-			contentLength = 0;
-			bodyLength = 0;
-			body = null;
-
-			allRawHeaders = null;
 			unknownRequestHeaders = null;
 			knownRequestHeaders = null;
 		}
@@ -1153,26 +1032,6 @@ namespace System.Web.Hosting
 			}
 		}
 
-		private void SkipAllPostedContent()
-		{
-			if ((contentLength > 0) && (bodyLength < contentLength))
-			{
-				byte[] buffer = new byte[1024];
-				for (int i = contentLength - bodyLength; i > 0; i -= buffer.Length)
-				{
-					var nread = Context.Request.Body.Read(buffer, 0, Math.Min(i, buffer.Length));
-					if ((buffer == null) || (nread == 0))
-					{
-						return;
-					}
-				}
-			}
-		}
-
-		/// <summary>
-		/// TODO: defer response until request is written
-		/// </summary>
-		/// <returns></returns>
 		// A request refused before it reaches the application (its status: RefuseAsync answers it).
 		private int refusal;
 
@@ -1285,42 +1144,8 @@ namespace System.Web.Hosting
 
 			ParseRequest();
 
-			if (!IntegratedModeConfiguration.RequestFiltering(path).AllowDoubleEscaping && IsDoubleEscaped(path))
-			{
-				IisLogStatus.Set(Context, 11);
-				refusal = 404;  // as IIS (404.11)
-				return false;
-			}
-
-			// http.sys refuses a path segment longer than 260 characters (UrlSegmentMaxLength) before IIS sees the request.
 			var requestPath = Context.Request.Path.Value ?? "";
-			if (requestPath.Split('/').Any(segment => segment.Length > 260))
-			{
-				// http.sys's: in its HTTPERR log, not in the site's.
-				IisLogStatus.SetNotLogged(Context);
-				refusal = 400;
-				return false;
-			}
-
-			// IIS's request filtering's limits (system.webServer/security/requestFiltering/requestLimits): the content's
-			// length (413.1), the URL's (404.14), the query string's (404.15). Kestrel's own limit on the body is IIS's: a
-			// larger one in web.config is taken (an application that takes larger uploads raises it there).
-			var limits = IntegratedModeConfiguration.RequestLimits((Context.Request.PathBase.Value ?? "") + requestPath);
-			if (Context.Request.ContentLength > limits.MaxAllowedContentLength)
-			{
-				IisLogStatus.Set(Context, 1);
-				refusal = 413;
-				return false;
-			}
-			var queryLength = Math.Max(0, (Context.Request.QueryString.Value ?? "").Length - 1);
-			if (requestPath.Length > limits.MaxUrl || queryLength > limits.MaxQueryString)
-			{
-				IisLogStatus.Set(Context, requestPath.Length > limits.MaxUrl ? 14 : 15);
-				refusal = 404;
-				return false;
-			}
-			var bodySize = Context.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>();
-			if (bodySize != null && !bodySize.IsReadOnly) bodySize.MaxRequestBodySize = limits.MaxAllowedContentLength;
+			if (RefusedUrl(requestPath) || RefusedByRequestLimits(requestPath)) return false;
 
 			// Check for bad path
 			if (IsBadPath())
@@ -1339,226 +1164,52 @@ namespace System.Web.Hosting
 
 			ParseHeaders();
 
-			ParsePostedContent();
-
 			return true;
 		}
 
-		/*private static string UrlEncodeRedirect(string path)
+		// The URL refused (refusal): a double escaped one by IIS's request filtering (404.11, unless allowDoubleEscaping);
+		// a path segment longer than 260 characters by http.sys (UrlSegmentMaxLength) before IIS sees the request.
+		private bool RefusedUrl(string requestPath)
 		{
-			// this method mimics the logic in HttpResponse.Redirect (which relies on internal methods)
-
-			// count non-ascii characters
-			byte[] bytes = Encoding.UTF8.GetBytes(path);
-			int count = bytes.Length;
-			int countNonAscii = 0;
-			for (int i = 0; i < count; i++)
+			if (!IntegratedModeConfiguration.RequestFiltering(path).AllowDoubleEscaping && IsDoubleEscaped(path))
 			{
-				if ((bytes[i] & 0x80) != 0)
-				{
-					countNonAscii++;
-				}
+				IisLogStatus.Set(Context, 11);
+				refusal = 404;  // as IIS (404.11)
+				return true;
 			}
-
-			// encode all non-ascii characters using UTF-8 %XX
-			if (countNonAscii > 0)
+			if (requestPath.Split('/').Any(segment => segment.Length > 260))
 			{
-				// expand not 'safe' characters into %XX, spaces to +s
-				var expandedBytes = new byte[count + countNonAscii * 2];
-				int pos = 0;
-				for (int i = 0; i < count; i++)
-				{
-					byte b = bytes[i];
-
-					if ((b & 0x80) == 0)
-					{
-						expandedBytes[pos++] = b;
-					}
-					else
-					{
-						expandedBytes[pos++] = (byte)'%';
-						expandedBytes[pos++] = (byte)IntToHex[(b >> 4) & 0xf];
-						expandedBytes[pos++] = (byte)IntToHex[b & 0xf];
-					}
-				}
-
-				path = Encoding.ASCII.GetString(expandedBytes);
+				// http.sys's: in its HTTPERR log, not in the site's.
+				IisLogStatus.SetNotLogged(Context);
+				refusal = 400;
+				return true;
 			}
-
-			// encode spaces into %20
-			if (path.IndexOf(' ') >= 0)
-			{
-				path = path.Replace(" ", "%20");
-			}
-
-			return path;
-		}*/
-
-		#region Nested type: ByteParser
-
-		internal class ByteParser
-		{
-			private readonly byte[] bytes;
-
-			private int pos;
-
-			public ByteParser(byte[] bytes)
-			{
-				bytes = bytes;
-				pos = 0;
-			}
-
-			public int CurrentOffset
-			{
-				get { return pos; }
-			}
-
-			public ByteString ReadLine()
-			{
-				ByteString line = null;
-
-				for (int i = pos; i < bytes.Length; i++)
-				{
-					if (bytes[i] == (byte)'\n')
-					{
-						int len = i - pos;
-						if (len > 0 && bytes[i - 1] == (byte)'\r')
-						{
-							len--;
-						}
-
-						line = new ByteString(bytes, pos, len);
-						pos = i + 1;
-						return line;
-					}
-				}
-
-				if (pos < bytes.Length)
-				{
-					line = new ByteString(bytes, pos, bytes.Length - pos);
-				}
-
-				pos = bytes.Length;
-				return line;
-			}
+			return false;
 		}
 
-		#endregion
-
-		#region Nested type: ByteString
-
-		internal class ByteString
+		// IIS's request filtering's limits (system.webServer/security/requestFiltering/requestLimits): the content's length
+		// (413.1), the URL's (404.14), the query string's (404.15). Kestrel's own limit on the body is IIS's: a larger one in
+		// web.config is taken (an application that takes larger uploads raises it there).
+		private bool RefusedByRequestLimits(string requestPath)
 		{
-			private readonly byte[] bytes;
-
-			private readonly int length;
-
-			private readonly int offset;
-
-			public ByteString(byte[] bytes, int offset, int length)
+			var limits = IntegratedModeConfiguration.RequestLimits((Context.Request.PathBase.Value ?? "") + requestPath);
+			if (Context.Request.ContentLength > limits.MaxAllowedContentLength)
 			{
-				bytes = bytes;
-				offset = offset;
-				length = length;
+				IisLogStatus.Set(Context, 1);
+				refusal = 413;
+				return true;
 			}
-
-			public byte[] Bytes
+			var queryLength = Math.Max(0, (Context.Request.QueryString.Value ?? "").Length - 1);
+			if (requestPath.Length > limits.MaxUrl || queryLength > limits.MaxQueryString)
 			{
-				get { return bytes; }
+				IisLogStatus.Set(Context, requestPath.Length > limits.MaxUrl ? 14 : 15);
+				refusal = 404;
+				return true;
 			}
-
-			public bool IsEmpty
-			{
-				get { return (bytes == null || length == 0); }
-			}
-
-			public byte this[int index]
-			{
-				get { return bytes[offset + index]; }
-			}
-
-			public int Length
-			{
-				get { return length; }
-			}
-
-			public int Offset
-			{
-				get { return offset; }
-			}
-
-			public byte[] GetBytes()
-			{
-				var bytes = new byte[length];
-				if (length > 0) Buffer.BlockCopy(bytes, offset, bytes, 0, length);
-				return bytes;
-			}
-
-			public string GetString(Encoding enc)
-			{
-				if (IsEmpty) return string.Empty;
-				return enc.GetString(bytes, offset, length);
-			}
-
-			public string GetString()
-			{
-				return GetString(Encoding.UTF8);
-			}
-
-			public int IndexOf(char ch)
-			{
-				return IndexOf(ch, 0);
-			}
-
-			public int IndexOf(char ch, int offset)
-			{
-				for (int i = offset; i < length; i++)
-				{
-					if (this[i] == (byte)ch) return i;
-				}
-				return -1;
-			}
-
-			public ByteString[] Split(char sep)
-			{
-				var list = new List<ByteString>();
-
-				int pos = 0;
-				while (pos < length)
-				{
-					int i = IndexOf(sep, pos);
-					if (i < 0)
-					{
-						break;
-					}
-
-					list.Add(Substring(pos, i - pos));
-					pos = i + 1;
-
-					while (this[pos] == (byte)sep && pos < length)
-					{
-						pos++;
-					}
-				}
-
-				if (pos < length)
-					list.Add(Substring(pos));
-
-				return list.ToArray();
-			}
-
-			public ByteString Substring(int offset, int len)
-			{
-				return new ByteString(bytes, offset + offset, len);
-			}
-
-			public ByteString Substring(int offset)
-			{
-				return Substring(offset, length - offset);
-			}
+			var bodySize = Context.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>();
+			if (bodySize != null && !bodySize.IsReadOnly) bodySize.MaxRequestBodySize = limits.MaxAllowedContentLength;
+			return false;
 		}
-
-		#endregion
 	}
 }
 #endif

@@ -93,16 +93,21 @@ static class LifetimeSite
             public static void Note(string what)
             {
                 var bytes = Encoding.UTF8.GetBytes(App + " " + what + "\n");
-                // (another application, or the test reading it, may have it open: again)
-                for (var attempt = 0; attempt < 200; attempt++)
+                // (another application, or the test reading it, may have it open: again). Alone: on Linux .NET's FileShare.Read
+                // is a shared lock, two writers both open the file, and an append (the end sought, then written) overwrote the
+                // other's line (executionTimeout's four requests: "T start" lost); on Windows the second was refused.
+                lock (typeof(Trail))
                 {
-                    try
+                    for (var attempt = 0; attempt < 200; attempt++)
                     {
-                        using (var stream = new FileStream(file, FileMode.Append, FileAccess.Write, FileShare.Read))
-                            stream.Write(bytes, 0, bytes.Length);
-                        return;
+                        try
+                        {
+                            using (var stream = new FileStream(file, FileMode.Append, FileAccess.Write, FileShare.None))
+                                stream.Write(bytes, 0, bytes.Length);
+                            return;
+                        }
+                        catch (IOException) { Thread.Sleep(10); }
                     }
-                    catch (IOException) { Thread.Sleep(10); }
                 }
             }
 

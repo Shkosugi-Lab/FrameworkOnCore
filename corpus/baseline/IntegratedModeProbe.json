@@ -6,7 +6,7 @@
     "stubs": 0,
     "Error entries": 0,
     "Raised entries": 0,
-    "Iis entries": 1,
+    "Iis entries": 2,
     "Unsupported entries": 1,
     "Behavior entries": 0,
     "Stub entries": 0,
@@ -100,7 +100,8 @@
     "Error": [],
     "Raised": [],
     "Iis": [
-      "managed modules (modules): 一部対応(Web.config): EventsModule: run for every request, as IIS runs them (every request goes to Web Forms), but OPTIONS and a static file's path info (the host answers them itself); for a URL without a file its PostMapRequestHandler and later events run too (IIS's 404.0 ends it before); preCondition applied"
+      "managed handlers (handlers): 対応(Web.config)",
+      "managed modules (modules): 一部対応(Web.config): EventsModule, StepsModule: run for every request, as IIS runs them (every request goes to Web Forms), but OPTIONS and a static file's path info (the host answers them itself); for a URL without a file its PostMapRequestHandler and later events run too (IIS's 404.0 ends it before); preCondition applied"
     ],
     "Unsupported": [
       "Microsoft.CodeAnalysis.Workspaces.dll: type references that neither .NET 10 nor the application has (6; TypeLoadException where they are used): [SQLitePCLRaw.core]SQLitePCL.sqlite3, [SQLitePCLRaw.core]SQLitePCL.sqlite3_stmt, [SQLitePCLRaw.core]SQLitePCL.utf8z, [SQLitePCLRaw.core]SQLitePCL.sqlite3_blob, [SQLitePCLRaw.batteries_v2]SQLitePCL.Batteries_V2, [SQLitePCLRaw.core]SQLitePCL.raw"
@@ -111,7 +112,7 @@
     "Project": [
       "IntegratedModeProbe: 1 files, 5 packages, 0 DLLs -> IntegratedModeProbe.csproj",
       "IntegratedModeProbe: culture profile placed in App_Data (Windows: UseNls; Linux: ICU data built from it)",
-      "IntegratedModeProbe: every request goes to Web Forms: web.config: modules without the managedHandler precondition (EventsModule)",
+      "IntegratedModeProbe: every request goes to Web Forms: web.config: modules without the managedHandler precondition (EventsModule, StepsModule)",
       "IntegratedModeProbe: session state: InProc, System.Web's own, in the process as on IIS",
       "build: configuration Release by default (Directory.Build.props: 1 file(s)), as the site was built; not the SDK's Debug (DEBUG defined, not optimized)",
       "deploy: Dockerfile: integratedmodeprobe, site ., culture ja_JP.UTF-8, time zone Asia/Tokyo (the original server's), file names without regard to case (deploy/casefs; FOC_CASE_INSENSITIVE=0 turns it off) (deploy/README.md)",

@@ -157,6 +157,73 @@ namespace System.Web {
         }
 
         // consumed by AppVerifier when it is enabled
+#if NETCOREAPP
+        internal string SubProtocol => _subProtocol;
+
+        /// <summary>
+        /// The ASP.NET Core host's (AspNetCoreHost.ProcessRequest, once the request's pipeline has ended with its 101): the
+        /// WebSocket ASP.NET Core accepts (accept), the application's function run on it as ProcessRequestImplAsync runs it
+        /// on IIS's WebSocket, then the socket aborted as ProcessRequest aborts it.
+        /// </summary>
+        internal async Task ProcessRequestAsync(Func<Task<IWebSocketPipe>> accept) {
+            AspNetWebSocket webSocket = null;
+            try {
+                // DevDiv #273639 (TransitionToWebSocketsExecutionStep): the response's cookies kept for the request's.
+                _httpContext.Request.StoreReferenceToResponseCookies(_httpContext.Response.GetCookiesNoCreate());
+                // transition: AcceptWebSocketRequestCalled -> TransitionStarted
+                _httpContext.TransitionToWebSocketState(WebSocketTransitionState.TransitionStarted);
+
+                IWebSocketPipe pipe = await accept().ConfigureAwait(false);
+                webSocket = new AspNetWebSocket(pipe, _subProtocol);
+
+                _httpContext.CompleteTransitionToWebSocket();
+
+                AspNetSynchronizationContext syncContext = new AspNetSynchronizationContext(this);
+                _httpContext.SyncContext = syncContext;
+
+                bool webSocketRequestSucceeded = false;
+                try {
+                    AspNetWebSocketManager.Current.Add(webSocket);
+                    PerfCounters.IncrementCounter(AppPerfCounter.REQUESTS_TOTAL_WEBSOCKETS);
+
+                    Task task = null;
+                    syncContext.Send(_ => {
+                        task = _userFunc(new AspNetWebSocketContextImpl(new HttpContextWrapper(_httpContext), _httpContext.WorkerRequest, webSocket));
+                    }, null);
+
+                    ExceptionDispatchInfo exception = syncContext.ExceptionDispatchInfo;
+                    if (exception != null) {
+                        exception.Throw();
+                    }
+
+                    _userFunc = null;
+                    await task.ConfigureAwait(continueOnCapturedContext: false);
+
+                    if (webSocket.State != WebSocketState.Aborted) {
+                        webSocketRequestSucceeded = true;
+                        PerfCounters.IncrementCounter(AppPerfCounter.REQUESTS_SUCCEEDED_WEBSOCKETS);
+                    }
+                }
+                finally {
+                    _isProcessingComplete = true;
+                    webSocket.DisposeInternal();
+                    AspNetWebSocketManager.Current.Remove(webSocket);
+
+                    if (!webSocketRequestSucceeded) {
+                        PerfCounters.IncrementCounter(AppPerfCounter.REQUESTS_FAILED_WEBSOCKETS);
+                    }
+                }
+            }
+            catch (Exception ex) {
+                WebBaseEvent.RaiseRuntimeError(ex, null);
+            }
+
+            if (webSocket != null) {
+                await webSocket.AbortAsync().ConfigureAwait(false);
+            }
+        }
+#endif
+
         HttpContext ISyncContext.HttpContext {
             get {
                 // if processing is finished, this ISyncContext is no longer logically associated with an HttpContext, so return null

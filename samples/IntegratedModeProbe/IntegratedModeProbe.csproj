@@ -25,6 +25,7 @@
   <ItemGroup>
     <Content Include="Mode.aspx" />
     <Content Include="Events.aspx" />
+    <Content Include="Socket.aspx" />
     <Content Include="Web.config" />
   </ItemGroup>
   <ItemGroup>

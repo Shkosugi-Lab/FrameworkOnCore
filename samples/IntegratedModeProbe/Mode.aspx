@@ -1,5 +1,6 @@
 <%@ Page Language="C#" AutoEventWireup="true" %>
 <%@ Import Namespace="System.Collections.Generic" %>
+<%@ Import Namespace="System.Threading.Tasks" %>
 <!DOCTYPE html>
 <html>
 <head>
@@ -34,6 +35,10 @@
         Check("Request.InsertEntityBody", () => { Request.InsertEntityBody(); return "done"; });
         Check("Response.HeadersWritten", () => Response.HeadersWritten);
         Check("classic-only module ran", () => Context.Items["classic-only"] ?? "no");
+        Check("OnExecuteRequestStep registered", () => IntegratedModeProbe.Steps.Registered);
+        Check("IsWebSocketRequest", () => Context.IsWebSocketRequest);
+        Check("AcceptWebSocketRequest", () => { Context.AcceptWebSocketRequest(c => Task.FromResult(0)); return "accepted"; });
+        Check("IsWebSocketRequestUpgrading", () => Context.IsWebSocketRequestUpgrading);
         Log.Text = Server.HtmlEncode(string.Join("\n", lines));
     }
 </script>

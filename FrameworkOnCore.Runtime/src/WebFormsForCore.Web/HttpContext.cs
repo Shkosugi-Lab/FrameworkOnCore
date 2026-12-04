@@ -180,6 +180,29 @@ namespace System.Web {
 
         // see comments on WebSocketInitStatus for what all of these codes mean
         private WebSocketInitStatus GetWebSocketInitStatus() {
+#if NETCOREAPP
+            // ASP.NET Core's host, as IIS's integrated mode answers (the mode the application is told: a classic one's is
+            // integrated mode's error); IIS's WebSocket module is system.webServer/webSocket's (enabled unless set off).
+            if (_wr is AspNetCoreWorkerRequest core) {
+                if (!HttpRuntime.UsingIntegratedPipeline) {
+                    return WebSocketInitStatus.RequiresIntegratedMode;
+                }
+
+                if (CurrentNotification <= RequestNotification.BeginRequest) {
+                    return WebSocketInitStatus.CannotCallFromBeginRequest;
+                }
+
+                if (!core.IsWebSocketRequest) {
+                    return core.IsWebSocketModuleActive ? WebSocketInitStatus.NotAWebSocketRequest : WebSocketInitStatus.NativeModuleNotEnabled;
+                }
+
+                if (core.IsChildRequest) {
+                    return WebSocketInitStatus.CurrentRequestIsChildRequest;
+                }
+
+                return WebSocketInitStatus.Success;
+            }
+#endif
             IIS7WorkerRequest iis7wr =_wr as IIS7WorkerRequest;
             if (iis7wr == null) {
                 return WebSocketInitStatus.RequiresIntegratedMode;
@@ -332,6 +355,32 @@ namespace System.Web {
             }
             // End argument & state checking
 
+#if NETCOREAPP
+            // ASP.NET Core's host: the same checks, then the WebSocket run once the request's pipeline ends with its 101
+            // (AspNetCoreHost.ProcessRequest), as IIS's integrated pipeline runs it (TransitionToWebSocketsExecutionStep).
+            if (_wr is AspNetCoreWorkerRequest core) {
+                if (options != null && options.RequireSameOrigin && !WebSocketUtil.IsSameOriginRequest(_wr)) {
+                    throw new HttpException((int)HttpStatusCode.Forbidden, SR.GetString(SR.WebSockets_OriginCheckFailed));
+                }
+
+                string negotiated = (options != null && !String.IsNullOrEmpty(options.SubProtocol)) ? options.SubProtocol : null;
+                if (negotiated != null) {
+                    IList<string> requested = WebSocketRequestedProtocols;
+                    if (requested == null || !requested.Contains(negotiated, StringComparer.Ordinal)) {
+                        throw new ArgumentException(SR.GetString(SR.WebSockets_SubProtocolCannotBeNegotiated, negotiated), "options");
+                    }
+                }
+
+                TransitionToWebSocketState(WebSocketTransitionState.AcceptWebSocketRequestCalled);
+                Response.StatusCode = (int)HttpStatusCode.SwitchingProtocols; // 101
+                if (negotiated != null) {
+                    Response.AppendHeader("Sec-WebSocket-Protocol", negotiated);
+                    _webSocketNegotiatedProtocol = negotiated;
+                }
+                core.ScheduleWebSocket(new WebSocketPipeline(null, this, userFunc, negotiated));
+                return;
+            }
+#endif
             IIS7WorkerRequest wr = (IIS7WorkerRequest)_wr;
 
             // Begin options checking and parsing

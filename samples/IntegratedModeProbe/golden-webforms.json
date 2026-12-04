@@ -19,7 +19,11 @@
         "Response.SubStatusCode = 7",
         "Request.InsertEntityBody = done",
         "Response.HeadersWritten = False",
-        "classic-only module ran = no"
+        "classic-only module ran = no",
+        "OnExecuteRequestStep registered = yes",
+        "IsWebSocketRequest = False",
+        "AcceptWebSocketRequest = ! System.Web.HttpException",
+        "IsWebSocketRequestUpgrading = False"
       ],
       "Tables": [],
       "Inputs": {},
@@ -36,7 +40,32 @@
       "Path": "/events",
       "Title": "Integrated mode probe: events",
       "Text": [
-        "BeginRequest(BeginRequest), AuthenticateRequest(AuthenticateRequest), PostAuthenticateRequest(AuthenticateRequest+), AuthorizeRequest(AuthorizeRequest), ResolveRequestCache(ResolveRequestCache), MapRequestHandler(MapRequestHandler), PostMapRequestHandler(MapRequestHandler+), AcquireRequestState(AcquireRequestState), PreRequestHandlerExecute(PreExecuteRequestHandler), PostRequestHandlerExecute(ExecuteRequestHandler+), ReleaseRequestState(ReleaseRequestState), UpdateRequestCache(UpdateRequestCache), LogRequest(LogRequest), PostLogRequest(LogRequest+), EndRequest(EndRequest)"
+        "BeginRequest(BeginRequest), AuthenticateRequest(AuthenticateRequest), PostAuthenticateRequest(AuthenticateRequest+), AuthorizeRequest(AuthorizeRequest), ResolveRequestCache(ResolveRequestCache), MapRequestHandler(MapRequestHandler), PostMapRequestHandler(MapRequestHandler+), AcquireRequestState(AcquireRequestState), PreRequestHandlerExecute(PreExecuteRequestHandler), PostRequestHandlerExecute(ExecuteRequestHandler+), ReleaseRequestState(ReleaseRequestState), UpdateRequestCache(UpdateRequestCache), LogRequest(LogRequest), PostLogRequest(LogRequest+), EndRequest(EndRequest)",
+        "BeginRequest, AuthenticateRequest, AuthenticateRequest+, AuthorizeRequest, ResolveRequestCache, ResolveRequestCache+, MapRequestHandler, MapRequestHandler+, AcquireRequestState, AcquireRequestState+, PreExecuteRequestHandler, ExecuteRequestHandler, ExecuteRequestHandler+, ReleaseRequestState, UpdateRequestCache, LogRequest, LogRequest+, EndRequest"
+      ],
+      "Tables": [],
+      "Inputs": {},
+      "Elements": {
+        "log": {
+          "Tag": "pre",
+          "Attributes": {},
+          "Style": {}
+        },
+        "steps": {
+          "Tag": "pre",
+          "Attributes": {},
+          "Style": {}
+        }
+      }
+    },
+    {
+      "Name": "websocket-an echo and its close",
+      "Path": "/socket",
+      "Title": "Integrated mode probe: WebSocket",
+      "Text": [
+        "open: protocol=probe",
+        "message: echo: hello; type=Text; subprotocol=probe; requested=probe,other; version=13; path=/Echo.ashx; query=query; HttpContext.Current=True; state=Open",
+        "close: code=1000 reason=bye clean=true"
       ],
       "Tables": [],
       "Inputs": {},

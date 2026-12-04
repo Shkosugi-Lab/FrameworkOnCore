@@ -118,7 +118,40 @@ namespace System.Web.Hosting
 
 		internal void ScheduleTransferRequest(TransferRequest transfer) => ScheduledTransfer = transfer;
 
-		bool Transferring => ScheduledTransfer != null;
+		/// <summary>
+		/// The WebSocket HttpContext.AcceptWebSocketRequest scheduled (null: none): run once this request ends with its 101
+		/// (WebSocketUpgrade), by ASP.NET Core's WebSocket (AspNetCoreHost.ProcessRequest).
+		/// </summary>
+		internal WebSocketPipeline ScheduledWebSocket { get; private set; }
+
+		internal void ScheduleWebSocket(WebSocketPipeline webSocket) => ScheduledWebSocket = webSocket;
+
+		/// <summary>
+		/// The request ended with the 101 of the WebSocket it accepted (not an error's or a redirect's status since, which
+		/// IIS sends instead): ASP.NET Core sends the 101 as it accepts the WebSocket (its headers, the response's cookies).
+		/// </summary>
+		internal bool WebSocketUpgrade { get; private set; }
+
+		/// <summary>The request has the WebSocket handshake (ASP.NET Core's WebSockets middleware: UseWebForms adds it).</summary>
+		internal bool IsWebSocketRequest => Context.WebSockets.IsWebSocketRequest;
+
+		/// <summary>IIS's WebSocket module for the URL: system.webServer/webSocket's enabled (true unless set off).</summary>
+		internal bool IsWebSocketModuleActive
+		{
+			get
+			{
+				var enabled = true;
+				foreach (var section in IisConfiguration.For(IisConfiguration.Root, IisRequest.PathOf(Context.Request)))
+					if (IisConfiguration.Child(section.WebServer, "webSocket") is { } webSocket && (string)webSocket.Attribute("enabled") is { } value && bool.TryParse(value.Trim(), out var set))
+						enabled = set;
+				return enabled;
+			}
+		}
+
+		/// <summary>Server.TransferRequest's request (IIS's child request).</summary>
+		internal bool IsChildRequest { get; init; }
+
+		bool Transferring => ScheduledTransfer != null || WebSocketUpgrade;
 
 		public override void CloseConnection()
 		{
@@ -730,6 +763,8 @@ namespace System.Web.Hosting
 		{
 			if (headersSent || Transferring)
 			{
+				// (the WebSocket's 101: its cookies with it, as IIS sends them)
+				if (WebSocketUpgrade && !headersSent && index == HeaderSetCookie) Context.Response.Headers["Set-Cookie"] = StringValues.Concat(Context.Response.Headers["Set-Cookie"], value);
 				return;
 			}
 
@@ -806,6 +841,11 @@ namespace System.Web.Hosting
 		public override void SendStatus(int statusCode, string statusDescription)
 		{
 			if (Transferring) return;
+			if (statusCode == 101 && ScheduledWebSocket != null)
+			{
+				WebSocketUpgrade = true;
+				return;
+			}
 			// A description with a line's end or another control character (Response.StatusDescription from the request: a header
 			// injected into the response, which Kestrel wrote as it was given) is not sent: IIS closes the connection.
 			if (statusDescription != null && statusDescription.Any(c => c < 0x20 && c != '\t' || c == 0x7F)) statusDescription = null;
@@ -822,7 +862,10 @@ namespace System.Web.Hosting
 		public override void SendUnknownResponseHeader(string name, string value)
 		{
 			if (headersSent || Transferring)
+			{
+				if (WebSocketUpgrade && !headersSent && string.Equals(name, "Set-Cookie", StringComparison.OrdinalIgnoreCase)) Context.Response.Headers["Set-Cookie"] = StringValues.Concat(Context.Response.Headers["Set-Cookie"], value);
 				return;
+			}
 
 			if (Context.Response.Headers.ContainsKey(name)) {
 				var header = Context.Response.Headers[name];

@@ -611,6 +611,9 @@ namespace Microsoft.AspNetCore.Builder
 					ProcessRestart.Released.Wait(TimeSpan.FromSeconds(System.Web.Configuration.HostingEnvironmentSection.DefaultShutdownTimeout + 10));
 				});
 			}
+			// A WebSocket's handshake (HttpContext.AcceptWebSocketRequest, IsWebSocketRequest): ASP.NET Core's WebSockets
+			// middleware gives the request its WebSocket feature, as IIS's WebSocket module did.
+			builder.UseWebSockets();
 			return builder.UseMiddleware<WebFormsMiddleware>(optionsBuilder, WebFormsPipeline.Of(builder));
         }
         public static IApplicationBuilder UseAspNetCoreSessionProvider(this IApplicationBuilder builder)

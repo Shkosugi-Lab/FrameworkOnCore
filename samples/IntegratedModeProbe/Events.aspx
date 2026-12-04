@@ -10,8 +10,10 @@
     protected void Page_Load(object sender, EventArgs e)
     {
         Log.Text = Server.HtmlEncode(IntegratedModeProbe.Seen.Last());
+        StepsLog.Text = Server.HtmlEncode(IntegratedModeProbe.Steps.Last());
     }
 </script>
     <pre id="log"><asp:Literal ID="Log" runat="server" /></pre>
+    <pre id="steps"><asp:Literal ID="StepsLog" runat="server" /></pre>
 </body>
 </html>

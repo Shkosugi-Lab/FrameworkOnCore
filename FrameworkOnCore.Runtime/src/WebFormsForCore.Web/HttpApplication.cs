@@ -2550,7 +2550,8 @@ namespace System.Web
 				throw new ArgumentNullException("callback");
 			}
 
-			if (!HttpRuntime.UseIntegratedPipeline)
+			// (the mode the application is told: the port's classic engine runs each step through the callbacks too, ExecuteStepImpl)
+			if (!HttpRuntime.UsingIntegratedPipeline)
 			{
 				throw new PlatformNotSupportedException(SR.GetString(SR.Requires_Iis_Integrated_Mode));
 			}
@@ -4643,8 +4644,9 @@ namespace System.Web
 				app.CreateEventExecutionSteps(HttpApplication.EventReleaseRequestState, steps);
 				Stage(RequestNotification.ReleaseRequestState);
 				app.CreateEventExecutionSteps(HttpApplication.EventPostReleaseRequestState, steps);
-				steps.Add(new CallFilterExecutionStep(app));  // filtering
 				Stage(RequestNotification.ReleaseRequestState, true);
+				// (integrated mode's filtering is the implicit AspNetFilterModule's, of UpdateRequestCache: IIS 10, OnExecuteRequestStep)
+				steps.Add(new CallFilterExecutionStep(app));  // filtering
 				app.CreateEventExecutionSteps(HttpApplication.EventUpdateRequestCache, steps);
 				Stage(RequestNotification.UpdateRequestCache);
 				app.CreateEventExecutionSteps(HttpApplication.EventPostUpdateRequestCache, steps);

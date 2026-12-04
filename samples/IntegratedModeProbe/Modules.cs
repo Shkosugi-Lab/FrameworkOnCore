@@ -1,6 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Net.WebSockets;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Web;
+using System.Web.WebSockets;
 
 namespace IntegratedModeProbe
 {
@@ -63,6 +68,103 @@ namespace IntegratedModeProbe
 
         public void Dispose()
         {
+        }
+    }
+
+    /// <summary>
+    /// HttpApplication.OnExecuteRequestStep (integrated mode only): the stages its callback is called in for a request of
+    /// Events.aspx (each run of stages of the same name once), the whole request (published after EndRequest's step).
+    /// </summary>
+    public static class Steps
+    {
+        static readonly object gate = new object();
+        static string last = "";
+
+        public static string Registered = "no";
+
+        public static void Register(HttpApplication application)
+        {
+            try
+            {
+                application.OnExecuteRequestStep((context, next) =>
+                {
+                    bool probed = context.Request.Path.EndsWith("/Events.aspx", StringComparison.OrdinalIgnoreCase);
+                    string stage = context.CurrentNotification + (context.IsPostNotification ? "+" : "");
+                    if (probed)
+                    {
+                        var seen = context.Items["steps"] as List<string>;
+                        if (seen == null) context.Items["steps"] = seen = new List<string>();
+                        if (seen.Count == 0 || seen[seen.Count - 1] != stage) seen.Add(stage);
+                    }
+                    next();
+                    if (probed && stage == "EndRequest")
+                    {
+                        lock (gate) last = string.Join(", ", (List<string>)context.Items["steps"]);
+                    }
+                });
+                Registered = "yes";
+            }
+            catch (Exception e)
+            {
+                Registered = "! " + e.GetType().FullName;
+            }
+        }
+
+        public static string Last()
+        {
+            lock (gate) return last;
+        }
+    }
+
+    /// <summary>A module of system.webServer/modules that registers an OnExecuteRequestStep callback.</summary>
+    public class StepsModule : IHttpModule
+    {
+        public void Init(HttpApplication application)
+        {
+            Steps.Register(application);
+        }
+
+        public void Dispose()
+        {
+        }
+    }
+
+    /// <summary>
+    /// A WebSocket (HttpContext.AcceptWebSocketRequest, integrated mode only): it answers the first message with what it got
+    /// and what its context says, then closes ("bye").
+    /// </summary>
+    public class EchoHandler : IHttpHandler
+    {
+        public bool IsReusable => false;
+
+        public void ProcessRequest(HttpContext context)
+        {
+            if (!context.IsWebSocketRequest)
+            {
+                context.Response.Write("not a WebSocket request");
+                return;
+            }
+            var options = new AspNetWebSocketOptions { SubProtocol = "probe" };
+            context.AcceptWebSocketRequest(Echo, options);
+        }
+
+        static async Task Echo(AspNetWebSocketContext context)
+        {
+            WebSocket socket = context.WebSocket;
+            var buffer = new ArraySegment<byte>(new byte[1024]);
+            WebSocketReceiveResult received = await socket.ReceiveAsync(buffer, CancellationToken.None);
+            string message = Encoding.UTF8.GetString(buffer.Array, 0, received.Count);
+            string answer = "echo: " + message +
+                "; type=" + received.MessageType +
+                "; subprotocol=" + socket.SubProtocol +
+                "; requested=" + string.Join(",", context.SecWebSocketProtocols) +
+                "; version=" + context.SecWebSocketVersion +
+                "; path=" + context.Path +
+                "; query=" + context.QueryString["q"] +
+                "; HttpContext.Current=" + (HttpContext.Current != null) +
+                "; state=" + socket.State;
+            await socket.SendAsync(new ArraySegment<byte>(Encoding.UTF8.GetBytes(answer)), WebSocketMessageType.Text, true, CancellationToken.None);
+            await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "bye", CancellationToken.None);
         }
     }
 

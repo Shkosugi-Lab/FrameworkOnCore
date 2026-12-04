@@ -592,8 +592,15 @@ namespace System.Web.Hosting
                 for (var depth = 0; worker.ScheduledTransfer is { } transfer && depth < 10; depth++)
                 {
                     ApplyTransfer(context, transfer);
-                    worker = new AspNetCoreWorkerRequest(this, context);
+                    worker = new AspNetCoreWorkerRequest(this, context) { IsChildRequest = true };
                     await worker.Process();
+                }
+                // HttpContext.AcceptWebSocketRequest, the request ended with its 101: the WebSocket ASP.NET Core accepts, the
+                // application's function run on it (as IIS's integrated pipeline runs it after the request's).
+                if (worker.WebSocketUpgrade && worker.ScheduledWebSocket is { } webSocket)
+                {
+                    await webSocket.ProcessRequestAsync(async () =>
+                        new System.Web.WebSockets.CoreWebSocketPipe(await context.WebSockets.AcceptWebSocketAsync(webSocket.SubProtocol)));
                 }
             }
             finally

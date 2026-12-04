@@ -268,6 +268,16 @@ public sealed class ProjectLoader(string root, string configuration, string plat
 
     // An SDK-style project as MSBuild evaluates it for a target framework (dotnet msbuild -getProperty -getItem: no restore,
     // no build), or null when it cannot. Its global usings as C# directives (<Using Include="X" Alias="Y" />).
+    // One process for all the properties and items. Not MSBuild's API in this process (MSBuildEvaluation, the old-style
+    // projects'), which would read it otherwise:
+    // - the SDK: the locator registers one for the process (RegisterDefaults: the global.json of the directory the
+    //   converter runs in), where "dotnet msbuild" started in the project's folder takes the one the project's own
+    //   global.json names, and its defaults (DefineConstants, the Using items) are that SDK's;
+    // - an SDK that is not found: MSBuildEvaluation loads with IgnoreMissingImports (Visual Studio's targets a web project
+    //   names), which leaves out an unresolved SDK too (ProjectLoadSettings.FailOnUnresolvedSdk says so): the project read
+    //   without its SDK, none of its default items, where "dotnet msbuild" fails and the project's own items are taken;
+    // - its global properties: Platform, SolutionDir and OS=Windows_NT on Linux, for the .NET Framework build of an
+    //   old-style project; here TargetFramework and Configuration only.
     Evaluated? Evaluate(string projectPath, string framework)
     {
         var start = new System.Diagnostics.ProcessStartInfo("dotnet")
@@ -291,10 +301,8 @@ public sealed class ProjectLoader(string root, string configuration, string plat
                 root.GetProperty("Items").TryGetProperty(kind, out var items) ? items.EnumerateArray() : [];
             static string? Metadata(System.Text.Json.JsonElement item, string name) =>
                 item.TryGetProperty(name, out var v) && v.GetString() is { Length: > 0 } s ? s : null;
-            var key = Property("AssemblyOriginatorKeyFile");
-            var keyFile = Property("SignAssembly")?.Equals("true", StringComparison.OrdinalIgnoreCase) == true && key is { Length: > 0 }
-                ? Full(System.IO.Path.GetDirectoryName(projectPath)!, key) : null;
-            return new Evaluated(Property("AssemblyName"), Property("DefineConstants"), Property("DefineDebug"), Property("DefineTrace"), keyFile is not null && File.Exists(keyFile) ? keyFile : null,
+            return new Evaluated(Property("AssemblyName"), Property("DefineConstants"), Property("DefineDebug"), Property("DefineTrace"),
+                KeyFile(Property("SignAssembly"), Property("AssemblyOriginatorKeyFile"), System.IO.Path.GetDirectoryName(projectPath)!),
                 Items("Compile").Select(i => Metadata(i, "FullPath")!).Where(p => p != null).ToList(),
                 Items("ProjectReference").Select(i => Metadata(i, "FullPath")!).Where(p => p != null).ToList(),
                 Items("PackageReference").Select(i => (Metadata(i, "Identity")!, Metadata(i, "Version"))).ToList(),
@@ -310,8 +318,10 @@ public sealed class ProjectLoader(string root, string configuration, string plat
 
     // The key file of a signed project (SignAssembly, AssemblyOriginatorKeyFile), when it is there.
     static string? KeyFile(Dictionary<string, string> properties, string directory) =>
-        properties.GetValueOrDefault("SignAssembly")?.Equals("true", StringComparison.OrdinalIgnoreCase) == true &&
-        properties.GetValueOrDefault("AssemblyOriginatorKeyFile") is { Length: > 0 } key && File.Exists(Full(directory, key)) ? Full(directory, key) : null;
+        KeyFile(properties.GetValueOrDefault("SignAssembly"), properties.GetValueOrDefault("AssemblyOriginatorKeyFile"), directory);
+
+    static string? KeyFile(string? signAssembly, string? keyFile, string directory) =>
+        signAssembly?.Equals("true", StringComparison.OrdinalIgnoreCase) == true && keyFile is { Length: > 0 } && File.Exists(Full(directory, keyFile)) ? Full(directory, keyFile) : null;
 
     // The properties the configuration's build has, in order ($(DefineConstants);TRACE builds on the one before).
     Dictionary<string, string> Properties(XElement project, string projectPath, XNamespace ns) =>

@@ -146,8 +146,7 @@ namespace System.Web.Hosting
 		// sent is left as it is.
 		static byte[] PageBytes(Core.HttpContext context, MemoryStream written)
 		{
-			if (!context.Response.Headers.TryGetValue("Transfer-Encoding", out var encoding) || !string.Equals(encoding.ToString().Trim(), "chunked", StringComparison.OrdinalIgnoreCase))
-				return written.ToArray();
+			if (!ChunkedBody.IsChunked(context)) return written.ToArray();
 			var page = new MemoryStream();
 			new ChunkedBody().Decode(written.GetBuffer().AsSpan(0, (int)written.Length), page);
 			return page.ToArray();

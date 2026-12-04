@@ -23,11 +23,14 @@ namespace System.Web.Hosting
 		/// <summary>When the answer's header says System.Web chunked it: the header taken away, the decoder for its body; else null.</summary>
 		internal static ChunkedBody Take(Core.HttpContext context)
 		{
-			var headers = context.Response.Headers;
-			if (!headers.TryGetValue("Transfer-Encoding", out var value) || !string.Equals(value.ToString().Trim(), "chunked", StringComparison.OrdinalIgnoreCase)) return null;
-			headers.Remove("Transfer-Encoding");
+			if (!IsChunked(context)) return null;
+			context.Response.Headers.Remove("Transfer-Encoding");
 			return new ChunkedBody();
 		}
+
+		/// <summary>The answer's header says System.Web chunked it (the header left: IisOutputCache's copy of what is sent).</summary>
+		internal static bool IsChunked(Core.HttpContext context) =>
+			context.Response.Headers.TryGetValue("Transfer-Encoding", out var value) && string.Equals(value.ToString().Trim(), "chunked", StringComparison.OrdinalIgnoreCase);
 
 		/// <summary>The data of the chunks in the bytes written to the output (what is cut stays for the next ones).</summary>
 		internal void Decode(ReadOnlySpan<byte> input, Stream output)

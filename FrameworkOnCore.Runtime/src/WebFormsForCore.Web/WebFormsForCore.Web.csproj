@@ -51,6 +51,12 @@
 
     <ItemGroup>
         <Compile Include="..\VersionInfo.cs" Link="Properties\VersionInfo.cs" />
+        <!-- .NET Framework's text of doubles and floats, its culture names and the names it takes: one source with
+             FrameworkOnCore.Compat (the application's code), so that a page and its code-behind write and name them the
+             same way; in Compat's folder, which is built alone (SYSTEM_WEB: System.Web.Util, internal). System.Web's own
+             members: Util\FrameworkNumbers.SystemWeb.cs, Util\FrameworkCultures.SystemWeb.cs. -->
+        <Compile Include="..\..\..\experiments\wf4c\shims\FrameworkOnCore.Compat\FrameworkNumbers.cs" Link="Util\FrameworkNumbers.cs" />
+        <Compile Include="..\..\..\experiments\wf4c\shims\FrameworkOnCore.Compat\FrameworkCultures.cs" Link="Util\FrameworkCultures.cs" />
         <EmbeddedResource Remove="*.resx" />
         <EmbeddedResource Include="*.js">
             <LogicalName>%(FileName)%(Extension)</LogicalName>

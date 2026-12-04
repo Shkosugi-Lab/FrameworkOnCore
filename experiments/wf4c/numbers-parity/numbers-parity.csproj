@@ -10,6 +10,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\shims\FrameworkOnCore.Compat\FrameworkNumbers.cs" Link="FrameworkNumbers.cs" />
+    <Compile Include="..\shims\FrameworkOnCore.Compat\FrameworkNumbers.Compat.cs" Link="FrameworkNumbers.Compat.cs" />
     <RuntimeHostConfigurationOption Include="System.Globalization.UseNls" Value="true" />
   </ItemGroup>
 </Project>

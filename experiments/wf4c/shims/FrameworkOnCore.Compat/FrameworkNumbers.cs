@@ -4,7 +4,11 @@ using System.Globalization;
 using System.Linq;
 using System.Numerics;
 
+#if SYSTEM_WEB
+namespace System.Web.Util
+#else
 namespace FrameworkOnCore
+#endif
 {
     /// <summary>
     /// Doubles and floats as text, the way .NET Framework wrote them. .NET Core 3.0 changed it:
@@ -17,10 +21,15 @@ namespace FrameworkOnCore
     /// "R" when 15 do not round-trip, "G16" and above, "E15" and above), then the format, on those digits. Here: the
     /// digits from .NET's correctly rounded "E" format, then the format applied to the decimal (or, beyond a decimal's
     /// range, the integer) they make, which .NET formats as .NET Framework did. The converter rewrites the application's
-    /// formatting of doubles and floats to these (FOC1008); FrameworkOnCore's System.Web formats bound values the same way
-    /// (System.Web.Util.FrameworkNumbers, the same code).
+    /// formatting of doubles and floats to these (FOC1008); FrameworkOnCore's System.Web formats bound values the same way.
+    /// This file is compiled into both: FrameworkOnCore.Compat (FrameworkOnCore.FrameworkNumbers) and FrameworkOnCore's
+    /// System.Web (System.Web.Util.FrameworkNumbers: WebFormsForCore.Web links it from here, SYSTEM_WEB defined), so that a
+    /// page and its code-behind write a number the same way. It is here, not in the runtime, because Compat is built from
+    /// experiments/wf4c/shims alone (a container builds a converted application with the shims and without the rest of the
+    /// repository). Each assembly's own members are in a partial file of its own (FrameworkNumbers.Compat.cs here,
+    /// WebFormsForCore.Web/Util/FrameworkNumbers.SystemWeb.cs), and so is the switch "enabled" this code reads.
     /// </summary>
-    public static class FrameworkNumbers
+    public static partial class FrameworkNumbers
     {
         public static string ToString(double value) => Format(value, null, null);
         public static string ToString(double value, IFormatProvider provider) => Format(value, null, provider);
@@ -30,10 +39,6 @@ namespace FrameworkOnCore
         public static string ToString(float value, IFormatProvider provider) => Format(value, null, provider);
         public static string ToString(float value, string format) => Format(value, format, null);
         public static string ToString(float value, string format, IFormatProvider provider) => Format(value, format, provider);
-
-        /// <summary>XmlConvert.ToString as .NET Framework's: INF, -INF, -0, else R (17 digits where 15 do not round-trip: 0.70000000000000007).</summary>
-        public static string XmlText(double value) => double.IsPositiveInfinity(value) ? "INF" : double.IsNegativeInfinity(value) ? "-INF" : value == 0 && double.IsNegative(value) ? "-0" : Format(value, "R", System.Globalization.NumberFormatInfo.InvariantInfo);
-        public static string XmlText(float value) => float.IsPositiveInfinity(value) ? "INF" : float.IsNegativeInfinity(value) ? "-INF" : value == 0 && float.IsNegative(value) ? "-0" : Format(value, "R", System.Globalization.NumberFormatInfo.InvariantInfo);
 
         /// <summary>value.ToString() of a value of another static type (object, a DataRow's field): a boxed double or float
         /// as .NET Framework wrote it, anything else its own ToString (a null throws, as the call did).</summary>
@@ -79,33 +84,13 @@ namespace FrameworkOnCore
         public static IEnumerable<string> Texts(IEnumerable<double> values) => values?.Select(v => Format(v, null, null));
         public static IEnumerable<string> Texts(IEnumerable<float> values) => values?.Select(v => Format(v, null, null));
 
-        /// <summary>The value as the decimal of its 15 significant digits (a float's 7), which a fixed format (N2, C0, F)
-        /// rounds as .NET Framework rounded the double; beyond a decimal's range (or NaN, infinity) the value itself.</summary>
-        public static object AsDecimal(double value) => DecimalOf(value, false) ?? (object)value;
-        public static object AsDecimal(float value) => DecimalOf(value, true) ?? (object)value;
-
-        static decimal? DecimalOf(double value, bool single)
-        {
-            if (double.IsNaN(value) || double.IsInfinity(value)) return null;
-            if (value == 0) return 0m;
-            var precision = single ? 7 : 15;
-            var mantissa = Digits(value, single, precision, precision, out var exponent).TrimEnd('0');
-            if (mantissa.Length == 0) return 0m;
-            var scale = mantissa.Length - 1 - exponent;
-            if (exponent >= 28 || scale > 28) return null;
-            var number = scale <= 0
-                ? decimal.Parse(mantissa + new string('0', -scale), NumberStyles.None, CultureInfo.InvariantCulture)
-                : Decimal(ulong.Parse(mantissa, NumberStyles.None, CultureInfo.InvariantCulture), (byte)scale);
-            return value < 0 ? -number : number;
-        }
-
         public static string Format(double value, string format, IFormatProvider provider) => Format(value, false, format, provider);
         public static string Format(float value, string format, IFormatProvider provider) => Format(value, true, format, provider);
 
         static string Format(double value, bool single, string format, IFormatProvider provider)
         {
             string Dotnet() => single ? ((float)value).ToString(format, provider) : value.ToString(format, provider);
-            if (double.IsNaN(value) || double.IsInfinity(value)) return Dotnet();
+            if (!enabled || double.IsNaN(value) || double.IsInfinity(value)) return Dotnet();
             if (value == 0) value = 0;   // negative zero: zero
 
             int precision = single ? 7 : 15;
@@ -259,7 +244,11 @@ namespace FrameworkOnCore
     }
 
     /// <summary>A double a composite format formats as .NET Framework did (FrameworkNumbers.Formattable).</summary>
+#if SYSTEM_WEB
+    internal readonly struct FrameworkDouble : IFormattable
+#else
     public readonly struct FrameworkDouble : IFormattable
+#endif
     {
         readonly double value;
         public FrameworkDouble(double value) { this.value = value; }
@@ -268,7 +257,11 @@ namespace FrameworkOnCore
     }
 
     /// <summary>A float a composite format formats as .NET Framework did (FrameworkNumbers.Formattable).</summary>
+#if SYSTEM_WEB
+    internal readonly struct FrameworkSingle : IFormattable
+#else
     public readonly struct FrameworkSingle : IFormattable
+#endif
     {
         readonly float value;
         public FrameworkSingle(float value) { this.value = value; }

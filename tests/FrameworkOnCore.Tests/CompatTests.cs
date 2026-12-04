@@ -66,7 +66,9 @@ public class CompatTests
     // System.Web's own refusal of a culture name (System.Web.Util.FrameworkCultures.ThrowIfRefused: <globalization>, a page's
     // Culture, Accept-Language) and the application code's (FrameworkCultures.Create, here) take the same names: Windows'
     // grammar of a locale name, and of .NET Framework's 914 names the ones it does not take. System.Web lists those by
-    // name (zh-CHS, zh-CHT): were the list's others to fail the grammar, the two would refuse otherwise.
+    // name (zh-CHS, zh-CHT): were the list's others to fail the grammar, the two would refuse otherwise. (The grammar,
+    // WindowsLocaleName, is one source compiled into both: Compat's FrameworkCultures.cs, which System.Web links; the lists are
+    // each one's own.)
     [Fact]
     public void Of_NET_Framework_s_culture_names_the_grammar_refuses_zh_CHS_and_zh_CHT_only()
     {

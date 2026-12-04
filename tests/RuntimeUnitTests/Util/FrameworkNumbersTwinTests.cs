@@ -5,11 +5,14 @@ using System.Web.Util;
 namespace FrameworkOnCore.Runtime.Tests.Util;
 
 /// <summary>
-/// .NET Framework's text of a double and a float is written twice: in System.Web (System.Web.Util.FrameworkNumbers: the
-/// pages' compiled expressions, DataBinder) and in FrameworkOnCore.Compat (FrameworkNumbers, FrameworkParsing: the
+/// .NET Framework's text of a double and a float is in two assemblies: System.Web (System.Web.Util.FrameworkNumbers: the
+/// pages' compiled expressions, DataBinder) and FrameworkOnCore.Compat (FrameworkNumbers, FrameworkParsing: the
 /// application's code, rewritten by the converter). A page and its code-behind would write the same number otherwise were
-/// the two to drift. Held: the same text and the same parse, for values at the edges and of random bits, in several
-/// formats and cultures. Compat's assembly is beside the tests' (copied, not referenced) and called by reflection.
+/// the two to drift. The text is one source compiled into both (Compat's FrameworkNumbers.cs, which WebFormsForCore.Web
+/// links), each with a part of its own (System.Web's switch FrameworkOnCore.FloatingPointText); the parse is each one's
+/// own code (System.Web's TryParseDouble, Compat's FrameworkParsing). Held: the same text and the same parse, for values
+/// at the edges and of random bits, in several formats and cultures. Compat's assembly is beside the tests' (copied, not
+/// referenced) and called by reflection.
 /// </summary>
 public sealed class FrameworkNumbersTwinTests
 {

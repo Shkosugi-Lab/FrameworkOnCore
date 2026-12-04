@@ -134,6 +134,8 @@ Studio が起動したアプリ(元のアプリ、ネイティブ起動)は、St
 | ファイル | 内容 |
 |---|---|
 | `LINUX-CONVERTER-DESIGN.md` | 変換器の設計 |
+| `docs/architecture/architecture.html`・`architecture.pptx` | ①元のサーバー(.NET Framework + IIS)、② .NET、③ FrameworkOnCore の層の構成(それぞれに何が入っているか。`make-slides.py` で作る) |
+| `docs/architecture/request-flow.html`・`request-flow.pdf` | FrameworkOnCore の全体(変換するとき・動かすとき)と、①・②・③ でどの部品が IIS・Kestrel の役目を受け持つか、リクエストがどの順に通るか(統合パイプラインの段階を誰が進めるか) |
 | `experiments/wf4c/README.md` | 実験と検証の記録(WebFormsForCore、コーパス、Linux、解析、Studio) |
 | `experiments/wf4c/FRAMEWORK-ONLY-APIS.md` | .NET Framework にしかない API の一覧と対応 |
 | `experiments/wf4c/PORT-CANDIDATES.md` | 移植版の候補(.NET Framework と .NET で動きや API が違うもの)と、移植済みのもの |

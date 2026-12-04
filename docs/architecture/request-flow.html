@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>FrameworkOnCore の全体像、3 つの構成とリクエストの順番</title>
+<style>
+  @page { size: A4 landscape; margin: 0; }
+  :root {
+    --navy: #0f2a4a; --teal: #0e9f8f; --teal-l: #e3f5f2; --ink: #1f2937; --sub: #5b6676; --line: #d9dee5; --bg: #f5f7fa;
+    --iis: #c9d0da; --iis-ink: #2f3742; --kes: #5b4fa8; --core: #2f6fb3; --foc: #0e9f8f; --asp-b: #0f2a4a; --app: #fff4d6; --app-b: #c8961e; --base: #e8ebf0;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body { font-family: "Yu Gothic UI", "Yu Gothic", "Meiryo", sans-serif; color: var(--ink); font-size: 9pt; line-height: 1.45; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .page { width: 297mm; height: 210mm; padding: 10mm 12mm 9mm; position: relative; page-break-after: always; overflow: hidden; }
+  .page:last-child { page-break-after: auto; }
+  h1 { font-size: 15pt; color: var(--navy); margin: 0 0 1mm; }
+  .lead { color: var(--sub); margin: 0 0 3mm; font-size: 9pt; }
+  .foot { position: absolute; bottom: 5mm; left: 12mm; right: 12mm; font-size: 7.5pt; color: var(--sub); display: flex; justify-content: space-between; border-top: 1px solid var(--line); padding-top: 1.5mm; }
+
+  /* legend */
+  .legend { display: flex; gap: 4mm; flex-wrap: wrap; font-size: 8pt; margin: 0 0 3mm; }
+  .legend span { display: inline-flex; align-items: center; gap: 1.5mm; }
+  .sw { width: 4.5mm; height: 3.2mm; border-radius: 1mm; display: inline-block; }
+
+  /* colors */
+  .c-iis { background: var(--iis); color: var(--iis-ink); }
+  .c-kes { background: var(--kes); color: #fff; }
+  .c-core { background: var(--core); color: #fff; }
+  .c-foc { background: var(--foc); color: #fff; }
+  .c-asp { background: #fff; color: var(--navy); border: 1.6px solid var(--asp-b) !important; }
+  .c-app { background: var(--app); color: #6b4e0a; border: 1.6px solid var(--app-b) !important; }
+  .c-base { background: var(--base); color: #4b5563; }
+  .c-none { background: repeating-linear-gradient(45deg, #fff, #fff 2mm, #f1f3f6 2mm, #f1f3f6 4mm); color: var(--sub); border: 1px dashed #b8c0cb !important; }
+
+  /* page 1: aligned grid */
+  .grid { display: grid; grid-template-columns: 30mm 1fr 1fr 1fr; gap: 1.6mm 3mm; }
+  .hd { font-weight: 800; color: #fff; background: var(--navy); border-radius: 2mm; padding: 2mm; text-align: center; font-size: 10pt; }
+  .hd small { display: block; font-weight: 400; font-size: 7.5pt; opacity: .85; }
+  .hd.ours { background: var(--teal); }
+  .role { background: var(--bg); color: var(--navy); font-weight: 800; border-radius: 2mm; display: flex; align-items: center; justify-content: center; text-align: center; padding: 1.5mm; font-size: 8.5pt; }
+  .cell { border-radius: 2mm; padding: 1.8mm 2.5mm; border: 1px solid transparent; }
+  .cell b { font-size: 9.5pt; }
+  .cell small { display: block; font-size: 7.5pt; line-height: 1.4; opacity: .92; }
+  .span3 { grid-column: 2 / span 3; text-align: center; }
+  .proc { border: 1.5px dashed #8a94a3; border-radius: 2mm; padding: 1.2mm 2.5mm; font-size: 8pt; color: var(--sub); background: #fff; }
+  .proc b { color: var(--ink); }
+  .summary { margin-top: 3mm; display: grid; grid-template-columns: repeat(3, 1fr); gap: 3mm; }
+  .summary div { background: var(--teal-l); border-left: 1.2mm solid var(--teal); border-radius: 0 2mm 2mm 0; padding: 2mm 3mm; font-size: 8.3pt; }
+  .summary b { color: var(--navy); }
+
+  /* page 2: flows */
+  .flows { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4mm; }
+  .flow { border: 1px solid var(--line); border-radius: 2.5mm; padding: 2.5mm 3mm; background: #fff; }
+  .flow.ours { border: 2px solid var(--teal); }
+  .flow h2 { margin: 0 0 2mm; font-size: 10.5pt; color: var(--navy); text-align: center; }
+  .flow h2 small { display: block; font-size: 7.5pt; color: var(--sub); font-weight: 400; }
+  .st { display: grid; grid-template-columns: 5.5mm 1fr; gap: 1.5mm; align-items: start; margin-bottom: 1mm; }
+  .no { width: 5.5mm; height: 5.5mm; border-radius: 50%; background: var(--navy); color: #fff; font-weight: 800; font-size: 8pt; display: flex; align-items: center; justify-content: center; margin-top: .6mm; }
+  .no.back { background: #b4472c; }
+  .box { border-radius: 1.6mm; padding: 1.2mm 2mm; font-size: 8pt; line-height: 1.4; border: 1px solid transparent; }
+  .box .who { font-weight: 800; font-size: 7.6pt; display: block; opacity: .95; }
+  .stages { border-left: 1.2mm solid var(--navy); margin: .5mm 0 1mm 2mm; padding-left: 2mm; }
+  .stages.ours { border-left-color: var(--teal); }
+  .sg { display: grid; grid-template-columns: 22mm 1fr; gap: 1mm; margin-bottom: .8mm; align-items: center; }
+  .sg .name { font-size: 7.4pt; font-weight: 700; color: var(--navy); }
+  .sg .who2 { display: flex; gap: 1mm; flex-wrap: wrap; }
+  .chip { font-size: 7.2pt; border-radius: 1.2mm; padding: .3mm 1.5mm; border: 1px solid transparent; }
+  .arrow { text-align: center; color: var(--sub); font-size: 8pt; margin: -.3mm 0 .5mm 7mm; }
+  .note { font-size: 7.6pt; color: var(--sub); margin-top: 1.5mm; border-top: 1px dashed var(--line); padding-top: 1.2mm; line-height: 1.5; }
+  .note b { color: var(--navy); }
+  .tag { display: inline-block; background: var(--teal-l); color: var(--teal); font-weight: 800; font-size: 7pt; border-radius: 1mm; padding: 0 1.2mm; margin-left: 1mm; }
+
+  /* overall page */
+  .ov { display: grid; grid-template-columns: 1fr 15mm 1.25fr; gap: 0; align-items: stretch; }
+  .zone { border: 1.5px solid var(--line); border-radius: 3mm; padding: 3mm 3.5mm; background: #fff; position: relative; }
+  .zone.run { border: 2px solid var(--teal); }
+  .zone h2 { margin: 0 0 .5mm; font-size: 11pt; color: var(--navy); }
+  .zone .where { font-size: 7.8pt; color: var(--sub); margin-bottom: 1.2mm; }
+  .bigarrow { display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--teal); font-weight: 800; font-size: 7.5pt; text-align: center; line-height: 1.3; }
+  .bigarrow .a { font-size: 24pt; line-height: 1; }
+  .blk { border-radius: 1.8mm; padding: 1.2mm 2.2mm; font-size: 7.8pt; line-height: 1.38; margin-bottom: 1mm; border: 1px solid transparent; }
+  .blk b { font-size: 8.6pt; }
+  .blk small { display: block; font-size: 7.2pt; opacity: .92; line-height: 1.38; }
+  .c-tool { background: #eaf1fb; color: #1d3f6e; border: 1px solid #b9cde8 !important; }
+  .c-in { background: var(--app); color: #6b4e0a; border: 1.4px solid var(--app-b) !important; }
+  .c-out { background: var(--teal-l); color: #0b5e55; border: 1.4px solid var(--teal) !important; }
+  .c-ext { background: #f3f4f6; color: #4b5563; border: 1px dashed #9ca3af !important; }
+  .down { text-align: center; color: var(--sub); font-size: 8pt; line-height: 1; margin: -.4mm 0 .8mm; }
+  .studio { border: 1.5px dashed #7f9cc6; border-radius: 2mm; padding: 1.8mm 2mm .6mm; margin-bottom: 1.3mm; }
+  .studio .lbl { font-size: 7.6pt; font-weight: 800; color: #1d3f6e; margin-bottom: 1mm; }
+  .proc2 { border: 1.5px dashed #8a94a3; border-radius: 2mm; padding: 1.5mm 2mm .5mm; margin-bottom: 1.3mm; }
+  .proc2 .lbl { font-size: 7.6pt; font-weight: 800; color: var(--sub); margin-bottom: 1mm; }
+  .side { display: grid; grid-template-columns: 1fr 40mm; gap: 2mm; }
+  .libs .blk { margin-bottom: 1mm; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1.3mm; }
+  .keys { margin-top: 1.8mm; display: grid; grid-template-columns: repeat(3, 1fr); gap: 3mm; }
+  .keys div { background: var(--bg); border-radius: 2mm; padding: 1.8mm 3mm; font-size: 7.9pt; line-height: 1.5; }
+  .keys b { color: var(--navy); }
+
+  /* three architectures */
+  .three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3.5mm; }
+  .col h2 { margin: 0 0 1.5mm; font-size: 10.5pt; color: #fff; background: var(--navy); border-radius: 2mm; padding: 1.5mm 2mm; text-align: center; }
+  .col.ours h2 { background: var(--teal); }
+  .col h2 small { display: block; font-size: 7.3pt; font-weight: 400; opacity: .85; }
+  .os { border: 2px solid #8a94a3; border-radius: 2.5mm; padding: 1.6mm 2mm 1.2mm; background: #fafbfc; }
+  .os > .lbl, .pr > .lbl, .rt > .lbl, .ad > .lbl { font-size: 7.4pt; font-weight: 800; margin-bottom: 1mm; }
+  .os > .lbl { color: #4b5563; }
+  .pr { border: 1.6px dashed #6b7280; border-radius: 2mm; padding: 1.4mm 1.8mm .6mm; background: #fff; margin-bottom: 1mm; }
+  .pr > .lbl { color: #374151; }
+  .rt { border: 1.4px solid #9ca3af; border-radius: 2mm; padding: 1.3mm 1.6mm .5mm; background: #f3f4f6; margin-bottom: 1mm; }
+  .rt > .lbl { color: #4b5563; }
+  .ad { border: 1.4px dotted #0f2a4a; border-radius: 2mm; padding: 1.3mm 1.6mm .5mm; background: #fff; margin-bottom: 1mm; }
+  .ad > .lbl { color: var(--navy); }
+  .b { border-radius: 1.5mm; padding: 1mm 1.8mm; font-size: 7.5pt; line-height: 1.36; margin-bottom: 1mm; border: 1px solid transparent; }
+  .b b { font-size: 8.2pt; }
+  .b small { display: block; font-size: 7pt; opacity: .93; line-height: 1.35; }
+  .eq { display: inline-block; font-size: 6.6pt; font-weight: 800; border-radius: 1mm; padding: 0 1.2mm; margin-left: 1mm; background: rgba(255,255,255,.85); color: var(--navy); vertical-align: 1px; }
+  .start { text-align: center; font-size: 7.2pt; color: var(--sub); margin: -.4mm 0 .6mm; }
+  .outside { border: 1px dashed #9ca3af; border-radius: 1.5mm; background: #f3f4f6; color: #4b5563; padding: .9mm 1.8mm; font-size: 7.3pt; margin-bottom: 1mm; text-align: center; }
+  .bridge { font-size: 6.9pt; color: var(--sub); text-align: center; margin: -.4mm 0 .7mm; }
+</style>
+</head>
+<body>
+
+
+<!-- page 0: the whole -->
+<section class="page">
+  <h1>FrameworkOnCore の全体のアーキテクチャ</h1>
+  <p class="lead">変換するとき（Windows の PC で一度）と、動かすとき（Linux のサーバーで毎回）の 2 つに分かれます。右側の「動かすとき」の詳しい構成と順番は、次の 3 ページの ③ です。</p>
+  <div class="legend">
+    <span><i class="sw c-in" style="border:1.4px solid #c8961e"></i>元のアプリ・業務アプリ</span>
+    <span><i class="sw c-tool" style="border:1px solid #b9cde8"></i>FrameworkOnCore の変換ツール</span>
+    <span><i class="sw c-out" style="border:1.4px solid #0e9f8f"></i>変換の出力</span>
+    <span><i class="sw c-kes"></i>Kestrel</span>
+    <span><i class="sw c-foc"></i>FrameworkOnCore の実行基盤</span>
+    <span><i class="sw c-asp" style="border:1.6px solid #0f2a4a"></i>移植した ASP.NET（System.Web）</span>
+    <span><i class="sw c-base"></i>.NET・OS</span>
+    <span><i class="sw c-ext" style="border:1px dashed #9ca3af"></i>外部のもの</span>
+  </div>
+
+  <div class="ov">
+    <!-- conversion -->
+    <div class="zone">
+      <h2>変換するとき</h2>
+      <div class="where">Windows の PC（Visual Studio か Build Tools が入っている）</div>
+      <div class="blk c-in"><b>.NET Framework のアプリ</b><small>ソース（.csproj／.vbproj）、web.config、ページ（.aspx）など</small></div>
+      <div class="blk c-ext"><b>元の IIS の設定（あれば）</b><small>capture-iis.ps1 で元のサーバーから取り出す（iis-profile.config：既定ドキュメント、アプリプールのモードなど）</small></div>
+      <div class="down">▼</div>
+      <div class="studio">
+        <div class="lbl">Studio（画面で進める）／ 変換器（コマンドで進める）</div>
+        <div class="blk c-tool"><b>1. 解析</b><small>使っている .NET Framework の API と回数、.NET 10 での状態を調べる（解析エンジン、部品のカタログ）</small></div>
+        <div class="blk c-tool"><b>2. 部品ごとの選択</b><small>対応を選ぶ（foc-choices.json）。IIS の機能の動かし方も選ぶ</small></div>
+        <div class="blk c-tool"><b>3. 元のアプリのビルド</b><small>元のビルド手順（MSBuild）で、配置されるサイトを組み立てる</small></div>
+        <div class="blk c-tool"><b>4. 変換</b><small>プロジェクトを .NET 10 の形式に、.NET にない API の呼び出しを書き換え、Program.cs と appsettings.json を作る</small></div>
+        <div class="blk c-tool"><b>5. ビルド</b><small>.NET 10 の SDK で。FrameworkOnCore のパッケージを参照し、アナライザーが Linux で困る書き方を知らせる</small></div>
+      </div>
+      <div class="down">▼</div>
+      <div class="blk c-out"><b>変換後のアプリ（出力）</b><small>Linux 用は Dockerfile と systemd 用のスクリプト付き、Windows 用はサイトだけ</small></div>
+    </div>
+
+    <div class="bigarrow"><div class="a">▶</div>配置<br>コンテナ<br>systemd</div>
+
+    <!-- run time -->
+    <div class="zone run">
+      <h2>動かすとき</h2>
+      <div class="where">Linux のサーバー・コンテナ・クラウド（Windows でも動く）</div>
+      <div class="blk c-base" style="text-align:center"><b>ブラウザー</b></div>
+      <div class="down">▲▼</div>
+      <div class="proc2">
+        <div class="lbl">親プロセス（常駐。アプリを子プロセスで起動し、再起動のときは起動し直す）</div>
+        <div class="proc2" style="margin-bottom:.8mm">
+          <div class="lbl">子プロセス：変換後のアプリ（dotnet アプリ.dll）</div>
+          <div class="side">
+            <div>
+              <div class="blk c-kes"><b>Kestrel</b><small>要求を受け取り、応答を送り返す</small></div>
+              <div class="blk c-foc"><b>FrameworkOnCore のホスト層（ASP.NET Core のミドルウェア）</b><small>W3C ログ／IIS の機能の再現（要求フィルター・URL 書き換え・リダイレクト・応答ヘッダー・圧縮・エラーページ）／Web Forms の入口（既定ドキュメント）／WCF のサービス（CoreWCF の上で）</small></div>
+              <div class="blk c-asp"><b>移植した ASP.NET（System.Web）</b><small>Web Forms・MVC 5・Web API 2・Razor（Web Pages）・Ajax Control Toolkit。段階を自分で進める（統合モードの札付き）</small></div>
+              <div class="blk c-in"><b>業務アプリ（ほぼそのまま）</b><small>ページ・業務ロジック・Global.asax</small></div>
+            </div>
+            <div class="libs">
+              <div class="blk c-foc"><b>移植したライブラリ</b><small>アプリが直接使う .NET Framework の部品</small></div>
+              <div class="blk c-foc"><small>System.Configuration（web.config の読み取り）</small></div>
+              <div class="blk c-foc"><small>System.Data.SqlClient・LINQ to SQL</small></div>
+              <div class="blk c-foc"><small>System.Drawing（SkiaSharp の上で）・グラフ</small></div>
+              <div class="blk c-foc"><small>System.ServiceModel（WCF）</small></div>
+              <div class="blk c-foc"><small>互換アセンブリ（EventLog、Encoding.Default、VB の My など）</small></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="blk c-base"><b>.NET 10 のランタイム</b><small>.NET にない部品は、上の FrameworkOnCore が補う</small></div>
+      <div class="row2">
+        <div class="blk c-base"><b>Linux</b><small>ファイル名の大文字・小文字を Windows と同じく区別しない仕組み（casefs）付き</small></div>
+        <div class="blk c-ext"><b>データベースなど</b><small>SQL Server（別のサーバー・コンテナ・クラウドのサービス）</small></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="keys">
+    <div><b>変換ツール（左）が書き換えるのは：</b>プロジェクトファイルと、.NET にない API の呼び出しだけ。画面と業務ロジックは元のまま。</div>
+    <div><b>実行基盤（右の緑）が補うのは：</b>IIS の機能、ASP.NET（System.Web）、アプリが使う .NET Framework の部品。どれも Windows と同じ動きに合わせている。</div>
+    <div><b>IIS の代わりは：</b>Kestrel（要求の受け取り）＋ ホスト層（IIS の機能）＋ 親子のプロセス（w3wp の役目）の 3 つ。</div>
+  </div>
+  <div class="foot"><span>3 つの構成とリクエストの順番</span><span>1 / 4</span></div>
+</section>
+
+
+<!-- page 0b: the three architectures -->
+<section class="page">
+  <h1>①・②・③ の構成図</h1>
+  <p class="lead">太い枠は OS、点線の枠はプロセス、灰色の枠は .NET のランタイムです。白い札（≒）は「③ のこの部品は ① のどれに当たるか」を示します。</p>
+  <div class="legend">
+    <span><i class="sw c-iis"></i>IIS</span>
+    <span><i class="sw c-kes"></i>Kestrel</span>
+    <span><i class="sw c-core"></i>ASP.NET Core</span>
+    <span><i class="sw c-foc"></i>FrameworkOnCore</span>
+    <span><i class="sw c-asp" style="border:1.6px solid #0f2a4a"></i>ASP.NET（System.Web）</span>
+    <span><i class="sw c-app" style="border:1.6px solid #c8961e"></i>業務アプリ</span>
+    <span><i class="sw c-ext" style="border:1px dashed #9ca3af"></i>あってもなくてもよいもの</span>
+  </div>
+
+  <div class="three">
+    <!-- 1 -->
+    <div class="col">
+      <h2>① .NET Framework ＋ IIS<small>Windows Server</small></h2>
+      <div class="b c-base" style="text-align:center"><b>ブラウザー</b></div>
+      <div class="os">
+        <div class="lbl">Windows Server</div>
+        <div class="b c-iis"><b>HTTP.sys</b><small>OS の部品。要求を受け取り、アプリプールの w3wp に渡す</small></div>
+        <div class="b c-iis"><b>IIS の管理サービス（W3SVC・WAS）</b><small>設定を読み、w3wp を起動・再起動する</small></div>
+        <div class="start">▼ 起動・再起動</div>
+        <div class="pr">
+          <div class="lbl">プロセス：w3wp.exe（アプリプールごと）</div>
+          <div class="b c-iis"><b>IIS 本体</b><small>段階の順番を進める（統合モード）</small></div>
+          <div class="b c-iis"><b>IIS のネイティブモジュール</b><small>要求フィルター・URL 書き換え・Windows 認証・既定ドキュメント・静的ファイル・圧縮・エラーページ・ログ</small></div>
+          <div class="rt">
+            <div class="lbl">.NET Framework のランタイム（CLR）</div>
+            <div class="ad">
+              <div class="lbl">AppDomain（アプリごと。再起動のときは作り直す）</div>
+              <div class="b c-asp"><b>ASP.NET（System.Web）</b><small>モジュール（フォーム認証・セッション・出力キャッシュ）、ハンドラー（.aspx のページ）</small></div>
+              <div class="b c-app"><b>業務アプリ</b><small>ページ・Global.asax・独自モジュール・bin の DLL</small></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2 -->
+    <div class="col">
+      <h2>② .NET ＋ Kestrel<small>ASP.NET Core（Windows・Linux）</small></h2>
+      <div class="b c-base" style="text-align:center"><b>ブラウザー</b></div>
+      <div class="outside">nginx・ロードバランサーなど（前に置くこともある）</div>
+      <div class="os">
+        <div class="lbl">Windows または Linux</div>
+        <div class="b c-ext"><b>systemd・コンテナの仕組みなど</b><small>プロセスが止まったら起動し直す（ASP.NET Core 自身には再起動の仕組みはない）</small></div>
+        <div class="start">▼ 起動</div>
+        <div class="pr">
+          <div class="lbl">プロセス：dotnet アプリ.dll（1 つ）</div>
+          <div class="rt">
+            <div class="lbl">.NET のランタイム</div>
+            <div class="b c-kes"><b>Kestrel</b><small>要求を受け取り、応答を送り返す（アプリと同じプロセスの中）</small></div>
+            <div class="b c-core"><b>ASP.NET Core のホスト</b><small>設定（appsettings.json）・ログ・DI</small></div>
+            <div class="b c-core"><b>ミドルウェアの列（Program.cs の順）</b><small>例外処理 → 静的ファイル → ルーティング → 認証 → 認可 → セッション …</small></div>
+            <div class="b c-core"><b>エンドポイント</b><small>MVC・Razor Pages・API（System.Web はなく、Web Forms は動かない）</small></div>
+            <div class="b c-app"><b>業務アプリ</b><small>コントローラー・ページ</small></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3 -->
+    <div class="col ours">
+      <h2>③ 変換したアプリ ＋ FrameworkOnCore ＋ Kestrel<small>Linux（Windows でも動く）</small></h2>
+      <div class="b c-base" style="text-align:center"><b>ブラウザー</b></div>
+      <div class="outside">nginx・ロードバランサーなど（前に置くこともある）</div>
+      <div class="os">
+        <div class="lbl">Linux（ファイル名の大文字・小文字を区別しない仕組み casefs 付き）</div>
+        <div class="pr">
+          <div class="lbl">プロセス：親（常駐）<span class="eq">≒ ① の W3SVC・WAS</span></div>
+          <div class="b c-foc"><b>FrameworkOnCore の起動役</b><small>bin のコピーから子を起動。web.config や bin が変わったら子を起動し直す</small></div>
+        </div>
+        <div class="start">▼ 起動・再起動</div>
+        <div class="pr">
+          <div class="lbl">プロセス：子 = 変換後のアプリ<span class="eq">≒ ① の w3wp・AppDomain</span></div>
+          <div class="rt">
+            <div class="lbl">.NET 10 のランタイム</div>
+            <div class="b c-kes"><b>Kestrel</b><span class="eq">≒ ① の HTTP.sys</span><small>要求を受け取り、応答を送り返す</small></div>
+            <div class="b c-core"><b>ASP.NET Core のホスト</b><small>② と同じ仕組み（Program.cs は変換器が作る）</small></div>
+            <div class="b c-foc"><b>FrameworkOnCore のホスト層（ミドルウェア）</b><span class="eq">≒ ① のネイティブモジュール</span><small>W3C ログ・要求フィルター・URL 書き換え・リダイレクト・応答ヘッダー・圧縮・エラーページ・既定ドキュメント・WCF</small></div>
+            <div class="b c-asp"><b>移植した ASP.NET（System.Web）</b><span class="eq">≒ ① の IIS 本体 ＋ ASP.NET</span><small>段階の順番を自分で進める（統合モードの札付き）、① と同じモジュールとハンドラー</small></div>
+            <div class="b c-app"><b>業務アプリ（ほぼそのまま）</b><small>① のコードを変換したもの</small></div>
+            <div class="b c-foc"><b>移植したライブラリ</b><small>System.Configuration・SqlClient・System.Drawing・WCF・互換アセンブリ</small></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><span>3 つの構成とリクエストの順番</span><span>2 / 4</span></div>
+</section>
+
+<!-- page 1: the components -->
+<section class="page">
+  <h1>3 つの場合の構成：どの部品が、どの役割を受け持つか</h1>
+  <p class="lead">横に並んだ箱は同じ役割です。③ は「② の形（Kestrel ＋ ミドルウェア）の上に、① の ASP.NET を載せたもの」です。</p>
+  <div class="legend">
+    <span><i class="sw c-iis"></i>IIS（Windows の部品）</span>
+    <span><i class="sw c-kes"></i>Kestrel</span>
+    <span><i class="sw c-core"></i>ASP.NET Core</span>
+    <span><i class="sw c-foc"></i>FrameworkOnCore</span>
+    <span><i class="sw c-asp" style="border:1.6px solid #0f2a4a"></i>ASP.NET（System.Web）</span>
+    <span><i class="sw c-app" style="border:1.6px solid #c8961e"></i>業務アプリ</span>
+    <span><i class="sw c-none"></i>その役割の部品がない</span>
+  </div>
+
+  <div class="grid">
+    <div></div>
+    <div class="hd">① .NET Framework ＋ IIS<small>Windows のみ</small></div>
+    <div class="hd">② .NET ＋ Kestrel<small>ASP.NET Core（Windows・Linux）</small></div>
+    <div class="hd ours">③ 変換したアプリ ＋ FrameworkOnCore ＋ Kestrel<small>Linux・Windows</small></div>
+
+    <div class="role">ブラウザー</div>
+    <div class="cell c-base span3"><b>ブラウザー</b>（要求を送り、応答を受け取る）</div>
+
+    <div class="role">要求を<br>受け取る</div>
+    <div class="cell c-iis"><b>HTTP.sys</b><small>Windows の部品。要求を受け取り、アプリプールの w3wp に渡す</small></div>
+    <div class="cell c-kes"><b>Kestrel</b><small>.NET に付属の Web サーバー。アプリと同じプロセスの中で動く</small></div>
+    <div class="cell c-kes"><b>Kestrel</b><small>② と同じもの</small></div>
+
+    <div class="role">アプリを動かす<br>プロセスと再起動</div>
+    <div class="cell c-iis"><b>w3wp.exe</b><small>IIS が起動・管理。web.config や bin が変わるとアプリを再起動</small></div>
+    <div class="cell c-core"><b>アプリのプロセス 1 つ</b><small>再起動の仕組みは特になし</small></div>
+    <div class="cell c-foc"><b>親プロセス ＋ 子プロセス</b><small>親が常駐し、アプリは子で動く。再起動のときは子を起動し直す（w3wp に当たる）</small></div>
+
+    <div class="role">Web サーバーの<br>機能</div>
+    <div class="cell c-iis"><b>IIS のネイティブモジュール</b><small>要求フィルター・URL 書き換え・Windows 認証・既定ドキュメント・静的ファイル・圧縮・エラーページ・ログ</small></div>
+    <div class="cell c-core"><b>ASP.NET Core のミドルウェア</b><small>静的ファイル・認証・圧縮など。必要なものを自分で選んで Program.cs に並べる</small></div>
+    <div class="cell c-foc"><b>IIS の機能の再現（ミドルウェア）</b><small>W3C ログ・URL の正規化・要求フィルター・URL 書き換え・リダイレクト・応答ヘッダー・圧縮・エラーページ・既定ドキュメント</small></div>
+
+    <div class="role">段階の順番を<br>進める役</div>
+    <div class="cell c-iis"><b>IIS 本体</b><small>統合モード：IIS が段階を進め、各段階で IIS の機能と ASP.NET のモジュールを呼ぶ<br>（クラシックモードでは ASP.NET が自分で進める）</small></div>
+    <div class="cell c-none"><b>なし</b><small>ミドルウェアの並び順が、そのまま処理の順番</small></div>
+    <div class="cell c-foc"><b>移植した ASP.NET が自分で進める</b><small>クラシックモードと同じ方式。各段階に「統合モードの○○段階」の札を付け、アプリにはそう答える</small></div>
+
+    <div class="role">画面の仕組み</div>
+    <div class="cell c-asp"><b>ASP.NET（System.Web）</b><small>ASP.NET のモジュール（フォーム認証・セッション・出力キャッシュ）、ハンドラー（.aspx のページ）</small></div>
+    <div class="cell c-none"><b>System.Web はない</b><small>MVC・Razor Pages・API など別の仕組み（Web Forms は動かない）</small></div>
+    <div class="cell c-asp"><b>移植した ASP.NET（System.Web）</b><small>① と同じモジュールとハンドラー（FrameworkOnCore が提供）</small></div>
+
+    <div class="role">アプリ</div>
+    <div class="cell c-app"><b>業務アプリ</b><small>ページ・Global.asax・独自モジュール</small></div>
+    <div class="cell c-app"><b>業務アプリ</b><small>コントローラー・ページ</small></div>
+    <div class="cell c-app"><b>業務アプリ（ほぼそのまま）</b><small>① のコードを変換したもの</small></div>
+
+    <div class="role">土台</div>
+    <div class="cell c-base"><b>.NET Framework ／ Windows Server</b></div>
+    <div class="cell c-base"><b>.NET ／ Windows・Linux</b></div>
+    <div class="cell c-base"><b>.NET 10 ／ Linux・Windows</b><small>.NET にない System.Web などは FrameworkOnCore が補う</small></div>
+  </div>
+
+  <div class="summary">
+    <div><b>① で IIS がしていた仕事は 3 つ</b><br>要求を受け取る、Web サーバーの機能、段階を進める。</div>
+    <div><b>③ では 3 つに分けて受け持つ</b><br>受け取る＝Kestrel、Web サーバーの機能＝FrameworkOnCore、段階を進める＝移植した ASP.NET。</div>
+    <div><b>統合モードの話</b><br>3 つ目の「段階を進める役」をどこに置くか、の話。③ には IIS 本体がいないので、移植した ASP.NET が進める。</div>
+  </div>
+  <div class="foot"><span>3 つの構成とリクエストの順番</span><span>3 / 4</span></div>
+</section>
+
+<!-- page 2: the request's order -->
+<section class="page">
+  <h1>リクエストが通る順番</h1>
+  <p class="lead">番号の順に通ります（赤い番号は応答の帰り道）。色は 1 ページ目と同じで、その処理をどの部品がしているかを表します。</p>
+  <div class="legend">
+    <span><i class="sw c-iis"></i>IIS</span>
+    <span><i class="sw c-kes"></i>Kestrel</span>
+    <span><i class="sw c-core"></i>ASP.NET Core</span>
+    <span><i class="sw c-foc"></i>FrameworkOnCore</span>
+    <span><i class="sw c-asp" style="border:1.6px solid #0f2a4a"></i>ASP.NET（System.Web）</span>
+    <span><i class="sw c-app" style="border:1.6px solid #c8961e"></i>業務アプリ</span>
+  </div>
+
+  <div class="flows">
+    <!-- 1 -->
+    <div class="flow">
+      <h2>① .NET Framework ＋ IIS<small>統合モード（アプリプールの既定）</small></h2>
+      <div class="st"><div class="no">1</div><div class="box c-iis"><span class="who">HTTP.sys</span>要求を受け取り、w3wp に渡す</div></div>
+      <div class="st"><div class="no">2</div><div class="box c-iis"><span class="who">IIS 本体</span>段階を 1 つずつ進める。各段階で IIS の機能と ASP.NET のモジュールの両方を呼ぶ</div></div>
+      <div class="stages">
+        <div class="sg"><span class="name">BeginRequest</span><span class="who2"><span class="chip c-iis">要求フィルター</span><span class="chip c-iis">URL 書き換え</span></span></div>
+        <div class="sg"><span class="name">認証</span><span class="who2"><span class="chip c-iis">Windows 認証</span><span class="chip c-asp">フォーム認証</span></span></div>
+        <div class="sg"><span class="name">認可</span><span class="who2"><span class="chip c-asp">URL の認可</span></span></div>
+        <div class="sg"><span class="name">キャッシュの確認</span><span class="who2"><span class="chip c-asp">出力キャッシュ</span></span></div>
+        <div class="sg"><span class="name">ハンドラーの決定</span><span class="who2"><span class="chip c-iis">.aspx→ページ／画像→静的ファイル</span></span></div>
+        <div class="sg"><span class="name">セッションの取得</span><span class="who2"><span class="chip c-asp">セッション</span></span></div>
+        <div class="sg"><span class="name">ハンドラーの実行</span><span class="who2"><span class="chip c-app">ページが動く（Init→Load→イベント→Render）</span></span></div>
+        <div class="sg"><span class="name">後片付け</span><span class="who2"><span class="chip c-asp">セッションの保存</span><span class="chip c-asp">キャッシュの更新</span><span class="chip c-iis">ログ</span></span></div>
+        <div class="sg"><span class="name">EndRequest</span><span class="who2"><span class="chip c-iis">IIS</span><span class="chip c-asp">ASP.NET</span></span></div>
+      </div>
+      <div class="st"><div class="no back">3</div><div class="box c-iis"><span class="who">IIS 本体</span>応答を送る：圧縮・エラーページ</div></div>
+      <div class="st"><div class="no back">4</div><div class="box c-iis"><span class="who">HTTP.sys</span>ブラウザーへ</div></div>
+      <div class="note"><b>クラシックモードでは：</b>IIS が段階を進めて呼ぶのは IIS の機能だけ。.aspx は「ハンドラーの実行」で ASP.NET に丸ごと渡され、ASP.NET が自分の中で BeginRequest から EndRequest までを全部進める。</div>
+    </div>
+
+    <!-- 2 -->
+    <div class="flow">
+      <h2>② .NET ＋ Kestrel<small>ASP.NET Core</small></h2>
+      <div class="st"><div class="no">1</div><div class="box c-kes"><span class="who">Kestrel</span>要求を受け取る</div></div>
+      <div class="st"><div class="no">2</div><div class="box c-core"><span class="who">ミドルウェア</span>例外処理</div></div>
+      <div class="st"><div class="no">3</div><div class="box c-core"><span class="who">ミドルウェア</span>静的ファイル（画像や CSS ならここで返して終わり）</div></div>
+      <div class="st"><div class="no">4</div><div class="box c-core"><span class="who">ミドルウェア</span>ルーティング（どのエンドポイントか決める）</div></div>
+      <div class="st"><div class="no">5</div><div class="box c-core"><span class="who">ミドルウェア</span>認証 → 認可 → セッション</div></div>
+      <div class="st"><div class="no">6</div><div class="box c-app"><span class="who">業務アプリ</span>エンドポイントが動く（コントローラー・ページ・API）</div></div>
+      <div class="st"><div class="no back">7</div><div class="box c-core"><span class="who">ミドルウェア</span>来た道を逆順に戻る（圧縮などはここで働く）</div></div>
+      <div class="st"><div class="no back">8</div><div class="box c-kes"><span class="who">Kestrel</span>ブラウザーへ</div></div>
+      <div class="note"><b>順番を決めるのは：</b>Program.cs に書いたミドルウェアの並び順。各ミドルウェアが「次へ」を呼び、戻ってきたら応答に手を加える。段階を進める役はいない。<br><b>System.Web はない</b>ので、Web Forms のページは動かない。</div>
+    </div>
+
+    <!-- 3 -->
+    <div class="flow ours">
+      <h2>③ 変換したアプリ ＋ FrameworkOnCore ＋ Kestrel<small>変換器が作った Program.cs の順</small></h2>
+      <div class="st"><div class="no">1</div><div class="box c-kes"><span class="who">Kestrel（子プロセス）</span>要求を受け取る</div></div>
+      <div class="st"><div class="no">2</div><div class="box c-foc"><span class="who">ミドルウェア：W3C ログ</span>記録を始める（1 行書くのは最後）</div></div>
+      <div class="st"><div class="no">3</div><div class="box c-foc"><span class="who">ミドルウェア：IIS の機能の再現</span>URL の正規化 → 要求フィルター → URL 書き換え → リダイレクト</div></div>
+      <div class="st"><div class="no">4</div><div class="box c-foc"><span class="who">ミドルウェア：Web Forms の入口</span>「/」なら既定ドキュメント（default.aspx など）に決める</div></div>
+      <div class="st"><div class="no">5</div><div class="box c-asp"><span class="who">移植した ASP.NET</span>段階を<b>自分で</b>順に進める（① のクラシックの方式）<span class="tag">統合モードの札</span></div></div>
+      <div class="stages ours">
+        <div class="sg"><span class="name">BeginRequest</span><span class="who2"><span class="chip c-asp">ASP.NET のモジュール</span></span></div>
+        <div class="sg"><span class="name">認証・認可</span><span class="who2"><span class="chip c-asp">フォーム認証</span><span class="chip c-asp">URL の認可</span></span></div>
+        <div class="sg"><span class="name">キャッシュの確認</span><span class="who2"><span class="chip c-asp">出力キャッシュ</span></span></div>
+        <div class="sg"><span class="name">ハンドラーの決定</span><span class="who2"><span class="chip c-asp">.aspx→ページ</span></span></div>
+        <div class="sg"><span class="name">セッションの取得</span><span class="who2"><span class="chip c-asp">セッション</span></span></div>
+        <div class="sg"><span class="name">ハンドラーの実行</span><span class="who2"><span class="chip c-app">ページが動く（① と同じ）</span></span></div>
+        <div class="sg"><span class="name">後片付け</span><span class="who2"><span class="chip c-asp">セッションの保存</span><span class="chip c-asp">キャッシュの更新</span></span></div>
+        <div class="sg"><span class="name">EndRequest</span><span class="who2"><span class="chip c-asp">ASP.NET のモジュール</span></span></div>
+      </div>
+      <div class="st"><div class="no back">6</div><div class="box c-foc"><span class="who">ミドルウェア：IIS の機能の再現（帰り道）</span>応答ヘッダー・圧縮・エラーページ</div></div>
+      <div class="st"><div class="no back">7</div><div class="box c-foc"><span class="who">ミドルウェア：W3C ログ</span>1 行書く</div></div>
+      <div class="st"><div class="no back">8</div><div class="box c-kes"><span class="who">Kestrel</span>ブラウザーへ</div></div>
+    </div>
+  </div>
+  <div class="foot"><span>3 つの構成とリクエストの順番</span><span>4 / 4</span></div>
+</section>
+
+</body>
+</html>

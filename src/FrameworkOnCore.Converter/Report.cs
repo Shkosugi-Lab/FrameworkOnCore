@@ -53,6 +53,10 @@ public sealed class Report
         (Kind.Project, "プロジェクトとパッケージ"),
     ];
 
+    /// <summary>The report's sections as ToMarkdown writes them (every heading, in its order) with their counts: --result's.</summary>
+    public IReadOnlyList<ReportCount> Counts() =>
+        Headings.Select(h => new ReportCount(h.Heading, entries.Count(e => e.Kind == h.Kind))).ToList();
+
     public string ToMarkdown(string title)
     {
         var text = new StringBuilder($"# {title}\n\n");

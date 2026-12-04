@@ -29,17 +29,23 @@ public sealed class DeployWriter(Report report, string outRoot, string runtimeDi
     internal static string BashDoubleQuoted(string text) =>
         text.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("$", "\\$").Replace("`", "\\`");
 
+    /// <summary>The web project's assembly name: the site runs as "dotnet bin/&lt;name&gt;.dll" (start.sh; --result's SiteAssembly).</summary>
+    public static string SiteAssembly(ConvertedProject web)
+    {
+        var assembly = XDocument.Load(web.TargetPath).Descendants().FirstOrDefault(e => e.Name.LocalName == "AssemblyName")?.Value ?? web.Name;
+        // The project's name where the AssemblyName is it ($(MSBuildProjectName), as MSBuild has it; SDK-style projects keep
+        // the property): start.sh ran "bin/$(MSBuildProjectName).dll", bash's command substitution, "bin/.dll".
+        var projectName = Path.GetFileNameWithoutExtension(web.TargetPath);
+        return assembly.Replace("$(MSBuildProjectName)", projectName, StringComparison.OrdinalIgnoreCase).Replace("$(ProjectName)", projectName, StringComparison.OrdinalIgnoreCase);
+    }
+
     public void Write(string kinds, string site, ConvertedProject web, string? cultureProfile, bool caseInsensitive = true)
     {
         var container = kinds is "both" or "container";
         var linux = kinds is "both" or "linux";
         if (!container && !linux) return;
 
-        var assembly = XDocument.Load(web.TargetPath).Descendants().FirstOrDefault(e => e.Name.LocalName == "AssemblyName")?.Value ?? web.Name;
-        // The project's name where the AssemblyName is it ($(MSBuildProjectName), as MSBuild has it; SDK-style projects keep
-        // the property): start.sh ran "bin/$(MSBuildProjectName).dll", bash's command substitution, "bin/.dll".
-        var projectName = Path.GetFileNameWithoutExtension(web.TargetPath);
-        assembly = assembly.Replace("$(MSBuildProjectName)", projectName, StringComparison.OrdinalIgnoreCase).Replace("$(ProjectName)", projectName, StringComparison.OrdinalIgnoreCase);
+        var assembly = SiteAssembly(web);
         var app = new string(assembly.ToLowerInvariant().Select(c => char.IsAsciiLetterOrDigit(c) ? c : '-').ToArray()).Trim('-');
         // A name without a letter of ASCII ("販売管理"): "app" (the service, its user and folders, the image would have had no
         // name: useradd "", /opt/, /etc//config, docker build -t "").

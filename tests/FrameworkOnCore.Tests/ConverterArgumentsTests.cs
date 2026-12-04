@@ -54,6 +54,7 @@ public sealed class ConverterArgumentsTests : IDisposable
     [InlineData("{project} --out o -o x", "-o")]
     [InlineData("{project} --out o --case-insensitive maybe", "--case-insensitive")]
     [InlineData("{project} --out o --code-page abc", "--code-page")]
+    [InlineData("{project} --out o --result", "--result")]
     [InlineData("{project} {project} --out o", "project")]
     [InlineData("None.csproj --out o", "None.csproj")]
     public void Wrong_arguments_are_told(string line, string named)
@@ -76,6 +77,7 @@ public sealed class ConverterCommandArgumentsTests
     [InlineData("analyze", "analyze a.csproj --out o --nope")]
     [InlineData("build-original", "build-original a.csproj --out o --target")]
     [InlineData("build-original", "build-original a.csproj --out o --original-step")]
+    [InlineData("build-original", "build-original a.csproj --out o --result")]
     [InlineData("build-original-advice", "build-original-advice a.csproj --root")]
     [InlineData("build-original-advice", "build-original-advice a.csproj b.csproj")]
     [InlineData("snapshot", "snapshot o --baseline")]

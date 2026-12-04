@@ -6,7 +6,8 @@ namespace FrameworkOnCore.Converter;
 /// FrameworkOnCore.Converter build-original &lt;project&gt; --out &lt;dir&gt; [--root &lt;dir&gt;] [--configuration &lt;name&gt;] [--msbuild &lt;which&gt;]
 /// [--original-step &lt;project;target&gt;] [--target &lt;name&gt;]: the original application built as its repository builds it
 /// (OriginalBuild, as --build-original does), in a copy (&lt;out&gt;-&lt;time&gt;, a new one each time), nothing converted; the deployed site it made is the
-/// last line, "site: &lt;path&gt;" (to run it as it is on .NET Framework: Studio's test run). ORIGINAL-BUILD.md beside the copy.
+/// last line, "site: &lt;path&gt;" (to run it as it is on .NET Framework). ORIGINAL-BUILD.md beside the copy. With
+/// --result &lt;file&gt;, the same as JSON (OriginalBuildResult), for programs (Studio's test run) instead of the printed lines.
 /// </summary>
 public static class BuildOriginalCommand
 {
@@ -33,7 +34,7 @@ public static class BuildOriginalCommand
 
     internal static int Run(string[] args)
     {
-        string? project = null, outDirectory = null, rootDirectory = null, configuration = null, target = null, msbuild = null;
+        string? project = null, outDirectory = null, rootDirectory = null, configuration = null, target = null, msbuild = null, resultFile = null;
         var steps = new List<(string Project, string Target)>();
         for (var i = 0; i < args.Length; i++)
         {
@@ -44,6 +45,7 @@ public static class BuildOriginalCommand
                 case "--configuration": configuration = CommandLine.Value(args, ref i); break;
                 case "--target": target = CommandLine.Value(args, ref i); break;
                 case "--msbuild": msbuild = CommandLine.Value(args, ref i); break;
+                case "--result": resultFile = Path.GetFullPath(CommandLine.Value(args, ref i)); break;
                 case "--original-step":
                     var step = CommandLine.Value(args, ref i).Split(';', 2);
                     steps.Add((step[0], step.Length > 1 ? step[1] : "Build"));
@@ -53,9 +55,10 @@ public static class BuildOriginalCommand
         }
         if (project == null || outDirectory == null)
         {
-            Console.Error.WriteLine("usage: FrameworkOnCore.Converter build-original <web project .csproj|.vbproj> --out <dir> [--root <dir>] [--configuration <name>] [--target <name>] [--original-step <project;target>] [--msbuild visualstudio|buildtools|<folder>]");
+            Console.Error.WriteLine("usage: FrameworkOnCore.Converter build-original <web project .csproj|.vbproj> --out <dir> [--root <dir>] [--configuration <name>] [--target <name>] [--original-step <project;target>] [--msbuild visualstudio|buildtools|<folder>] [--result <file>]");
             return 2;
         }
+        ResultFile.Clear(resultFile);
         project = CommandLine.Project(project);
         var root = rootDirectory != null ? CommandLine.Folder("--root", rootDirectory) : Paths.FindRoot(project);
         if (File.Exists(outDirectory)) throw new UsageException($"--out {outDirectory}: a file, not a folder");
@@ -67,6 +70,7 @@ public static class BuildOriginalCommand
         var report = new Report();
         var site = new OriginalBuild(report, log, configuration, msbuild).Run(root, work, project, target, steps);
         File.WriteAllText(work + ".ORIGINAL-BUILD.md", report.ToMarkdown($"FrameworkOnCore: {Path.GetFileName(project)} (original build)"), new UTF8Encoding(false));
+        ResultFile.Write(resultFile, new OriginalBuildResult(site != null, site, log, work + ".ORIGINAL-BUILD.md"));
         if (site == null)
         {
             Console.WriteLine($"original build FAILED; log: {log}");

@@ -43,6 +43,10 @@ using FrameworkOnCore.Converter;
 // --code-page <n>  the ANSI code page of the machine the application was built on (932: Shift_JIS, 1252: Western European):
 //            its sources without a byte order mark that are not UTF-8 were read in it (csc, vbc; ASP.NET its pages), unless
 //            a project says (CodePage). Without it, this machine's (Windows); none on Linux (SourceEncoding).
+// --result <file>  for programs that run the converter (Studio): what it made, as JSON (ResultFile.ConversionResult:
+//            succeeded, built, webProject, report, sections with their counts, site and siteAssembly when built), written
+//            when it ends with a result (exit code 0 or 1), removed when it starts. The printed lines are for people and
+//            may change; programs read this.
 
 //
 //   FrameworkOnCore.Converter analyze <project> --out <dir> [--root <dir>] [--configuration <name>] [--runtime <dir>]
@@ -51,7 +55,7 @@ using FrameworkOnCore.Converter;
 //
 //   FrameworkOnCore.Converter build-original <project> --out <dir> [--root <dir>] [--configuration <name>] [--target <name>] [--msbuild <which>]
 //            the original application built as --build-original builds it, nothing converted; prints "site: <path>"
-//            (BuildOriginalCommand).
+//            (BuildOriginalCommand). --result <file>: the same as JSON (succeeded, site, log, report), for programs.
 //
 //   FrameworkOnCore.Converter build-original-advice <project> [--root <dir>]
 //            whether the site is made by building the application (--build-original), and why.
@@ -77,6 +81,7 @@ string? choicesFile = null;
 int? codePage = null;
 var originalSteps = new List<(string Project, string Target)>();
 string? msbuildChoice = null;
+string? resultFile = null;
 try
 {
 for (var i = 0; i < args.Length; i++)
@@ -99,6 +104,7 @@ for (var i = 0; i < args.Length; i++)
         case "--configuration": configuration = CommandLine.Value(args, ref i); break;
         case "--msbuild": msbuildChoice = CommandLine.Value(args, ref i); break;
         case "--choices": choicesFile = CommandLine.Value(args, ref i); break;
+        case "--result": resultFile = Path.GetFullPath(CommandLine.Value(args, ref i)); break;
         case "--code-page":
             var page = CommandLine.Value(args, ref i);
             if (!int.TryParse(page, out var number) || FrameworkOnCore.Analysis.SourceEncoding.CodePage(number) == null) { Console.Error.WriteLine($"--code-page: a code page .NET has (932, 1252 ...), not {page}"); return 2; }
@@ -124,9 +130,11 @@ catch (UsageException e)
 }
 if (project == null || outDirectory == null)
 {
-    Console.Error.WriteLine("usage: FrameworkOnCore.Converter <web project .csproj|.vbproj> --out <dir> [--root <dir>] [--runtime <dir>] [--culture-profile <file>] [--iis-profile <file>] [--configuration <name>] [--site <dir> | --build-original [target] [--msbuild visualstudio|buildtools|<folder>]] [--deploy container|linux|both|none] [--case-insensitive on|off] [--choices <file>] [--code-page <n>] [--no-build]");
+    Console.Error.WriteLine("usage: FrameworkOnCore.Converter <web project .csproj|.vbproj> --out <dir> [--root <dir>] [--runtime <dir>] [--culture-profile <file>] [--iis-profile <file>] [--configuration <name>] [--site <dir> | --build-original [target] [--msbuild visualstudio|buildtools|<folder>]] [--deploy container|linux|both|none] [--case-insensitive on|off] [--choices <file>] [--code-page <n>] [--no-build] [--result <file>]");
     return 2;
 }
+// The result of an earlier run is not taken for this one's (--result).
+ResultFile.Clear(resultFile);
 // What is given is there, and what it is to be: told before anything is copied (a profile that is no profile ended the
 // conversion half done, with an exception's trace).
 try
@@ -214,7 +222,9 @@ if (buildOriginal)
     site = new OriginalBuild(report, originalLog, configuration, msbuildChoice).Run(sourceRoot, originalWork, project, originalTarget, originalSteps);
     if (site == null)
     {
-        File.WriteAllText(Path.Combine(Directory.CreateDirectory(outRoot).FullName, "CONVERSION-REPORT.md"), report.ToMarkdown($"FrameworkOnCore: {Path.GetFileName(project)}"), new UTF8Encoding(false));
+        var failedReport = Path.Combine(Directory.CreateDirectory(outRoot).FullName, "CONVERSION-REPORT.md");
+        File.WriteAllText(failedReport, report.ToMarkdown($"FrameworkOnCore: {Path.GetFileName(project)}"), new UTF8Encoding(false));
+        ResultFile.Write(resultFile, new ConversionResult(false, false, null, failedReport, report.Counts(), null, null));
         Console.WriteLine($"original build FAILED; log: {originalLog}");
         return 1;
     }
@@ -345,9 +355,10 @@ if (build && succeeded && site != null)
     if (retargetDlls) AssemblyRetargeter.RetargetFolder(Path.Combine(outRoot, "site", "bin"), null, preferred, ownAssemblies, report, rules.DllCallReplacements);
 }
 // How it is deployed on Linux: the assembled site, or the web project's folder (built in place).
+string? deployedSite = null;
 if (build && succeeded)
 {
-    var deployedSite = site != null ? Path.Combine(outRoot, "site") : Path.GetDirectoryName(web.TargetPath)!;
+    deployedSite = site != null ? Path.Combine(outRoot, "site") : Path.GetDirectoryName(web.TargetPath)!;
     // The platform rules as chosen, for what the server compiles (App_Code, CodeFile pages, the pages' code: FrameworkOnCore.Compilers
     // rewrites it as the build's was): PlatformAnalyzer's line, then how it is replaced.
     var siteBin = Path.Combine(deployedSite, "bin");
@@ -364,6 +375,7 @@ if (build && succeeded)
 
 var reportPath = Path.Combine(outRoot, "CONVERSION-REPORT.md");
 File.WriteAllText(reportPath, report.ToMarkdown($"FrameworkOnCore: {Path.GetFileName(project)}"), new UTF8Encoding(false));
+ResultFile.Write(resultFile, new ConversionResult(succeeded, build, web.TargetPath, reportPath, report.Counts(), deployedSite, deployedSite != null ? DeployWriter.SiteAssembly(web) : null));
 Console.WriteLine($"{(build ? (succeeded ? "build succeeded" : "build FAILED") : "not built")}; web project: {web.TargetPath}; report: {reportPath}");
 GC.KeepAlive(buildLock);   // (held to the end: the builds after the first, the site's assembly)
 return succeeded ? 0 : 1;

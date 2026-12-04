@@ -449,10 +449,14 @@ public sealed class Originals(AnalysisStore store) : Runs
             Directory.CreateDirectory(Folder(id));
             File.Delete(SiteFile(id));
             var start = new ProcessStartInfo("dotnet") { WorkingDirectory = Folder(id) };
+            // What the build made (the site it deployed), as the converter tells it to programs.
+            var resultFile = Path.Combine(Folder(id), "work-result.json");
+            File.Delete(resultFile);
             foreach (var argument in new[]
                      {
                          Path.Combine(AppContext.BaseDirectory, "FrameworkOnCore.Converter.dll"), "build-original", analysis.Project,
                          "--root", analysis.Root, "--configuration", analysis.Configuration, "--out", Path.Combine(Folder(id), "work"),
+                         "--result", resultFile,
                      }.Concat(Conversions.StepArguments(store.OriginalSteps(id))).Concat(Conversions.MSBuildArguments(store.MSBuild(id))))
                 start.ArgumentList.Add(argument);
             // The build's tools write to the build's log, not to the converter's output: its lines while it runs.
@@ -462,13 +466,13 @@ public sealed class Originals(AnalysisStore store) : Runs
             var tail = LogTail.Follow(buildLog, line => log.Enqueue("  " + line), following.Token);
             log.Enqueue(ChildProcess.Describe(start));
             int exit;
-            try { exit = await ChildProcess.RunAsync(start, log.Enqueue, cancel); }  // to its last lines: the site's
+            try { exit = await ChildProcess.RunAsync(start, log.Enqueue, cancel); }
             finally
             {
                 following.Cancel();
                 await tail;
             }
-            var site = log.Texts.Reverse().Select(l => Regex.Match(l, "^site: (.+)$")).FirstOrDefault(m => m.Success)?.Groups[1].Value;
+            var site = FrameworkOnCore.Converter.ResultFile.Read<FrameworkOnCore.Converter.OriginalBuildResult>(resultFile)?.Site;
             if (exit != 0 || site == null)
                 throw new InvalidOperationException(Lang.T($"元のアプリを組み立てられませんでした(詳しくは記録と {buildLog} にあります)", $"The original application could not be built (the log and {buildLog} have the details)"));
             File.WriteAllText(SiteFile(id), site);
@@ -539,9 +543,8 @@ public sealed class Natives(AnalysisStore store, Conversions conversions) : Runs
         if (store.Get(id) == null) throw new InvalidOperationException("no such analysis");
         if (conversions.Get(id) is not { State: "done" }) throw new InvalidOperationException("the conversion is not built");
         var site = conversions.Site(id) ?? throw new InvalidOperationException(Lang.T("変換の出力にサイトが見つかりません(Dockerfile)", "The conversion's output has no site (Dockerfile)"));
-        var start = Path.Combine(conversions.Output(id), "deploy", "start.sh");
-        var dll = File.Exists(start) ? Regex.Match(File.ReadAllText(start), @"exec dotnet ""bin/(.+?)\.dll""") : null;
-        if (dll is not { Success: true }) throw new InvalidOperationException(Lang.T("変換の出力に deploy/start.sh がありません", "The conversion's output has no deploy/start.sh"));
+        var assembly = conversions.SiteAssembly(id);
+        if (assembly == null) throw new InvalidOperationException(Lang.T("変換の出力に deploy/start.sh がありません", "The conversion's output has no deploy/start.sh"));
         RunEnvironment.Check(environment ?? Environment(id));
         if (environment != null)
         {
@@ -556,7 +559,7 @@ public sealed class Natives(AnalysisStore store, Conversions conversions) : Runs
             Process Launch()
             {
                 var info = new ProcessStartInfo("dotnet") { WorkingDirectory = site };
-                foreach (var argument in new[] { Path.Combine("bin", dll.Groups[1].Value + ".dll"), "--urls", $"http://localhost:{port}" }) info.ArgumentList.Add(argument);
+                foreach (var argument in new[] { Path.Combine("bin", assembly + ".dll"), "--urls", $"http://localhost:{port}" }) info.ArgumentList.Add(argument);
                 foreach (var (name, value) in variables) info.Environment[name] = value;
                 var process = processes[id] = StartLogged(info, log);
                 // Restarted (exit code 75) as a supervisor does, for as long as it is not stopped.

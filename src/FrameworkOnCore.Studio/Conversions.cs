@@ -27,6 +27,10 @@ public sealed record ConversionEntry
     /// <summary>The one download of a conversion made before there were two (every system's assets).</summary>
     public string? ZipName { get; init; }
     public long? ZipSize { get; init; }
+    /// <summary>The site to run, relative to the output (the converter's --result); null in one made before it had them.</summary>
+    public string? Site { get; init; }
+    /// <summary>The site's assembly: it runs as "dotnet bin/&lt;name&gt;.dll" (the converter's --result).</summary>
+    public string? SiteAssembly { get; init; }
 }
 
 public sealed record ReportSection(string Title, int Count);
@@ -49,6 +53,8 @@ public sealed class Conversions(AnalysisStore store, string runtime)
 
     string Folder(string id) => Path.Combine(store.Folder(id), "conversion");
     string EntryFile(string id) => Path.Combine(Folder(id), "conversion.json");
+    // What the converter made (its --result), beside the output: not in the downloads.
+    string ResultPath(string id) => Path.Combine(Folder(id), "conversion-result.json");
     public string Output(string id) => Path.Combine(Folder(id), "out");
     /// <summary>The download for a system (windows, linux); a conversion made before there were two has one for both.</summary>
     public string? Zip(string id, string kind) =>
@@ -60,8 +66,17 @@ public sealed class Conversions(AnalysisStore store, string runtime)
     public static readonly string[] ZipKinds = ["windows", "linux"];
     public string Report(string id) => Path.Combine(Output(id), "CONVERSION-REPORT.md");
 
-    /// <summary>The site in the output: the one the Dockerfile copies to /app ("COPY --chown=app:app &lt;site&gt; /app").</summary>
-    public string? Site(string id)
+    /// <summary>The site in the output, as the converter told it (its --result).</summary>
+    public string? Site(string id) =>
+        Get(id) is { Site: { } site } ? Path.GetFullPath(Path.Combine(Output(id), site)) : SiteOfDockerfile(id);
+
+    /// <summary>The site's assembly (it runs as "dotnet bin/&lt;name&gt;.dll"), as the converter told it (its --result).</summary>
+    public string? SiteAssembly(string id) =>
+        Get(id) is { SiteAssembly: { } assembly } ? assembly : SiteAssemblyOfStartScript(id);
+
+    // A conversion made before the converter told its site (--result): the one the Dockerfile copies to /app
+    // ("COPY --chown=app:app <site> /app"), and the assembly deploy/start.sh runs ("exec dotnet "bin/<name>.dll"").
+    string? SiteOfDockerfile(string id)
     {
         var dockerfile = Path.Combine(Output(id), "Dockerfile");
         if (!File.Exists(dockerfile)) return null;
@@ -70,6 +85,13 @@ public sealed class Conversions(AnalysisStore store, string runtime)
         return match.Success
             ? Path.GetFullPath(Path.Combine(Output(id), Regex.Unescape(match.Groups["site"].Value).Replace('/', Path.DirectorySeparatorChar)))
             : null;
+    }
+
+    string? SiteAssemblyOfStartScript(string id)
+    {
+        var start = Path.Combine(Output(id), "deploy", "start.sh");
+        var dll = File.Exists(start) ? Regex.Match(File.ReadAllText(start), @"exec dotnet ""bin/(.+?)\.dll""") : null;
+        return dll is { Success: true } ? dll.Groups[1].Value : null;
     }
 
     public ConversionEntry? Get(string id)
@@ -117,10 +139,12 @@ public sealed class Conversions(AnalysisStore store, string runtime)
                 Save(id, entry = entry with { State = "running" });
                 foreach (var old in Directory.GetFiles(Folder(id), "*.zip")) File.Delete(old);
                 var exit = await RunConverter(analysis, id, steps, log, cancel);
-                var sections = Sections(Report(id));
+                // What it made, as it tells it (--result): none when it stopped before its report.
+                var result = FrameworkOnCore.Converter.ResultFile.Read<FrameworkOnCore.Converter.ConversionResult>(ResultPath(id));
+                var sections = result?.Sections.Select(s => new ReportSection(s.Title, s.Count)).ToList();
                 if (exit != 0)
                 {
-                    Save(id, entry with { State = "failed", Finished = DateTimeOffset.UtcNow, Sections = sections, Error = File.Exists(Report(id))
+                    Save(id, entry with { State = "failed", Finished = DateTimeOffset.UtcNow, Sections = sections, Error = result != null
                         ? Lang.T("変換はできましたが、ビルドでエラーになりました。変換レポートの「未解決」を確認してください", "Converted, but the build failed. Look at \"Unresolved\" in the conversion report")
                         : Lang.T($"変換が途中で止まりました(終了コード {exit}。詳しくは記録にあります)", $"The conversion stopped (exit code {exit}; the log has the details)") });
                     return;
@@ -134,7 +158,11 @@ public sealed class Conversions(AnalysisStore store, string runtime)
                     log.Enqueue($"  -> {name} ({size / 1024 / 1024} MB)");
                     zips[kind] = new ZipEntry(name, size);
                 }
-                Save(id, entry with { State = "done", Finished = DateTimeOffset.UtcNow, Sections = sections, Zips = zips });
+                Save(id, entry with
+                {
+                    State = "done", Finished = DateTimeOffset.UtcNow, Sections = sections, Zips = zips,
+                    Site = result?.Site is { } site ? Path.GetRelativePath(Output(id), site) : null, SiteAssembly = result?.SiteAssembly,
+                });
             }
             catch (OperationCanceledException)
             {
@@ -206,6 +234,7 @@ public sealed class Conversions(AnalysisStore store, string runtime)
                  {
                      converter, analysis.Project, "--root", analysis.Root, "--configuration", analysis.Configuration,
                      "--choices", store.ChoicesFile(id), "--runtime", runtime, "--out", Output(id), "--build-original",
+                     "--result", ResultPath(id),
                  })
             start.ArgumentList.Add(argument);
         foreach (var argument in MSBuildArguments(store.LastOriginalBuild(id)?.MSBuild)) start.ArgumentList.Add(argument);
@@ -227,13 +256,6 @@ public sealed class Conversions(AnalysisStore store, string runtime)
         }
     }
 
-
-    // "## <title>(<n> 件)": the report's sections, as the page shows them.
-    static List<ReportSection>? Sections(string report) =>
-        File.Exists(report)
-            ? File.ReadLines(report).Select(l => Regex.Match(l, @"^## (.+?)\((\d+) 件\)\s*$")).Where(m => m.Success)
-                .Select(m => new ReportSection(m.Groups[1].Value, int.Parse(m.Groups[2].Value))).ToList()
-            : null;
 
     /// <summary>
     /// The ZIP's folder for an analysis' name (free text): its letters, digits, '.', '-' and '_', without dots at its ends

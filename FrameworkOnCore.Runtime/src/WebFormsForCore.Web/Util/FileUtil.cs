@@ -624,7 +624,11 @@ namespace System.Web.Util
 			}
 			else
 			{
-				if (File.Exists(path))
+				// A file or a directory, as FindFirstFile finds either (its attributes say which): a directory taken for a
+				// file not there yet was monitored as its parent's entry, and a CacheDependency on it (FileChangesMonitor
+				// monitors a directory's changes, not its entry's) did not see a file added to it on Linux.
+				bool directory = !File.Exists(path) && Directory.Exists(path);
+				if (directory || File.Exists(path))
 				{
 					// The file's name, as FindFirstFile's cFileName: the file monitors of a directory are
 					// found by it (the full path matched no change notification: web.config changed on
@@ -633,7 +637,7 @@ namespace System.Web.Util
 					{
 						FileNameLong = Path.GetFileName(path),
 						FileNameShort = null,
-						FileAttributesData = new FileAttributesData(new FileInfo(path))
+						FileAttributesData = directory ? new FileAttributesData((FileSystemInfo)new DirectoryInfo(path)) : new FileAttributesData(new FileInfo(path))
 					};
 					return HResults.S_OK;
 				}

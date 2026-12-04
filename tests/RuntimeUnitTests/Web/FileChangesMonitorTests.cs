@@ -178,4 +178,39 @@ public class FileChangesMonitorTests
         var changes = new Changes();
         Assert.Throws<HttpException>(() => monitor.StartMonitoringFileWithAssert("a.txt", changes.Callback, Path.Combine(missing, "a.txt")));
     }
+
+    [Fact] // FindFirstFile finds a directory as well as a file, its attributes saying which (Linux: a directory was not found)
+    public void FindFile_finds_a_directory()
+    {
+        using var site = new Site().Write("folder/a.txt", "a");
+        string folder = Path.Combine(site.Root, "folder");
+        Assert.Equal(HResults.S_OK, FindFileData.FindFile(folder, out FindFileData data));
+        Assert.Equal("folder", data.FileNameLong);
+        Assert.True((data.FileAttributesData.FileAttributes & FileAttributes.Directory) != 0);
+        Assert.Equal(HResults.S_OK, FindFileData.FindFile(Path.Combine(folder, "a.txt"), out data));
+        Assert.True((data.FileAttributesData.FileAttributes & FileAttributes.Directory) == 0);
+        Assert.NotEqual(HResults.S_OK, FindFileData.FindFile(Path.Combine(folder, "none"), out _));
+    }
+
+    [Fact] // CacheDependency on a folder whose parent is monitored already (a file not there yet in it): the folder's changes are its own, a file added to it changes it (IIS: LifetimeTests' "cache: dependencies")
+    public void A_folder_s_dependency_sees_a_file_added_to_it()
+    {
+        using var site = new Site().Write("App_Data/folder/a.txt", "a");
+        var monitor = new FileChangesMonitor(System.Web.Configuration.FcnMode.Default);
+        string data = Path.Combine(site.Root, "App_Data"), later = Path.Combine(data, "later.txt"), folder = Path.Combine(data, "folder");
+        var laterChanges = new Changes();
+        var folderChanges = new Changes();
+        monitor.StartMonitoringPath(later, laterChanges.Callback, out _);
+        monitor.StartMonitoringPath(folder, folderChanges.Callback, out _);
+        try
+        {
+            File.WriteAllText(Path.Combine(folder, "b.txt"), "b");
+            Assert.True(folderChanges.Wait(FileAction.Added), string.Join(",", folderChanges.Seen));
+        }
+        finally
+        {
+            monitor.StopMonitoringPath(later, laterChanges);
+            monitor.StopMonitoringPath(folder, folderChanges);
+        }
+    }
 }

@@ -115,9 +115,19 @@ namespace System.Web {
                 // Make sure the default provider exists.
                 config.ValidateDefaultProvider();
 
+#if WebFormsForCore
+                // The default provider before the collection, which the check outside the lock reads: a request beside the
+                // first saw the collection and no provider yet ("Default provider is not defined": the control sweep's
+                // SiteMapPath on Linux, its first requests at once). .NET Framework's set the collection first.
+                SiteMapProviderCollection providers = config.ProvidersInternal;
+                _provider = providers[config.DefaultProvider];
+                providers.SetReadOnly();
+                System.Threading.Volatile.Write(ref _providers, providers);
+#else
                 _providers = config.ProvidersInternal;
                 _provider = _providers[config.DefaultProvider];
                 _providers.SetReadOnly();
+#endif
             }
         }
     }

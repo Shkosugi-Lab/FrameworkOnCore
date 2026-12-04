@@ -4,7 +4,6 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
-using System.IO.Pipelines;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -316,24 +315,18 @@ namespace System.Web.Hosting
 		}
 
 		/// <summary>The response's body: compressed once it is known to be one IIS compresses.</summary>
-		sealed class Body : Stream, Core.Features.IHttpResponseBodyFeature
+		sealed class Body : ResponseBodyWrapper
 		{
 			readonly IisCompression compression;
-			readonly Core.HttpContext context;
-			internal readonly Core.Features.IHttpResponseBodyFeature Inner;
-			PipeWriter writer;
 			bool decided;
 			string scheme;
 			bool forStatic;
 			MemoryStream buffer;     // the answer so far, until it ends or is flushed
 			Stream streaming;        // the compressor once flushed
-			internal bool CompletePending;
 
-			public Body(IisCompression compression, Core.HttpContext context, Core.Features.IHttpResponseBodyFeature inner)
+			public Body(IisCompression compression, Core.HttpContext context) : base(context)
 			{
 				this.compression = compression;
-				this.context = context;
-				Inner = inner;
 			}
 
 			bool Compressing
@@ -343,30 +336,31 @@ namespace System.Web.Hosting
 					if (!decided)
 					{
 						decided = true;
-						var decision = compression.Decide(context);
+						var decision = compression.Decide(Context);
 						if (decision != null)
 						{
 							(scheme, forStatic) = decision.Value;
-							var headers = context.Response.Headers;
+							var headers = Context.Response.Headers;
 							headers.ContentLength = null;
 							headers["Content-Encoding"] = scheme;
 							Core.HeaderDictionaryExtensions.Append(headers, "Vary", "Accept-Encoding");
-							IisAddedHeaders.Add(context, "Content-Encoding");
-							IisAddedHeaders.Add(context, "Vary");
+							IisAddedHeaders.Add(Context, "Content-Encoding");
+							IisAddedHeaders.Add(Context, "Vary");
 							buffer = new MemoryStream();
 							// System.Web's own chunks of a flushed page (their sizes in the body) read back: the compressed
 							// bytes are chunked by Kestrel (the sizes were compressed with the page, and sent so).
-							chunks = ChunkedBody.Take(context);
+							TakeChunks();
 						}
 					}
 					return scheme != null;
 				}
 			}
 
-			internal Task FlushWriterAsync() => writer == null ? Task.CompletedTask : writer.FlushAsync().AsTask();
+			// Where the body goes: held until the end, or the compressor once flushed.
+			Stream Target => streaming ?? buffer;
 
 			/// <summary>The end: the whole answer compressed (its length known), or the compressor's end.</summary>
-			internal async Task FinishAsync()
+			protected override async Task FinishAsync()
 			{
 				if (scheme == null) return;
 				if (streaming != null)
@@ -374,9 +368,7 @@ namespace System.Web.Hosting
 					await streaming.DisposeAsync();
 					return;
 				}
-				var content = compression.Compress(scheme, forStatic, buffer.GetBuffer(), (int)buffer.Length, context.Features.Get<IisStaticResponse>());
-				context.Response.ContentLength = content.Length;
-				if (!Core.HttpMethods.IsHead(context.Request.Method)) await Inner.Stream.WriteAsync(content, 0, content.Length);
+				await SendWholeAsync(compression.Compress(scheme, forStatic, buffer.GetBuffer(), (int)buffer.Length, Context.Features.Get<IisStaticResponse>()));
 			}
 
 			// Flushed by the application: what is written from now on goes as it comes, compressed (chunked).
@@ -388,50 +380,17 @@ namespace System.Web.Hosting
 				buffer = null;
 			}
 
-			public Stream Stream => this;
-			public PipeWriter Writer => writer ??= PipeWriter.Create(this, new StreamPipeWriterOptions(leaveOpen: true));
-			public void DisableBuffering() => Inner.DisableBuffering();
-			public Task StartAsync(CancellationToken cancellationToken = default) =>
+			public override Task StartAsync(CancellationToken cancellationToken = default) =>
 				Compressing ? Task.CompletedTask : Inner.StartAsync(cancellationToken);
-			public async Task SendFileAsync(string path, long offset, long? count, CancellationToken cancellationToken = default)
-			{
-				if (!Compressing)
-				{
-					await Inner.SendFileAsync(path, offset, count, cancellationToken);
-					return;
-				}
-				using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1, true);
-				file.Seek(offset, SeekOrigin.Begin);
-				var target = (Stream)streaming ?? buffer;
-				if (count == null) await file.CopyToAsync(target, cancellationToken);
-				else
-				{
-					var chunk = new byte[64 * 1024];
-					for (var left = count.Value; left > 0;)
-					{
-						var read = await file.ReadAsync(chunk, 0, (int)Math.Min(chunk.Length, left), cancellationToken);
-						if (read == 0) break;
-						await target.WriteAsync(chunk, 0, read, cancellationToken);
-						left -= read;
-					}
-				}
-			}
-			public Task CompleteAsync()
+			public override Task SendFileAsync(string path, long offset, long? count, CancellationToken cancellationToken = default) =>
+				Compressing ? CopyFileAsync(path, offset, count, Target, cancellationToken) : Inner.SendFileAsync(path, offset, count, cancellationToken);
+			public override Task CompleteAsync()
 			{
 				if (decided && scheme == null) return Inner.CompleteAsync();
 				CompletePending = true;   // the middleware ends it (compressed, or with nothing written yet)
 				return Task.CompletedTask;
 			}
 
-			public override bool CanRead => false;
-			public override bool CanSeek => false;
-			public override bool CanWrite => true;
-			public override long Length => throw new NotSupportedException();
-			public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
-			public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
-			public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-			public override void SetLength(long value) => throw new NotSupportedException();
-			public override void Flush() => FlushAsync(CancellationToken.None).GetAwaiter().GetResult();
 			public override async Task FlushAsync(CancellationToken cancellationToken)
 			{
 				if (!decided) return;   // nothing written yet: nothing to send
@@ -440,23 +399,17 @@ namespace System.Web.Hosting
 				await streaming.FlushAsync(cancellationToken);
 				await Inner.Stream.FlushAsync(cancellationToken);
 			}
-			ChunkedBody chunks;
-
 			public override void Write(byte[] data, int offset, int count)
 			{
 				if (count == 0) return;
 				if (!Compressing) { Inner.Stream.Write(data, offset, count); return; }
-				if (chunks != null) { chunks.Decode(new ReadOnlySpan<byte>(data, offset, count), (Stream)streaming ?? buffer); return; }
-				((Stream)streaming ?? buffer).Write(data, offset, count);
+				WriteBody(new ReadOnlySpan<byte>(data, offset, count), Target);
 			}
-			public override Task WriteAsync(byte[] data, int offset, int count, CancellationToken cancellationToken) =>
-				WriteAsync(new ReadOnlyMemory<byte>(data, offset, count), cancellationToken).AsTask();
 			public override ValueTask WriteAsync(ReadOnlyMemory<byte> data, CancellationToken cancellationToken = default)
 			{
 				if (data.Length == 0) return default;
 				if (!Compressing) return Inner.Stream.WriteAsync(data, cancellationToken);
-				if (chunks != null) { chunks.Decode(data.Span, (Stream)streaming ?? buffer); return default; }
-				return ((Stream)streaming ?? buffer).WriteAsync(data, cancellationToken);
+				return WriteBodyAsync(data, Target, cancellationToken);
 			}
 		}
 
@@ -482,31 +435,13 @@ namespace System.Web.Hosting
 					compression.Count(context);
 					return Task.CompletedTask;
 				}
-				return CompressAsync(context);
+				return new Body(compression, context).RunAsync(() => next(context));
 			}
 
 			async Task CountAfterAsync(Task task, Core.HttpContext context)
 			{
 				await task;
 				compression.Count(context);
-			}
-
-			async Task CompressAsync(Core.HttpContext context)
-			{
-				var inner = context.Features.Get<Core.Features.IHttpResponseBodyFeature>();
-				var body = new Body(compression, context, inner);
-				context.Features.Set<Core.Features.IHttpResponseBodyFeature>(body);
-				try
-				{
-					await next(context);
-					await body.FlushWriterAsync();
-				}
-				finally
-				{
-					context.Features.Set(inner);
-				}
-				await body.FinishAsync();
-				if (body.CompletePending) await inner.CompleteAsync();
 			}
 		}
 	}

@@ -188,19 +188,9 @@ namespace System.Web.Hosting
 				await next();
 				return true;
 			}
-			// (the body's feature wrapped, not Response.Body set: ASP.NET Core's stream feature would flush the answer as it
-			// completes, the steps before it (compression, URL Rewrite's outbound rules) taking it for the application's flush:
-			// chunked, without its Content-Length)
-			var original = context.Features.Get<Core.Features.IHttpResponseBodyFeature>();
+			// (the body's feature wrapped, not Response.Body set: ResponseBodyWrapper)
 			using var copy = new MemoryStream();
-			var tee = new TeeFeature(original, copy);
-			context.Features.Set<Core.Features.IHttpResponseBodyFeature>(tee);
-			try
-			{
-				await next();
-				await tee.FlushWriterAsync();
-			}
-			finally { context.Features.Set(original); }
+			await new Tee(context, copy).RunAsync(next);
 			if (context.Response.StatusCode == 200 && context.Features.Get<IisStaticResponse>() == null)
 				entries[key] = new Entry
 				{
@@ -223,68 +213,28 @@ namespace System.Web.Hosting
 		}
 
 		/// <summary>The body's feature that writes to the one before it and to the copy kept.</summary>
-		sealed class TeeFeature : Core.Features.IHttpResponseBodyFeature
+		sealed class Tee : ResponseBodyWrapper
 		{
-			readonly Core.Features.IHttpResponseBodyFeature inner;
-			readonly Tee stream;
-			System.IO.Pipelines.PipeWriter writer;
+			readonly Stream copy;
 
-			public TeeFeature(Core.Features.IHttpResponseBodyFeature inner, Stream copy)
-			{
-				this.inner = inner;
-				stream = new Tee(inner.Stream, copy);
-			}
+			public Tee(Core.HttpContext context, Stream copy) : base(context) { this.copy = copy; }
 
-			public Stream Stream => stream;
-			public System.IO.Pipelines.PipeWriter Writer => writer ??= System.IO.Pipelines.PipeWriter.Create(stream, new System.IO.Pipelines.StreamPipeWriterOptions(leaveOpen: true));
-			internal Task FlushWriterAsync() => writer == null ? Task.CompletedTask : writer.FlushAsync().AsTask();
-			public void DisableBuffering() => inner.DisableBuffering();
-			public Task StartAsync(Threading.CancellationToken cancellationToken = default) => inner.StartAsync(cancellationToken);
-			public async Task SendFileAsync(string path, long offset, long? count, Threading.CancellationToken cancellationToken = default)
-			{
-				using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1, true);
-				file.Seek(offset, SeekOrigin.Begin);
-				var chunk = new byte[64 * 1024];
-				for (var left = count ?? long.MaxValue; left > 0;)
-				{
-					var read = await file.ReadAsync(chunk, 0, (int)Math.Min(chunk.Length, left), cancellationToken);
-					if (read == 0) break;
-					await stream.WriteAsync(chunk, 0, read, cancellationToken);
-					left -= read;
-				}
-			}
-			public async Task CompleteAsync()
+			public override Task StartAsync(Threading.CancellationToken cancellationToken = default) => Inner.StartAsync(cancellationToken);
+			public override Task SendFileAsync(string path, long offset, long? count, Threading.CancellationToken cancellationToken = default) =>
+				CopyFileAsync(path, offset, count, this, cancellationToken);
+			public override async Task CompleteAsync()
 			{
 				await FlushWriterAsync();
-				await inner.CompleteAsync();
+				await Inner.CompleteAsync();
 			}
-		}
 
-		// The answer written to the client and to the copy kept.
-		sealed class Tee : Stream
-		{
-			readonly Stream inner, copy;
-			public Tee(Stream inner, Stream copy) { this.inner = inner; this.copy = copy; }
-			public override bool CanRead => false;
-			public override bool CanSeek => false;
-			public override bool CanWrite => true;
-			public override long Length => throw new NotSupportedException();
-			public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
-			public override void Flush() => inner.Flush();
-			public override Task FlushAsync(Threading.CancellationToken cancellationToken) => inner.FlushAsync(cancellationToken);
-			public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
-			public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-			public override void SetLength(long value) => throw new NotSupportedException();
-			public override void Write(byte[] buffer, int offset, int count) { copy.Write(buffer, offset, count); inner.Write(buffer, offset, count); }
-			public override async Task WriteAsync(byte[] buffer, int offset, int count, Threading.CancellationToken cancellationToken)
-			{
-				copy.Write(buffer, offset, count);
-				await inner.WriteAsync(buffer, offset, count, cancellationToken);
-			}
+			public override void Flush() => Inner.Stream.Flush();
+			public override Task FlushAsync(Threading.CancellationToken cancellationToken) => Inner.Stream.FlushAsync(cancellationToken);
+			public override void Write(byte[] buffer, int offset, int count) { copy.Write(buffer, offset, count); Inner.Stream.Write(buffer, offset, count); }
 			public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, Threading.CancellationToken cancellationToken = default)
 			{
 				copy.Write(buffer.Span);
-				await inner.WriteAsync(buffer, cancellationToken);
+				await Inner.Stream.WriteAsync(buffer, cancellationToken);
 			}
 		}
 	}

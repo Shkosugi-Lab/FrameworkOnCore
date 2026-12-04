@@ -3,7 +3,6 @@
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
-using System.IO.Pipelines;
 using System.Linq;
 using System.Net;
 using System.Text;
@@ -409,58 +408,54 @@ namespace System.Web.Hosting
 		/// The response's body held until what it is is known: an answer of 400 or more IIS replaces is not sent (its body
 		/// dropped, its headers kept for the page); any other goes on as it is written.
 		/// </summary>
-		sealed class Body : Stream, Core.Features.IHttpResponseBodyFeature
+		sealed class Body : ResponseBodyWrapper
 		{
 			readonly IisHttpErrors errors;
-			readonly Core.HttpContext context;
-			internal readonly Core.Features.IHttpResponseBodyFeature Inner;
-			PipeWriter writer;
-			internal bool? Replace;
-			internal bool CompletePending;
+			readonly Core.RequestDelegate next;
+			bool? replace;
 
-			public Body(IisHttpErrors errors, Core.HttpContext context, Core.Features.IHttpResponseBodyFeature inner)
+			public Body(IisHttpErrors errors, Core.HttpContext context, Core.RequestDelegate next) : base(context)
 			{
 				this.errors = errors;
-				this.context = context;
-				Inner = inner;
+				this.next = next;
 			}
 
-			bool Decide(bool hasBody) => Replace ??= errors.Replaces(context, hasBody);
+			bool Decide(bool hasBody) => replace ??= errors.Replaces(Context, hasBody);
 
-			internal Task FlushWriterAsync() => writer == null ? Task.CompletedTask : writer.FlushAsync().AsTask();
+			/// <summary>The end: IIS's page in place of an answer it replaces (one without a body decided now), unless it was sent.</summary>
+			protected override async Task FinishAsync()
+			{
+				if (Context.Response.HasStarted)
+				{
+					CompletePending = false;   // (started: the server ends it)
+					return;
+				}
+				var replaces = replace ?? errors.Replaces(Context, false);
+				if (replaces && Context.Features.Get<IisErrorFlags>()?.Executing != true)
+					await errors.WriteErrorAsync(Context, next);
+			}
 
-			public Stream Stream => this;
-			public PipeWriter Writer => writer ??= PipeWriter.Create(this, new StreamPipeWriterOptions(leaveOpen: true));
-			public void DisableBuffering() => Inner.DisableBuffering();
-			public Task StartAsync(CancellationToken cancellationToken = default)
+			public override Task StartAsync(CancellationToken cancellationToken = default)
 			{
 				// Started without a body yet: what it is is not known (an empty error page is IIS's to fill).
-				if (Replace == null && context.Response.StatusCode >= 400) return Task.CompletedTask;
+				if (replace == null && Context.Response.StatusCode >= 400) return Task.CompletedTask;
 				return Decide(true) ? Task.CompletedTask : Inner.StartAsync(cancellationToken);
 			}
-			public Task SendFileAsync(string path, long offset, long? count, CancellationToken cancellationToken = default) =>
+			public override Task SendFileAsync(string path, long offset, long? count, CancellationToken cancellationToken = default) =>
 				Decide(true) ? Task.CompletedTask : Inner.SendFileAsync(path, offset, count, cancellationToken);
-			public Task CompleteAsync()
+			public override Task CompleteAsync()
 			{
-				if (Replace == false) return Inner.CompleteAsync();
+				if (replace == false) return Inner.CompleteAsync();
 				CompletePending = true;   // the middleware ends it, with IIS's page or as it was
 				return Task.CompletedTask;
 			}
 
-			public override bool CanRead => false;
-			public override bool CanSeek => false;
-			public override bool CanWrite => true;
-			public override long Length => throw new NotSupportedException();
-			public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
-			public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
-			public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-			public override void SetLength(long value) => throw new NotSupportedException();
 			public override void Flush()
 			{
-				if (Replace == false) Inner.Stream.Flush();
+				if (replace == false) Inner.Stream.Flush();
 			}
 			public override Task FlushAsync(CancellationToken cancellationToken) =>
-				Replace == false ? Inner.Stream.FlushAsync(cancellationToken) : Task.CompletedTask;
+				replace == false ? Inner.Stream.FlushAsync(cancellationToken) : Task.CompletedTask;
 			public override void Write(byte[] buffer, int offset, int count)
 			{
 				if (count == 0 || Decide(true)) return;
@@ -489,26 +484,7 @@ namespace System.Web.Hosting
 				this.errors = errors;
 			}
 
-			public async Task Invoke(Core.HttpContext context)
-			{
-				var inner = context.Features.Get<Core.Features.IHttpResponseBodyFeature>();
-				var body = new Body(errors, context, inner);
-				context.Features.Set<Core.Features.IHttpResponseBodyFeature>(body);
-				try
-				{
-					await next(context);
-					await body.FlushWriterAsync();
-				}
-				finally
-				{
-					context.Features.Set(inner);
-				}
-				if (context.Response.HasStarted) return;
-				var replace = body.Replace ?? errors.Replaces(context, false);
-				if (replace && context.Features.Get<IisErrorFlags>()?.Executing != true)
-					await errors.WriteErrorAsync(context, next);
-				if (body.CompletePending) await inner.CompleteAsync();
-			}
+			public Task Invoke(Core.HttpContext context) => new Body(errors, context, next).RunAsync(() => next(context));
 		}
 	}
 

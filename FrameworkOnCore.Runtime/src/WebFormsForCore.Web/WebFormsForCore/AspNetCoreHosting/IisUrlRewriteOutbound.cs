@@ -3,7 +3,6 @@
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
-using System.IO.Pipelines;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -735,34 +734,15 @@ namespace System.Web.Hosting
 					this.outbound = outbound;
 				}
 
-				public async Task Invoke(Core.HttpContext context)
-				{
-					var inner = context.Features.Get<Core.Features.IHttpResponseBodyFeature>();
-					var body = new Body(outbound, context, inner);
-					context.Features.Set<Core.Features.IHttpResponseBodyFeature>(body);
-					try
-					{
-						await next(context);
-						await body.FlushWriterAsync();
-					}
-					finally
-					{
-						context.Features.Set(inner);
-					}
-					await body.FinishAsync();
-					if (body.CompletePending) await inner.CompleteAsync();
-				}
+				public Task Invoke(Core.HttpContext context) => new Body(outbound, context).RunAsync(() => next(context));
 			}
 
 			enum Mode { Undecided, Through, Rewriting, Whole }
 
 			/// <summary>The response's body: as it is, rewritten part by part as it is flushed, or whole (rewriteBeforeCache).</summary>
-			sealed class Body : Stream, Core.Features.IHttpResponseBodyFeature
+			sealed class Body : ResponseBodyWrapper
 			{
 				readonly Outbound outbound;
-				readonly Core.HttpContext context;
-				readonly Core.Features.IHttpResponseBodyFeature inner;
-				PipeWriter writer;
 				Mode mode;
 				Scope scope;
 				List<OutRule> rules;
@@ -770,90 +750,83 @@ namespace System.Web.Hosting
 				long[] left;
 				MemoryStream buffer;
 				byte[] pending = Array.Empty<byte>();   // a tag cut by a flush, for the next part
-				ChunkedBody chunks;
 				bool flushed;
-				internal bool CompletePending;
 
-				public Body(Outbound outbound, Core.HttpContext context, Core.Features.IHttpResponseBodyFeature inner)
+				public Body(Outbound outbound, Core.HttpContext context) : base(context)
 				{
 					this.outbound = outbound;
-					this.context = context;
-					this.inner = inner;
 				}
 
 				void Decide()
 				{
 					if (mode != Mode.Undecided) return;
 					mode = Mode.Through;
-					scope = outbound.For(PathOf(context));
+					scope = outbound.For(PathOf(Context));
 					if (scope == null || scope.Rules.Count == 0 && scope.Invalid == null) return;
 					if (scope.Invalid != null) { Refuse(52); return; }
-					state = outbound.NewState(context, scope);
+					state = outbound.NewState(Context, scope);
 					if (scope.BeforeCache)
 					{
-						context.Features.Set(new HeadersDone());
+						Context.Features.Set(new HeadersDone());
 						// (the output cache's kept answer: rewritten as it was kept)
-						if (context.Features.Get<IisDecision>()?.Module == IisDecision.HttpCache) return;
+						if (Context.Features.Get<IisDecision>()?.Module == IisDecision.HttpCache) return;
 					}
-					else if (!outbound.RewriteHeaders(context, scope, dryRun: true)) { Refuse(52); return; }
+					else if (!outbound.RewriteHeaders(Context, scope, dryRun: true)) { Refuse(52); return; }
 					rules = scope.Rules.Where(r => !r.OfHeader && outbound.Passes(r, scope, state)).ToList();
 					if (scope.BeforeCache)
 					{
-						if (rules.Count > 0 && outbound.Compression?.Predict(context) is { Static: true }) { Refuse(53); return; }
+						if (rules.Count > 0 && outbound.Compression?.Predict(Context) is { Static: true }) { Refuse(53); return; }
 						mode = Mode.Whole;
 					}
 					else
 					{
 						if (rules.Count == 0) return;
-						if (outbound.Compression?.Predict(context) != null) { Refuse(52); return; }
+						if (outbound.Compression?.Predict(Context) != null) { Refuse(52); return; }
 						mode = Mode.Rewriting;
 					}
 					left = rules.Select(r => r.Occurrences).ToArray();
 					buffer = new MemoryStream();
 					// (System.Web's own chunks of a flushed page read back: what is sent is chunked by Kestrel)
-					chunks = ChunkedBody.Take(context);
+					TakeChunks();
 				}
 
 				// URL Rewrite's own error: 500.52 (IIS's page for it: IisHttpErrors), the answer's headers and body dropped.
 				void Refuse(int subStatus)
 				{
 					mode = Mode.Through;
-					var response = context.Response;
+					var response = Context.Response;
 					if (response.HasStarted) return;
 					response.Headers.Clear();
 					response.StatusCode = 500;
-					var feature = context.Features.Get<Core.Features.IHttpResponseFeature>();
+					var feature = Context.Features.Get<Core.Features.IHttpResponseFeature>();
 					if (feature != null) feature.ReasonPhrase = "URL Rewrite Module Error.";
-					IisLogStatus.Set(context, subStatus);
-					IisDecision.Set(context, IisDecision.Rewrite);
+					IisLogStatus.Set(Context, subStatus);
+					IisDecision.Set(Context, IisDecision.Rewrite);
 					// (500.53, rewriteBeforeCache's: IIS 10 sends its custom headers with it)
-					if (subStatus == 52) context.Features.Set(new IisOutboundRefused());
+					if (subStatus == 52) Context.Features.Set(new IisOutboundRefused());
 					refused = true;
 				}
 
 				bool refused;
 
-				internal Task FlushWriterAsync() => writer == null ? Task.CompletedTask : writer.FlushAsync().AsTask();
-
 				/// <summary>The end: the rest rewritten (the whole answer when it was not flushed, its length), or nothing.</summary>
-				internal async Task FinishAsync()
+				protected override async Task FinishAsync()
 				{
 					if (mode == Mode.Undecided) Decide();
 					if (refused || mode == Mode.Through) return;
-					var response = context.Response;
+					var response = Context.Response;
 					if (mode == Mode.Whole)
 					{
-						if (!outbound.RewriteHeaders(context, scope, dryRun: false)) { Refuse(52); return; }
+						if (!outbound.RewriteHeaders(Context, scope, dryRun: false)) { Refuse(52); return; }
 						var whole = outbound.RewriteBody(buffer.GetBuffer(), (int)buffer.Length, scope, rules, state, left);
 						if (whole == null) { Refuse(52); return; }
-						response.ContentLength = whole.Length;
-						if (!Core.HttpMethods.IsHead(context.Request.Method)) await inner.Stream.WriteAsync(whole, 0, whole.Length);
+						await SendWholeAsync(whole);
 						return;
 					}
 					// (a range's answer has not the whole file's IisStaticResponse: the file of the URL)
-					var file = context.Features.Get<IisStaticResponse>()?.PhysicalPath;
-					if (file == null && response.StatusCode == 206 && response.Headers.ContainsKey("Content-Range")) file = outbound.host.Physical(PathOf(context));
-					if (!flushed && file != null && File.Exists(file) && (response.StatusCode == 206 || Core.HttpMethods.IsHead(context.Request.Method)))
+					var file = Context.Features.Get<IisStaticResponse>()?.PhysicalPath;
+					if (file == null && response.StatusCode == 206 && response.Headers.ContainsKey("Content-Range")) file = outbound.host.Physical(PathOf(Context));
+					if (!flushed && file != null && File.Exists(file) && (response.StatusCode == 206 || Core.HttpMethods.IsHead(Context.Request.Method)))
 					{
 						// A static file's range, its HEAD: the whole file rewritten, then what was asked for of it.
 						byte[] content;
@@ -861,25 +834,25 @@ namespace System.Web.Hosting
 						catch (IOException) { content = Array.Empty<byte>(); }
 						var rewritten = outbound.RewriteBody(content, content.Length, scope, rules, state, left);
 						if (rewritten == null) { Refuse(52); return; }
-						if (Core.HttpMethods.IsHead(context.Request.Method)) { response.ContentLength = rewritten.Length; return; }
+						if (Core.HttpMethods.IsHead(Context.Request.Method)) { response.ContentLength = rewritten.Length; return; }
 						var range = Regex.Match(response.Headers.ContentRange.ToString(), @"^bytes (\d+)-(\d+)/");
 						if (range.Success)
 						{
 							var from = (int)Math.Min(long.Parse(range.Groups[1].Value, CultureInfo.InvariantCulture), rewritten.Length);
 							var to = (int)Math.Min(long.Parse(range.Groups[2].Value, CultureInfo.InvariantCulture), rewritten.Length - 1);
 							// (a range asked for from its end: as many of the last bytes)
-							var suffix = Regex.Match(context.Request.Headers.Range.ToString(), @"^\s*bytes\s*=\s*-(\d+)\s*$");
+							var suffix = Regex.Match(Context.Request.Headers.Range.ToString(), @"^\s*bytes\s*=\s*-(\d+)\s*$");
 							if (suffix.Success)
 							{
 								var count = (int)Math.Min(long.Parse(suffix.Groups[1].Value, CultureInfo.InvariantCulture), rewritten.Length);
 								from = rewritten.Length - count;
 								to = rewritten.Length - 1;
 							}
-							else if (Regex.IsMatch(context.Request.Headers.Range.ToString(), @"^\s*bytes\s*=\s*\d+-\s*$")) to = rewritten.Length - 1;
+							else if (Regex.IsMatch(Context.Request.Headers.Range.ToString(), @"^\s*bytes\s*=\s*\d+-\s*$")) to = rewritten.Length - 1;
 							var part = to >= from ? rewritten[from..(to + 1)] : Array.Empty<byte>();
 							response.Headers.ContentRange = "bytes " + from + "-" + to + "/" + rewritten.Length;
 							response.ContentLength = part.Length;
-							await inner.Stream.WriteAsync(part, 0, part.Length);
+							await Inner.Stream.WriteAsync(part, 0, part.Length);
 							return;
 						}
 					}
@@ -889,10 +862,10 @@ namespace System.Web.Hosting
 					if (output == null) { if (!flushed) Refuse(52); return; }
 					if (!flushed)
 					{
-						if (Core.HttpMethods.IsHead(context.Request.Method)) return;
+						if (Core.HttpMethods.IsHead(Context.Request.Method)) return;
 						response.ContentLength = output.Length;
 					}
-					if (output.Length > 0 && !Core.HttpMethods.IsHead(context.Request.Method)) await inner.Stream.WriteAsync(output, 0, output.Length);
+					if (output.Length > 0 && !Core.HttpMethods.IsHead(Context.Request.Method)) await Inner.Stream.WriteAsync(output, 0, output.Length);
 				}
 
 				static byte[] Combine(byte[] first, MemoryStream second)
@@ -910,7 +883,7 @@ namespace System.Web.Hosting
 					if (mode == Mode.Whole)
 					{
 						mode = Mode.Through;
-						if (buffer.Length > 0) await inner.Stream.WriteAsync(buffer.GetBuffer(), 0, (int)buffer.Length, cancellationToken);
+						if (buffer.Length > 0) await Inner.Stream.WriteAsync(buffer.GetBuffer(), 0, (int)buffer.Length, cancellationToken);
 						buffer = null;
 						return;
 					}
@@ -922,83 +895,48 @@ namespace System.Web.Hosting
 					if (!flushed)
 					{
 						flushed = true;
-						context.Response.ContentLength = null;
+						Context.Response.ContentLength = null;
 					}
 					var output = outbound.RewriteBody(all, length, scope, rules, state, left);
 					if (output == null) { mode = Mode.Through; output = all; pending = Array.Empty<byte>(); }
-					if (output.Length > 0) await inner.Stream.WriteAsync(output, 0, output.Length, cancellationToken);
+					if (output.Length > 0) await Inner.Stream.WriteAsync(output, 0, output.Length, cancellationToken);
 				}
 
-				public Stream Stream => this;
-				public PipeWriter Writer => writer ??= PipeWriter.Create(this, new StreamPipeWriterOptions(leaveOpen: true));
-				public void DisableBuffering() => inner.DisableBuffering();
-				public Task StartAsync(CancellationToken cancellationToken = default)
+				public override Task StartAsync(CancellationToken cancellationToken = default)
 				{
 					Decide();
-					return mode == Mode.Through ? inner.StartAsync(cancellationToken) : Task.CompletedTask;
+					return mode == Mode.Through ? Inner.StartAsync(cancellationToken) : Task.CompletedTask;
 				}
-				public async Task SendFileAsync(string path, long offset, long? count, CancellationToken cancellationToken = default)
+				public override Task SendFileAsync(string path, long offset, long? count, CancellationToken cancellationToken = default)
 				{
 					Decide();
-					if (mode == Mode.Through) { if (!refused) await inner.SendFileAsync(path, offset, count, cancellationToken); return; }
-					using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1, true);
-					file.Seek(offset, SeekOrigin.Begin);
-					if (count == null) await file.CopyToAsync(buffer, cancellationToken);
-					else
-					{
-						var chunk = new byte[64 * 1024];
-						for (var remaining = count.Value; remaining > 0;)
-						{
-							var read = await file.ReadAsync(chunk, 0, (int)Math.Min(chunk.Length, remaining), cancellationToken);
-							if (read == 0) break;
-							await buffer.WriteAsync(chunk, 0, read, cancellationToken);
-							remaining -= read;
-						}
-					}
+					if (mode != Mode.Through) return CopyFileAsync(path, offset, count, buffer, cancellationToken);
+					return refused ? Task.CompletedTask : Inner.SendFileAsync(path, offset, count, cancellationToken);
 				}
-				public Task CompleteAsync()
+				public override Task CompleteAsync()
 				{
-					if (mode == Mode.Through && !refused) return inner.CompleteAsync();
+					if (mode == Mode.Through && !refused) return Inner.CompleteAsync();
 					CompletePending = true;   // the middleware ends it
 					return Task.CompletedTask;
 				}
 
-				public override bool CanRead => false;
-				public override bool CanSeek => false;
-				public override bool CanWrite => true;
-				public override long Length => throw new NotSupportedException();
-				public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
-				public override int Read(byte[] data, int offset, int count) => throw new NotSupportedException();
-				public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-				public override void SetLength(long value) => throw new NotSupportedException();
-				public override void Flush() => FlushAsync(CancellationToken.None).GetAwaiter().GetResult();
 				public override async Task FlushAsync(CancellationToken cancellationToken)
 				{
 					if (mode == Mode.Undecided) return;   // nothing written yet: nothing to send
 					if (refused) return;
 					if (mode != Mode.Through) await FlushPartAsync(cancellationToken);
-					if (mode == Mode.Through || flushed) await inner.Stream.FlushAsync(cancellationToken);
-				}
-				// System.Web's chunks read back (chunks), the rest as it is.
-				ReadOnlyMemory<byte> Data(ReadOnlyMemory<byte> data)
-				{
-					if (chunks == null) return data;
-					var decoded = new MemoryStream();
-					chunks.Decode(data.Span, decoded);
-					return new ReadOnlyMemory<byte>(decoded.GetBuffer(), 0, (int)decoded.Length);
+					if (mode == Mode.Through || flushed) await Inner.Stream.FlushAsync(cancellationToken);
 				}
 				public override void Write(byte[] data, int offset, int count) =>
 					WriteAsync(new ReadOnlyMemory<byte>(data, offset, count)).AsTask().GetAwaiter().GetResult();
-				public override Task WriteAsync(byte[] data, int offset, int count, CancellationToken cancellationToken) =>
-					WriteAsync(new ReadOnlyMemory<byte>(data, offset, count), cancellationToken).AsTask();
 				public override ValueTask WriteAsync(ReadOnlyMemory<byte> data, CancellationToken cancellationToken = default)
 				{
 					if (data.Length == 0) return default;
 					Decide();
 					if (refused) return default;
-					if (mode == Mode.Through) return chunks == null ? inner.Stream.WriteAsync(data, cancellationToken) : inner.Stream.WriteAsync(Data(data), cancellationToken);
-					if (chunks != null) chunks.Decode(data.Span, buffer);
-					else buffer.Write(data.Span);
+					// (through: System.Web's chunks still read back once taken, after rewriteBeforeCache's flush)
+					if (mode == Mode.Through) return WriteBodyAsync(data, Inner.Stream, cancellationToken);
+					WriteBody(data.Span, buffer);
 					return default;
 				}
 			}

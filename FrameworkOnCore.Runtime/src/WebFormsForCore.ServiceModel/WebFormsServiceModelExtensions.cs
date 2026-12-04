@@ -25,9 +25,10 @@ namespace Microsoft.AspNetCore.Builder
     {
         private static readonly Regex s_svcPath = new Regex(@"\.svc(/|$)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
-        // The site's services as AddWebFormsServiceModel found them (before the services' provider is built: a factory's
-        // singleton instance is CoreWCF's when it is one of the provider's), for UseWebFormsServiceModel of the same site.
-        private static (string Root, ServicePlan Plan) s_planned;
+        // The instances the application's factories made their hosts of (ServiceHost(object, ...)), by service type:
+        // UseWebFormsServiceModel runs the factories, after the services' provider is built; what AddWebFormsServiceModel
+        // registered for those types gives them to CoreWCF (else the type made as CoreWCF makes it).
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, object> s_singletons = new System.Collections.Concurrent.ConcurrentDictionary<Type, object>();
 
         private static void Log(string message) => Console.WriteLine($"WebFormsForCore: WCF: {message}");
 
@@ -36,32 +37,19 @@ namespace Microsoft.AspNetCore.Builder
             services.AddServiceModelServices();
             services.AddServiceModelMetadata();
             services.AddServiceModelWebServices(options => { });
-            // The site (WebApplicationBuilder's environment and configuration, which it registers as they are): its services
-            // found now, their factories run, each singleton instance a factory's host was made of registered (CoreWCF takes a
-            // service of InstanceContextMode.Single from the provider, else makes it with a parameterless constructor).
-            s_planned = default;
+            // The site's services an application's factory makes, of InstanceContextMode.Single (WebApplicationBuilder's
+            // environment, which it registers as it is): each registered by what gives CoreWCF the instance the factory's host
+            // was made of (CoreWCF takes such a service from the provider, else makes it with a parameterless constructor). The
+            // factories run later (UseWebFormsServiceModel), once ASP.NET's configuration system is set, as on .NET Framework
+            // where they ran in the application: their code reads web.config's settings.
+            s_singletons.Clear();
             if (services.FirstOrDefault(d => d.ServiceType == typeof(IWebHostEnvironment))?.ImplementationInstance is IWebHostEnvironment environment &&
                 !string.IsNullOrEmpty(environment.ContentRootPath))
             {
-                // (WebApplicationBuilder registers its configuration by a factory of its own, which needs no provider)
-                var described = services.LastOrDefault(d => d.ServiceType == typeof(Microsoft.Extensions.Configuration.IConfiguration));
-                Microsoft.Extensions.Configuration.IConfiguration configuration = null;
-                try
+                foreach (Type type in ServicePlan.FactorySingletons(environment.ContentRootPath))
                 {
-                    configuration = (described?.ImplementationInstance ?? described?.ImplementationFactory?.Invoke(null)) as Microsoft.Extensions.Configuration.IConfiguration;
+                    services.AddSingleton(type, provider => s_singletons.TryGetValue(type, out object made) ? made : Activator.CreateInstance(type));
                 }
-                catch (Exception e) when (e is NullReferenceException or InvalidOperationException or ArgumentNullException)
-                {
-                }
-                ServicePlan plan = ServicePlan.Build(environment.ContentRootPath, Log, SiteAddresses(null, configuration));
-                foreach (ServicePlan.Service service in plan.Services)
-                {
-                    if (service.Host?.SingletonInstance is { } instance)
-                    {
-                        services.AddSingleton(service.Type, instance);
-                    }
-                }
-                s_planned = (environment.ContentRootPath, plan);
             }
             return services;
         }
@@ -85,10 +73,23 @@ namespace Microsoft.AspNetCore.Builder
 
         public static IApplicationBuilder UseWebFormsServiceModel(this IApplicationBuilder app, string siteRoot = null)
         {
+            string physicalPath = siteRoot;
             siteRoot ??= app.ApplicationServices.GetService<IWebHostEnvironment>()?.ContentRootPath ?? Environment.CurrentDirectory;
-            ServicePlan plan = s_planned.Plan != null && string.Equals(Path.GetFullPath(s_planned.Root), Path.GetFullPath(siteRoot), StringComparison.OrdinalIgnoreCase)
-                ? s_planned.Plan
-                : ServicePlan.Build(siteRoot, Log, SiteAddresses(app.ServerFeatures, app.ApplicationServices.GetService<Microsoft.Extensions.Configuration.IConfiguration>()));
+            // The application's factories are its code: ASP.NET's application is made first (its configuration system, which
+            // their reading of web.config's settings needs; Web Forms takes it on: UseWebForms), as on .NET Framework they ran in
+            // the application, at the service's first request. Run as the application starts, without the request's HttpContext.
+            if (ServicePlan.HasApplicationFactories(siteRoot))
+            {
+                WebFormsPipeline.Of(app).PrepareHost(physicalPath);
+            }
+            ServicePlan plan = ServicePlan.Build(siteRoot, Log, SiteAddresses(app.ServerFeatures, app.ApplicationServices.GetService<Microsoft.Extensions.Configuration.IConfiguration>()));
+            foreach (ServicePlan.Service service in plan.Services)
+            {
+                if (service.Host?.SingletonInstance is { } instance)
+                {
+                    s_singletons[service.Type] = instance;
+                }
+            }
             ServiceModelHosting.ActivationErrors = plan.ActivationErrors;
             ServiceModelHosting.Services = null;
             if (plan.NetTcp && app.ApplicationServices.GetService<NetTcpHosting>() == null)

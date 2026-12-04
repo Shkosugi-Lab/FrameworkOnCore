@@ -79,6 +79,53 @@ namespace System.ServiceModel.Activation
         {
             var config = ServiceModelSection.Load(siteRoot);
             var plan = new ServicePlan(config, log, siteAddresses);
+            foreach (var activation in Activations(siteRoot, config, log))
+            {
+                plan.Add(activation.Address, activation.Service, activation.Factory, activation.Source);
+            }
+            if (config.AspNetCompatibilityEnabled && plan.Services.Count > 0)
+            {
+                log("aspNetCompatibilityEnabled: the services' requests go through ASP.NET's pipeline (its modules, its session, HttpContext.Current in the operations)");
+            }
+            return plan;
+        }
+
+        /// <summary>A factory of the application's (not one of WCF's own): its code runs as the services are found (Build).</summary>
+        internal static bool IsApplicationFactory(string factory)
+        {
+            string name = string.IsNullOrEmpty(factory) ? null : factory.Split(',')[0].Trim();
+            return name != null && name is not ("System.ServiceModel.Activation.WebServiceHostFactory" or "System.ServiceModel.Activation.WebScriptServiceHostFactory" or "System.ServiceModel.Activation.ServiceHostFactory");
+        }
+
+        /// <summary>Whether a service of the site is made by a factory of the application's (Build runs them).</summary>
+        internal static bool HasApplicationFactories(string siteRoot) =>
+            Activations(siteRoot, ServiceModelSection.Load(siteRoot), _ => { }).Any(a => IsApplicationFactory(a.Factory));
+
+        /// <summary>
+        /// The services an application's factory makes, of InstanceContextMode.Single (ServiceBehavior): the factory's host may be
+        /// of one instance of them (ServiceHost(object, ...)), which CoreWCF takes from the services' provider. Found without
+        /// running the factories, which run later (Build), once ASP.NET's configuration system is set.
+        /// </summary>
+        internal static List<Type> FactorySingletons(string siteRoot)
+        {
+            var found = new List<Type>();
+            foreach (var activation in Activations(siteRoot, ServiceModelSection.Load(siteRoot), _ => { }))
+            {
+                if (!IsApplicationFactory(activation.Factory) || string.IsNullOrEmpty(activation.Service)) continue;
+                Type type = FindType(activation.Service);
+                if (type != null && !found.Contains(type) && IsSingle(type)) found.Add(type);
+            }
+            return found;
+        }
+
+        // ServiceBehavior(InstanceContextMode = Single), CoreWCF's or WCF's attribute (Single is 2 in both).
+        private static bool IsSingle(Type type) =>
+            type.GetCustomAttributesData().Any(a => a.AttributeType.Name == "ServiceBehaviorAttribute" &&
+                a.NamedArguments.Any(n => n.MemberName == "InstanceContextMode" && Convert.ToInt32(n.TypedValue.Value, CultureInfo.InvariantCulture) == 2));
+
+        // The site's activations: its .svc files (their ServiceHost directive) and web.config's serviceActivations.
+        private static List<(string Address, string Service, string Factory, string Source)> Activations(string siteRoot, ServiceModelSection config, Action<string> log)
+        {
             var activations = new List<(string Address, string Service, string Factory, string Source)>();
             if (Directory.Exists(siteRoot))
             {
@@ -107,16 +154,7 @@ namespace System.ServiceModel.Activation
                 string address = "/" + (relativeAddress ?? "").TrimStart('~').TrimStart('/');
                 activations.Add((address, service, factory, $"web.config serviceActivations {relativeAddress}"));
             }
-
-            foreach (var activation in activations)
-            {
-                plan.Add(activation.Address, activation.Service, activation.Factory, activation.Source);
-            }
-            if (config.AspNetCompatibilityEnabled && plan.Services.Count > 0)
-            {
-                log("aspNetCompatibilityEnabled: the services' requests go through ASP.NET's pipeline (its modules, its session, HttpContext.Current in the operations)");
-            }
-            return plan;
+            return activations;
         }
 
         private void Add(string address, string serviceName, string factory, string source)
@@ -287,7 +325,7 @@ namespace System.ServiceModel.Activation
             catch (Exception e)
             {
                 e = e is TargetInvocationException { InnerException: { } inner } ? inner : e;
-                _log($"{source}: its factory {factoryName} failed as the application started ({e.GetType().Name}: {e.Message}; on .NET Framework it ran at the service's first request): the service is served as web.config configures it");
+                _log($"{source}: its factory {factoryName} failed as the application started ({e.GetType().Name}: {e.Message}; on .NET Framework it ran at the service's first request, with the request's HttpContext.Current): the service is served as web.config configures it");
                 return null;
             }
             finally

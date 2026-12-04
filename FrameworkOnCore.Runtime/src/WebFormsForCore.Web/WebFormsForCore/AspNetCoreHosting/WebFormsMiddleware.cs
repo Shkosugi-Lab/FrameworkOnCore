@@ -37,7 +37,7 @@ namespace Microsoft.AspNetCore.Builder
 
 		private readonly Core.RequestDelegate next;
 
-		public readonly ApplicationManager ApplicationManager = new ApplicationManager();
+		public ApplicationManager ApplicationManager { get; private set; } = new ApplicationManager();
 
 		AspNetCoreHost host = null;
 		public AspNetCoreHost Host
@@ -49,15 +49,40 @@ namespace Microsoft.AspNetCore.Builder
 					//AppId = ApplicationManager.CreateApplicationId(VirtualPath, PhysicalPath);
 					//host = ApplicationManager.CreateInstanceInNewWorkerLoadContext(typeof(AspNetCoreHost), AppId, System.Web.VirtualPath.Create(VirtualPath), PhysicalPath, UseSeparateAssemblyLoadContext) as AspNetCoreHost;
 					host = CreateWorkerLoadContextWithHost(VirtualPath, PhysicalPath, typeof(AspNetCoreHost)) as AspNetCoreHost;
-					if (HandleExtensions != null) host.HandleExtensions = HandleExtensions.ToArray();
-					if (AddHandleExtensions.Any()) host.HandleExtensions = host.HandleExtensions.Concat(AddHandleExtensions).ToArray();
-					if (DefaultDocuments != null) host.DefaultDocuments = DefaultDocuments.ToArray();
-					if (AddDefaultDocuments.Any()) host.AddDefaultDocuments(AddDefaultDocuments);
-					host.HandleAllRequestsWithWebForms = HandleAllRequestsWithWebForms;
-					host.UseClassicMode = UseClassicMode;
+					ApplyOptions(host);
 				}
 				return host;
 			}
+		}
+
+		void ApplyOptions(AspNetCoreHost host)
+		{
+			if (HandleExtensions != null) host.HandleExtensions = HandleExtensions.ToArray();
+			if (AddHandleExtensions.Any()) host.HandleExtensions = host.HandleExtensions.Concat(AddHandleExtensions).ToArray();
+			if (DefaultDocuments != null) host.DefaultDocuments = DefaultDocuments.ToArray();
+			if (AddDefaultDocuments.Any()) host.AddDefaultDocuments(AddDefaultDocuments);
+			host.HandleAllRequestsWithWebForms = HandleAllRequestsWithWebForms;
+			host.UseClassicMode = UseClassicMode;
+		}
+
+		static string DefaultPhysicalPath()
+		{
+			var path = System.Web.Hosting.AppBinDirectory.PhysicalPath;
+			if (path.EndsWith(Path.DirectorySeparatorChar.ToString())) path = path.Substring(0, path.Length - 1);
+			// In a worker (WebFormsProcess), bin is a copy: the application's root is given.
+			return WebFormsProcess.AppPath ?? Path.GetDirectoryName(path);
+		}
+
+		/// <summary>
+		/// The application made before its middleware (WebFormsPipeline.PrepareHost: what runs in front of Web Forms runs the
+		/// application's code as it starts, a WCF service's factory, which reads web.config's settings through ASP.NET's
+		/// configuration system), at the application's root or the one given.
+		/// </summary>
+		internal WebFormsMiddleware(string physicalPath)
+		{
+			PhysicalPath = physicalPath ?? DefaultPhysicalPath();
+			VirtualPath = "/";
+			_ = Host;
 		}
 
 		private object CreateWorkerLoadContextWithHost(string virtualPath, string physicalPath, Type hostType)
@@ -92,7 +117,7 @@ namespace Microsoft.AspNetCore.Builder
 		}
 
 		public WebFormsMiddleware(Core.RequestDelegate next, Action<WebFormsOptions> optionsBuilder, WebFormsPipeline pipeline)
-			: this(next, optionsBuilder)
+			: this(next, optionsBuilder, pipeline.Prepared)
 		{
 			pipeline.Middleware = this;
 			if (pipeline.HandleExtensions.Count > 0)
@@ -100,16 +125,34 @@ namespace Microsoft.AspNetCore.Builder
 		}
 
 		public WebFormsMiddleware(Core.RequestDelegate next, Action<WebFormsOptions> optionsBuilder)
+			: this(next, optionsBuilder, (WebFormsMiddleware)null)
+		{
+		}
+
+		WebFormsMiddleware(Core.RequestDelegate next, Action<WebFormsOptions> optionsBuilder, WebFormsMiddleware prepared)
 		{
 			this.next = next;
-			var path = System.Web.Hosting.AppBinDirectory.PhysicalPath;
-			if (path.EndsWith(Path.DirectorySeparatorChar.ToString())) path = path.Substring(0, path.Length - 1);
-			// In a worker (WebFormsProcess), bin is a copy: the application's root is given.
-			PhysicalPath = WebFormsProcess.AppPath ?? Path.GetDirectoryName(path);
-			//PhysicalPath = Path.GetDirectoryName(Path.GetDirectoryName(new Uri(Assembly.GetEntryAssembly().CodeBase).AbsolutePath));
+			PhysicalPath = DefaultPhysicalPath();
 			VirtualPath = "/";
 
 			optionsBuilder?.Invoke(new WebFormsOptions(this));
+
+			// The application made already (PrepareHost), at the same paths: this middleware's.
+			if (prepared?.host != null)
+			{
+				if (string.Equals(prepared.VirtualPath, VirtualPath, StringComparison.OrdinalIgnoreCase) &&
+					string.Equals(Path.GetFullPath(prepared.PhysicalPath).TrimEnd(Path.DirectorySeparatorChar), Path.GetFullPath(PhysicalPath).TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase))
+				{
+					ApplicationManager = prepared.ApplicationManager;
+					AppId = prepared.AppId;
+					host = prepared.host;
+					ApplyOptions(host);
+				}
+				else
+				{
+					Console.WriteLine($"WebFormsForCore: the application made for what runs in front of Web Forms is at {prepared.PhysicalPath}, Web Forms' at {PhysicalPath}: Web Forms' made apart");
+				}
+			}
 
 			Host.Configure(VirtualPath, PhysicalPath);
 		}
@@ -463,6 +506,22 @@ namespace Microsoft.AspNetCore.Builder
 			if (Middleware?.Host is { } host)
 				host.HandleExtensions = host.HandleExtensions.Concat(extensions).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
 			return this;
+		}
+
+		/// <summary>The application made before Web Forms' middleware (PrepareHost), which the middleware takes on.</summary>
+		internal WebFormsMiddleware Prepared { get; private set; }
+
+		/// <summary>
+		/// Makes the application now (its hosting environment, ASP.NET's configuration system), for what runs the application's
+		/// code before Web Forms' middleware is made (a WCF service's factory, which reads web.config's settings); the
+		/// middleware takes it on. The application's root unless given (UseWebForms' PhysicalPath option is to be the same).
+		/// </summary>
+		public void PrepareHost(string physicalPath = null)
+		{
+			if (Prepared != null || Middleware != null) return;
+			AssemblyLoaderNetCore.Init();
+			System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
+			Prepared = new WebFormsMiddleware(physicalPath);
 		}
 
 		public static WebFormsPipeline Of(IApplicationBuilder builder)

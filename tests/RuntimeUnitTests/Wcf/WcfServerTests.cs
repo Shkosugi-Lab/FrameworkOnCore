@@ -166,15 +166,14 @@ public class WcfCompatibilityTests : IClassFixture<CompatibilitySite>
         Assert.Contains("service constructed", log);
     }
 
-    [Fact] // a factory that reads System.Configuration as the application starts (mojoPortal's), before ASP.NET's configuration system is set
-    public void A_factory_reading_settings_as_the_application_starts_leaves_ASP_NET_its_configuration()
+    [Fact] // a factory that reads web.config's settings (mojoPortal's): it runs once ASP.NET's configuration system is set, as on .NET Framework where it ran in the application
+    public void A_factory_reads_web_config_settings()
     {
-        // (the site started: ASP.NET's configuration system set after the one the factory's reading made, as on .NET
-        // Framework where it was set first; the factory's failure said, its service served as web.config configures it)
-        Assert.Contains("Settings.svc: its factory FrameworkOnCore.Runtime.Tests.Wcf.SettingsFactory failed as the application started", site.Output);
+        Assert.DoesNotContain("SettingsFactory failed", site.Output);
         var answer = WcfRequests.SoapProbe(site, "/Settings.svc");
         Assert.True(answer.Status == 200, answer + "\n" + site.Output);
-        // (the application's code reads web.config's settings)
+        Assert.Contains("SettingsFactory where=web.config", answer["factory.log"]);
+        // (and the application's code after it)
         Assert.Equal("web.config", answer["setting"]);
     }
 

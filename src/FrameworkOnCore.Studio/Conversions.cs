@@ -45,7 +45,7 @@ public sealed class Conversions(AnalysisStore store, string runtime)
     static readonly JsonSerializerOptions json = new(AnalysisResult.Json);
     readonly ConcurrentDictionary<string, ConversionEntry> entries = new(StringComparer.Ordinal);
     readonly ConcurrentDictionary<string, StudioLog> logs = new(StringComparer.Ordinal);
-    readonly ConcurrentDictionary<string, CancellationTokenSource> running = new(StringComparer.Ordinal);
+    readonly BackgroundJobs jobs = new();
 
     string Folder(string id) => Path.Combine(store.Folder(id), "conversion");
     string EntryFile(string id) => Path.Combine(Folder(id), "conversion.json");
@@ -97,27 +97,26 @@ public sealed class Conversions(AnalysisStore store, string runtime)
     public ConversionEntry Start(string id)
     {
         if (store.Get(id) is not { State: "done" } analysis) throw new InvalidOperationException("the analysis is not done");
-        if (running.ContainsKey(id)) throw new InvalidOperationException("a conversion is running");
+        const string busy = "a conversion is running";
+        if (jobs.IsRunning(id)) throw new InvalidOperationException(busy);
         // The steps after ① need its build to have succeeded; their original build runs that build's MSBuild.
         if (store.LastOriginalBuild(id) == null)
             throw new InvalidOperationException(Lang.T("先にステップ 1 で元のアプリをビルドしてください(ビルドが通ると、ステップ 2 以降に進めます)", "Build the original application in step 1 first (the steps after it need its build to succeed)"));
         var steps = store.OriginalSteps(id).ToList();
         var entry = new ConversionEntry { State = "queued", Started = DateTimeOffset.UtcNow, BuildOriginal = true, OriginalSteps = steps.Count > 0 ? steps : null };
-        var cancel = new CancellationTokenSource();
-        running[id] = cancel;
         Directory.CreateDirectory(Folder(id));
         Save(id, entry);
         var log = logs[id] = new StudioLog();
-        _ = Task.Run(async () =>
+        jobs.Start(id, async cancel =>
         {
             var gate = false;
             try
             {
-                await store.Heavy.WaitAsync(cancel.Token);
+                await store.Heavy.WaitAsync(cancel);
                 gate = true;
                 Save(id, entry = entry with { State = "running" });
                 foreach (var old in Directory.GetFiles(Folder(id), "*.zip")) File.Delete(old);
-                var exit = await RunConverter(analysis, id, steps, log, cancel.Token);
+                var exit = await RunConverter(analysis, id, steps, log, cancel);
                 var sections = Sections(Report(id));
                 if (exit != 0)
                 {
@@ -131,7 +130,7 @@ public sealed class Conversions(AnalysisStore store, string runtime)
                 {
                     log.Enqueue($"zipping the output for {kind} (without obj)");
                     var name = $"{ZipFolder(analysis.Name)}-dotnet10-{kind}.zip";
-                    var size = ZipOutput(Output(id), Path.Combine(Folder(id), name), analysis.Name, kind, cancel.Token);
+                    var size = ZipOutput(Output(id), Path.Combine(Folder(id), name), analysis.Name, kind, cancel);
                     log.Enqueue($"  -> {name} ({size / 1024 / 1024} MB)");
                     zips[kind] = new ZipEntry(name, size);
                 }
@@ -151,26 +150,19 @@ public sealed class Conversions(AnalysisStore store, string runtime)
             finally
             {
                 if (Directory.Exists(Folder(id))) File.WriteAllLines(Path.Combine(Folder(id), "log.txt"), log);
-                running.TryRemove(id, out _);
                 if (gate) store.Heavy.Release();
             }
-        });
+        }, busy);
         return entry;
     }
 
     /// <summary>Stops the conversion running or waiting (its process and the builds it started).</summary>
-    public bool Cancel(string id)
-    {
-        if (!running.TryGetValue(id, out var cancel)) return false;
-        cancel.Cancel();
-        return true;
-    }
+    public bool Cancel(string id) => jobs.Cancel(id);
 
     /// <summary>Stops the conversion and waits for it to end (the analysis is deleted: its folder goes).</summary>
     public void Forget(string id)
     {
-        Cancel(id);
-        for (var i = 0; i < 100 && running.ContainsKey(id); i++) Thread.Sleep(100);
+        jobs.CancelAndWait(id);
         entries.TryRemove(id, out _);
         logs.TryRemove(id, out _);
     }
@@ -209,11 +201,7 @@ public sealed class Conversions(AnalysisStore store, string runtime)
     async Task<int> RunConverter(AnalysisEntry analysis, string id, IReadOnlyList<string> steps, StudioLog log, CancellationToken cancel)
     {
         var converter = Path.Combine(AppContext.BaseDirectory, "FrameworkOnCore.Converter.dll");
-        var start = new ProcessStartInfo("dotnet")
-        {
-            UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true,
-            WorkingDirectory = Folder(id),
-        };
+        var start = new ProcessStartInfo("dotnet") { WorkingDirectory = Folder(id) };
         foreach (var argument in new[]
                  {
                      converter, analysis.Project, "--root", analysis.Root, "--configuration", analysis.Configuration,
@@ -222,7 +210,7 @@ public sealed class Conversions(AnalysisStore store, string runtime)
             start.ArgumentList.Add(argument);
         foreach (var argument in MSBuildArguments(store.LastOriginalBuild(id)?.MSBuild)) start.ArgumentList.Add(argument);
         foreach (var argument in StepArguments(steps)) start.ArgumentList.Add(argument);
-        log.Enqueue("> dotnet " + string.Join(' ', start.ArgumentList.Select(a => a.Contains(' ') ? $"\"{a}\"" : a)));
+        log.Enqueue(ChildProcess.Describe(start));
 
         // The builds write to their logs, not to the converter's output (the original's: its tools'; the conversion's:
         // MSBuild's, each project as it is built): their lines while they run.
@@ -230,24 +218,13 @@ public sealed class Conversions(AnalysisStore store, string runtime)
         foreach (var file in buildLogs) File.Delete(file);
         using var following = new CancellationTokenSource();
         var tails = buildLogs.Select(file => LogTail.Follow(file, line => log.Enqueue("  " + line), following.Token)).ToList();
-        using var process = new Process { StartInfo = start };
-        process.Start();
-        Runs.EndWithStudio(process);  // the converter and the builds it starts end with Studio
-        var reading = ProcessOutput.ReadLines(process, line => log.Enqueue(line));
-        try { await process.WaitForExitAsync(cancel); }
-        catch (OperationCanceledException)
-        {
-            try { process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
-            await process.WaitForExitAsync();
-            throw;
-        }
+        // The converter and the builds it starts end with Studio, and with the conversion when it is cancelled.
+        try { return await ChildProcess.RunAsync(start, log.Enqueue, cancel); }
         finally
         {
             following.Cancel();
             await Task.WhenAll(tails);
-            await reading;
         }
-        return process.ExitCode;
     }
 
 

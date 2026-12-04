@@ -36,7 +36,7 @@ public sealed class Containers(AnalysisStore store, Conversions conversions)
     static readonly JsonSerializerOptions json = new(AnalysisResult.Json);
     readonly ConcurrentDictionary<string, ContainerEntry> entries = new(StringComparer.Ordinal);
     readonly ConcurrentDictionary<string, StudioLog> logs = new(StringComparer.Ordinal);
-    readonly ConcurrentDictionary<string, CancellationTokenSource> working = new(StringComparer.Ordinal);
+    readonly BackgroundJobs jobs = new();
 
     string Folder(string id) => Path.Combine(store.Folder(id), "container");
     string EntryFile(string id) => Path.Combine(Folder(id), "container.json");
@@ -52,14 +52,14 @@ public sealed class Containers(AnalysisStore store, Conversions conversions)
             entries[id] = entry;
             // One that was being built or started when Studio stopped did not finish (it stayed "building" for good):
             // failed, as an analysis or a conversion then is; its container, if there is one, removed.
-            if (entry.State is "building" or "starting" && !working.ContainsKey(id))
+            if (entry.State is "building" or "starting" && !jobs.IsRunning(id))
             {
                 Docker($"rm -f {entry.Name}");
                 Save(id, entry = entry with { State = "failed", Error = Lang.T("Studio が止まったため、起動は終わりませんでした", "Studio stopped while it started") });
             }
         }
         // Running as far as Studio knows: the container may have stopped (or Docker, or the machine) since.
-        if (entry.State == "running" && !working.ContainsKey(id) && Docker($"inspect -f {{{{.State.Running}}}} {entry.Name}").Output.Trim() != "true")
+        if (entry.State == "running" && !jobs.IsRunning(id) && Docker($"inspect -f {{{{.State.Running}}}} {entry.Name}").Output.Trim() != "true")
             Save(id, entry = entry with { State = "stopped", Error = Lang.T("Linux の環境(コンテナ)が止まっています", "The container has stopped") });
         return entry;
     }
@@ -117,7 +117,7 @@ public sealed class Containers(AnalysisStore store, Conversions conversions)
     static ProcessStartInfo DockerStart()
     {
         var command = DockerCommand();
-        var start = new ProcessStartInfo(command) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+        var start = new ProcessStartInfo(command);
         if (Path.IsPathRooted(command))
             start.Environment["PATH"] = Path.GetDirectoryName(command) + Path.PathSeparator + System.Environment.GetEnvironmentVariable("PATH");
         return start;
@@ -134,7 +134,8 @@ public sealed class Containers(AnalysisStore store, Conversions conversions)
     {
         if (store.Get(id) is not { } analysis) throw new InvalidOperationException("no such analysis");
         if (conversions.Get(id) is not { State: "done" }) throw new InvalidOperationException("the conversion is not built");
-        if (working.ContainsKey(id)) throw new InvalidOperationException("the container is being started");
+        const string busy = "the container is being started";
+        if (jobs.IsRunning(id)) throw new InvalidOperationException(busy);
         var slug = Regex.Replace(analysis.Name.ToLowerInvariant(), @"[^a-z0-9]+", "-").Trim('-');
         var entry = new ContainerEntry
         {
@@ -145,11 +146,9 @@ public sealed class Containers(AnalysisStore store, Conversions conversions)
         RunEnvironment.Check(environment ?? (File.Exists(EnvironmentFile(id)) ? File.ReadAllText(EnvironmentFile(id)) : null));
         Directory.CreateDirectory(Folder(id));
         if (environment != null) File.WriteAllText(EnvironmentFile(id), environment);
-        var cancel = new CancellationTokenSource();
-        working[id] = cancel;
         Save(id, entry);
         var log = logs[id] = new StudioLog();
-        _ = Task.Run(async () =>
+        jobs.Start(id, async cancel =>
         {
             var envFile = Path.Combine(Folder(id), "run.env");
             try
@@ -160,11 +159,11 @@ public sealed class Containers(AnalysisStore store, Conversions conversions)
                 foreach (var (other, before) in entries.Where(e => e.Key != id && e.Value.State is "running" or "starting"))
                     Save(other, before with { State = "stopped", Error = Lang.T("ほかのアプリを起動したので止めました", "Stopped: another application was started") });
 
-                await store.Heavy.WaitAsync(cancel.Token);
+                await store.Heavy.WaitAsync(cancel);
                 try
                 {
                     log.Enqueue($"> docker build -t {entry.Image} .");
-                    var build = await Run(["build", "-t", entry.Image, conversions.Output(id)], log, cancel.Token);
+                    var build = await Run(["build", "-t", entry.Image, conversions.Output(id)], log, cancel);
                     if (build != 0) throw new InvalidOperationException(Lang.T($"Linux の環境の準備に失敗しました(docker build、終了コード {build}。詳しくは記録にあります)", $"Preparing the Linux environment failed (docker build, exit code {build}; the log has the details)"));
                 }
                 finally { store.Heavy.Release(); }
@@ -173,7 +172,7 @@ public sealed class Containers(AnalysisStore store, Conversions conversions)
                 File.WriteAllLines(envFile, Variables(environment ?? (File.Exists(EnvironmentFile(id)) ? File.ReadAllText(EnvironmentFile(id)) : "")));
                 Save(id, entry = entry with { State = "starting", Port = port, Url = $"http://localhost:{port}/" });
                 log.Enqueue($"> docker run -d --name {entry.Name} -p 127.0.0.1:{port}:8080 --env-file run.env {entry.Image}");
-                var run = await Run(["run", "-d", "--name", entry.Name, "--label", $"{Label}={id}", "-p", $"127.0.0.1:{port}:8080", "--env-file", envFile, entry.Image], log, cancel.Token);
+                var run = await Run(["run", "-d", "--name", entry.Name, "--label", $"{Label}={id}", "-p", $"127.0.0.1:{port}:8080", "--env-file", envFile, entry.Image], log, cancel);
                 File.Delete(envFile);
                 if (run != 0) throw new InvalidOperationException(Lang.T($"Linux の環境を起動できませんでした(docker run、終了コード {run}。詳しくは記録にあります)", $"The Linux environment could not start (docker run, exit code {run}; the log has the details)"));
 
@@ -186,7 +185,7 @@ public sealed class Containers(AnalysisStore store, Conversions conversions)
                 DateTime? restarting = null;
                 while (true)
                 {
-                    cancel.Token.ThrowIfCancellationRequested();
+                    cancel.ThrowIfCancellationRequested();
                     if (Docker($"inspect -f {{{{.State.Running}}}} {entry.Name}").Output.Trim() != "true")
                     {
                         following.WaitForExit(5000);  // its last lines: it ends with the container
@@ -194,12 +193,12 @@ public sealed class Containers(AnalysisStore store, Conversions conversions)
                     }
                     try
                     {
-                        using var response = await http.GetAsync(entry.Url, cancel.Token);
+                        using var response = await http.GetAsync(entry.Url, cancel);
                         log.Enqueue($"{entry.Url} -> {(int)response.StatusCode}");
                         // The application restarting (start.sh starts it again): asked again, as the native run does.
                         if (Runs.RestartingAnswer(response, ref restarting) is { } again)
                         {
-                            await Task.Delay(again, cancel.Token);
+                            await Task.Delay(again, cancel);
                             continue;
                         }
                         Save(id, entry with { State = "running", FirstStatus = (int)response.StatusCode });
@@ -208,7 +207,7 @@ public sealed class Containers(AnalysisStore store, Conversions conversions)
                     catch (HttpRequestException) { }
                     catch (TaskCanceledException) when (!cancel.IsCancellationRequested) { }
                     if (DateTime.UtcNow > until) throw new InvalidOperationException(Lang.T("10 分待っても画面が表示されません。データベースの接続先が正しいか確かめてください(詳しくは記録にあります)", "No page after 10 minutes. Check the database's connection settings (the log has the details)"));
-                    await Task.Delay(2000, cancel.Token);
+                    await Task.Delay(2000, cancel);
                 }
             }
             catch (OperationCanceledException)
@@ -227,16 +226,15 @@ public sealed class Containers(AnalysisStore store, Conversions conversions)
             finally
             {
                 if (File.Exists(envFile)) File.Delete(envFile);
-                working.TryRemove(id, out _);
             }
-        });
+        }, busy);
         return entry;
     }
 
     /// <summary>Stops and removes the container (the image stays, for the next start).</summary>
     public bool Stop(string id)
     {
-        if (working.TryGetValue(id, out var cancel)) { cancel.Cancel(); return true; }
+        if (jobs.Cancel(id)) return true;
         if (Get(id) is not { } entry) return false;
         Docker($"rm -f {entry.Name}");
         Save(id, entry with { State = "stopped", Error = null });
@@ -249,7 +247,7 @@ public sealed class Containers(AnalysisStore store, Conversions conversions)
     /// <summary>The analysis is deleted: its container and its image go.</summary>
     public void Forget(string id)
     {
-        if (working.TryGetValue(id, out var cancel)) cancel.Cancel();
+        jobs.Cancel(id);
         if (Get(id) is { } entry)
         {
             Docker($"rm -f {entry.Name}");
@@ -265,18 +263,7 @@ public sealed class Containers(AnalysisStore store, Conversions conversions)
     {
         var start = DockerStart();
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
-        using var process = new Process { StartInfo = start };
-        process.Start();
-        Runs.EndWithStudio(process);
-        var reading = ProcessOutput.ReadLines(process, line => log.Enqueue(line));
-        try { await process.WaitForExitAsync(cancel); }
-        catch (OperationCanceledException)
-        {
-            try { process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
-            throw;
-        }
-        await reading;
-        return process.ExitCode;
+        return await ChildProcess.RunAsync(start, log.Enqueue, cancel);
     }
 
     // "docker logs -f": the container's output to the log, until it is disposed of (killed) or the container ends.
@@ -284,10 +271,7 @@ public sealed class Containers(AnalysisStore store, Conversions conversions)
     {
         var start = DockerStart();
         foreach (var argument in new[] { "logs", "-f", name }) start.ArgumentList.Add(argument);
-        var process = new Process { StartInfo = start };
-        process.Start();
-        Runs.EndWithStudio(process);
-        var reading = ProcessOutput.ReadLines(process, line => log.Enqueue("  " + line));
+        var process = ChildProcess.Start(start, line => log.Enqueue("  " + line), out var reading);
         return new FollowingLog(process, reading);
     }
 
@@ -310,10 +294,8 @@ public sealed class Containers(AnalysisStore store, Conversions conversions)
         {
             var start = DockerStart();
             start.Arguments = arguments;
-            using var process = Process.Start(start)!;
-            var (output, error) = ProcessOutput.ReadAll(process);
-            process.WaitForExit();
-            return (process.ExitCode, output + error);
+            var (exit, output, error) = ChildProcess.Capture(start);
+            return (exit, output + error);
         }
         catch (System.ComponentModel.Win32Exception) { return (-1, Lang.T("Docker が見つかりません(Docker Desktop のインストールが必要です)", "Docker was not found (install Docker Desktop)")); }
     }

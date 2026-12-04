@@ -101,7 +101,7 @@ public abstract class Runs
 {
     protected readonly ConcurrentDictionary<string, RunEntry> entries = new(StringComparer.Ordinal);
     protected readonly ConcurrentDictionary<string, StudioLog> logs = new(StringComparer.Ordinal);
-    protected readonly ConcurrentDictionary<string, CancellationTokenSource> working = new(StringComparer.Ordinal);
+    protected readonly BackgroundJobs jobs = new();
 
     public RunEntry? Get(string id) => entries.TryGetValue(id, out var entry) ? entry : null;
 
@@ -110,7 +110,7 @@ public abstract class Runs
     /// <summary>Stops the site (and what starts it), if it runs or starts.</summary>
     public bool Stop(string id)
     {
-        if (working.TryGetValue(id, out var cancel)) { cancel.Cancel(); return true; }
+        if (jobs.Cancel(id)) return true;
         if (Get(id) is not { } entry) return false;
         Release(id, entry);
         entries[id] = entry with { State = "stopped", Error = null };
@@ -121,14 +121,14 @@ public abstract class Runs
     public void StopAll()
     {
         foreach (var id in entries.Keys.ToList()) Stop(id);
-        for (var i = 0; i < 100 && !working.IsEmpty; i++) Thread.Sleep(100);
+        jobs.WaitAll();
     }
 
     /// <summary>The analysis is deleted.</summary>
     public void Forget(string id)
     {
         Stop(id);
-        for (var i = 0; i < 100 && working.ContainsKey(id); i++) Thread.Sleep(100);
+        jobs.CancelAndWait(id);
         entries.TryRemove(id, out _);
         logs.TryRemove(id, out _);
     }
@@ -139,15 +139,14 @@ public abstract class Runs
     // The work in the background: stopped when cancelled (what it started released), failed with its message.
     protected RunEntry Begin(string id, RunEntry entry, Func<StudioLog, CancellationToken, Task> work)
     {
-        if (working.ContainsKey(id)) throw new InvalidOperationException(Lang.T("起動の途中です。少し待ってください", "It is starting; wait a moment"));
+        var busy = Lang.T("起動の途中です。少し待ってください", "It is starting; wait a moment");
+        if (jobs.IsRunning(id)) throw new InvalidOperationException(busy);
         if (Get(id) is { State: "running" } before) Release(id, before);
-        var cancel = new CancellationTokenSource();
-        working[id] = cancel;
         entries[id] = entry;
         var log = logs[id] = new StudioLog();
-        _ = Task.Run(async () =>
+        jobs.Start(id, async cancel =>
         {
-            try { await work(log, cancel.Token); }
+            try { await work(log, cancel); }
             catch (OperationCanceledException)
             {
                 Release(id, entries[id]);
@@ -159,8 +158,7 @@ public abstract class Runs
                 Release(id, entries[id]);
                 entries[id] = entries[id] with { State = "failed", Error = e.Message };
             }
-            finally { working.TryRemove(id, out _); }
-        });
+        }, busy);
         return entry;
     }
 
@@ -239,90 +237,12 @@ public abstract class Runs
         throw new InvalidOperationException(Lang.T($"{first}〜{first + 99} に空いているポートがありません", $"No free port in {first}-{first + 99}"));
     }
 
-    /// <summary>A process whose output and errors go to the log.</summary>
-    protected static Process StartLogged(ProcessStartInfo start, StudioLog log) => StartLogged(start, log, out _);
-
-    /// <summary>A process whose output and errors go to the log; <paramref name="reading"/> ends when they have.</summary>
-    protected static Process StartLogged(ProcessStartInfo start, StudioLog log, out Task reading)
+    /// <summary>A process whose output and errors go to the log, the command first; it ends with Studio.</summary>
+    protected static Process StartLogged(ProcessStartInfo start, StudioLog log)
     {
-        start.UseShellExecute = false;
-        start.RedirectStandardOutput = true;
-        start.RedirectStandardError = true;
-        log.Enqueue("> " + Path.GetFileName(start.FileName) + " " + string.Join(' ', start.ArgumentList.Select(a => a.Contains(' ') ? $"\"{a}\"" : a)) + start.Arguments);
-        var process = new Process { StartInfo = start };
-        process.Start();
-        reading = ProcessOutput.ReadLines(process, line => log.Enqueue(line));
-        return process;
+        log.Enqueue(ChildProcess.Describe(start));
+        return ChildProcess.Start(start, log.Enqueue, out _);
     }
-
-    /// <summary>
-    /// The process ends with Studio, however Studio ends (killed too: its stopping is not run then): on Windows it is put
-    /// in a job that kills what is in it when Studio's handle closes (the processes it starts then, the worker of a
-    /// converted application, are in it too).
-    /// </summary>
-    internal static void EndWithStudio(Process process)
-    {
-        if (!OperatingSystem.IsWindows()) return;
-        try { Job.Value?.Add(process); }
-        catch (InvalidOperationException) { }  // ended already
-    }
-
-    static readonly Lazy<KillOnCloseJob?> Job = new(KillOnCloseJob.Create);
-
-    sealed class KillOnCloseJob(IntPtr handle)
-    {
-        public static KillOnCloseJob? Create()
-        {
-            var job = CreateJobObject(IntPtr.Zero, null);
-            if (job == IntPtr.Zero) return null;
-            var limits = new JOBOBJECT_EXTENDED_LIMIT_INFORMATION { BasicLimitInformation = { LimitFlags = 0x2000 } };  // KILL_ON_JOB_CLOSE
-            var size = System.Runtime.InteropServices.Marshal.SizeOf(limits);
-            var memory = System.Runtime.InteropServices.Marshal.AllocHGlobal(size);
-            try
-            {
-                System.Runtime.InteropServices.Marshal.StructureToPtr(limits, memory, false);
-                return SetInformationJobObject(job, 9, memory, (uint)size) ? new KillOnCloseJob(job) : null;  // ExtendedLimitInformation
-            }
-            finally { System.Runtime.InteropServices.Marshal.FreeHGlobal(memory); }
-        }
-
-        public void Add(Process process) => AssignProcessToJobObject(handle, process.Handle);
-
-        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
-        struct JOBOBJECT_BASIC_LIMIT_INFORMATION
-        {
-            public long PerProcessUserTimeLimit, PerJobUserTimeLimit;
-            public uint LimitFlags;
-            public UIntPtr MinimumWorkingSetSize, MaximumWorkingSetSize;
-            public uint ActiveProcessLimit;
-            public UIntPtr Affinity;
-            public uint PriorityClass, SchedulingClass;
-        }
-
-        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
-        struct JOBOBJECT_EXTENDED_LIMIT_INFORMATION
-        {
-            public JOBOBJECT_BASIC_LIMIT_INFORMATION BasicLimitInformation;
-            public ulong ReadOperationCount, WriteOperationCount, OtherOperationCount, ReadTransferCount, WriteTransferCount, OtherTransferCount;
-            public UIntPtr ProcessMemoryLimit, JobMemoryLimit, PeakProcessMemoryUsed, PeakJobMemoryUsed;
-        }
-
-        [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
-        static extern IntPtr CreateJobObject(IntPtr attributes, string? name);
-
-        [System.Runtime.InteropServices.DllImport("kernel32.dll")]
-        static extern bool SetInformationJobObject(IntPtr job, int infoClass, IntPtr info, uint length);
-
-        [System.Runtime.InteropServices.DllImport("kernel32.dll")]
-        static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
-    }
-
-    protected static void Kill(Process? process)
-    {
-        try { if (process is { HasExited: false }) process.Kill(entireProcessTree: true); }
-        catch (InvalidOperationException) { }
-    }
-
 
     protected static string Slug(string id) => Regex.Replace(id, "[^A-Za-z0-9]", "")[^8..].ToLowerInvariant();
 }
@@ -413,7 +333,6 @@ public sealed class Originals(AnalysisStore store) : Runs
                 foreach (var argument in new[] { $"/path:{site}", $"/port:{port}", "/clr:v4.0", "/systray:false" }) start.ArgumentList.Add(argument);
                 foreach (var (name, value) in others) start.Environment[name] = value;
                 var process = processes[id] = StartLogged(start, log);
-                EndWithStudio(process);
                 alive = () => !process.HasExited;
             }
             else
@@ -541,23 +460,16 @@ public sealed class Originals(AnalysisStore store) : Runs
             File.Delete(buildLog);
             using var following = new CancellationTokenSource();
             var tail = LogTail.Follow(buildLog, line => log.Enqueue("  " + line), following.Token);
-            using var process = StartLogged(start, log, out var reading);
-            EndWithStudio(process);
-            try { await process.WaitForExitAsync(cancel); }
-            catch (OperationCanceledException)
-            {
-                Kill(process);
-                await process.WaitForExitAsync();
-                throw;
-            }
+            log.Enqueue(ChildProcess.Describe(start));
+            int exit;
+            try { exit = await ChildProcess.RunAsync(start, log.Enqueue, cancel); }  // to its last lines: the site's
             finally
             {
                 following.Cancel();
                 await tail;
-                await reading;  // its last lines: the site's
             }
             var site = log.Texts.Reverse().Select(l => Regex.Match(l, "^site: (.+)$")).FirstOrDefault(m => m.Success)?.Groups[1].Value;
-            if (process.ExitCode != 0 || site == null)
+            if (exit != 0 || site == null)
                 throw new InvalidOperationException(Lang.T($"元のアプリを組み立てられませんでした(詳しくは記録と {buildLog} にあります)", $"The original application could not be built (the log and {buildLog} have the details)"));
             File.WriteAllText(SiteFile(id), site);
             // The build that succeeded last, and its MSBuild: the steps after ① need it, and take that MSBuild.
@@ -569,7 +481,7 @@ public sealed class Originals(AnalysisStore store) : Runs
 
     protected override void Release(string id, RunEntry entry)
     {
-        if (processes.TryRemove(id, out var process)) Kill(process);
+        if (processes.TryRemove(id, out var process)) ChildProcess.Kill(process);
         if (entry.Host == "iis")
         {
             AppCmdRun($"delete site {Pool(id)}", null, quiet: true);
@@ -600,12 +512,10 @@ public sealed class Originals(AnalysisStore store) : Runs
     static int Run(string file, string arguments, StudioLog? log, bool quiet)
     {
         log?.Enqueue($"> {Path.GetFileName(file)} {arguments}");
-        using var process = Process.Start(new ProcessStartInfo(file, arguments) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true })!;
-        var (output, error) = ProcessOutput.ReadAll(process);
-        process.WaitForExit();
-        if (!quiet || process.ExitCode != 0)
+        var (exit, output, error) = ChildProcess.Capture(new ProcessStartInfo(file, arguments));
+        if (!quiet || exit != 0)
             foreach (var line in (output + error).Split('\n').Select(l => l.TrimEnd()).Where(l => l.Length > 0)) log?.Enqueue(line);
-        return process.ExitCode;
+        return exit;
     }
 }
 
@@ -649,7 +559,6 @@ public sealed class Natives(AnalysisStore store, Conversions conversions) : Runs
                 foreach (var argument in new[] { Path.Combine("bin", dll.Groups[1].Value + ".dll"), "--urls", $"http://localhost:{port}" }) info.ArgumentList.Add(argument);
                 foreach (var (name, value) in variables) info.Environment[name] = value;
                 var process = processes[id] = StartLogged(info, log);
-                EndWithStudio(process);
                 // Restarted (exit code 75) as a supervisor does, for as long as it is not stopped.
                 process.EnableRaisingEvents = true;
                 process.Exited += (_, _) =>
@@ -668,6 +577,6 @@ public sealed class Natives(AnalysisStore store, Conversions conversions) : Runs
 
     protected override void Release(string id, RunEntry entry)
     {
-        if (processes.TryRemove(id, out var process)) Kill(process);
+        if (processes.TryRemove(id, out var process)) ChildProcess.Kill(process);
     }
 }

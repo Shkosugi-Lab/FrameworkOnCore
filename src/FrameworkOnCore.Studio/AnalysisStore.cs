@@ -39,8 +39,8 @@ public sealed class AnalysisStore
     readonly SemaphoreSlim one = new(1, 1);
     readonly ConcurrentDictionary<string, AnalysisEntry> entries = new(StringComparer.Ordinal);
     readonly ConcurrentDictionary<string, StudioLog> logs = new(StringComparer.Ordinal);
-    // The analyses deleted while waiting or running: their task ends without keeping anything.
-    readonly ConcurrentDictionary<string, bool> cancelled = new(StringComparer.Ordinal);
+    // The analyses waiting or running; one deleted meanwhile is cancelled: its job ends without keeping anything.
+    readonly BackgroundJobs jobs = new();
 
     public Catalog Catalog { get; } = Catalog.Default();
     /// <summary>The catalog with its texts in English, for a page in English.</summary>
@@ -151,25 +151,26 @@ public sealed class AnalysisStore
         };
         Save(entry);
         var log = logs[id] = new StudioLog();
-        _ = Task.Run(async () =>
+        jobs.Start(id, async cancel =>
         {
-            await one.WaitAsync();
+            // Not cancelled while it waits: the finally below releases the gate it holds.
+            await one.WaitAsync(CancellationToken.None);
             try
             {
-                if (cancelled.ContainsKey(id)) return;  // deleted while it waited
+                if (cancel.IsCancellationRequested) return;  // deleted while it waited
                 Save(entry = entry with { State = "running" });
                 // Deleted while it runs: the analysis stops at its next line of progress (it has no other way to stop).
                 var result = AnalyzeCommand.Analyze(entry.Project, entry.Root, entry.Configuration, runtime, line =>
                 {
-                    if (cancelled.ContainsKey(id)) throw new OperationCanceledException();
+                    cancel.ThrowIfCancellationRequested();
                     log.Enqueue(line);
                 });
-                if (cancelled.ContainsKey(id)) return;
+                if (cancel.IsCancellationRequested) return;
                 File.WriteAllText(ResultFile(id), JsonSerializer.Serialize(result, AnalysisResult.Json));
                 FrameworkOnCore.Analysis.Choices.Defaults(result, Catalog).Save(ChoicesFile(id));
                 Save(entry with { State = "done", Summary = Summarize(result) });
             }
-            catch (Exception e) when (!cancelled.ContainsKey(id))
+            catch (Exception e) when (!cancel.IsCancellationRequested)
             {
                 log.Enqueue(e.ToString());
                 Save(entry with { State = "failed", Error = e.Message });
@@ -177,11 +178,11 @@ public sealed class AnalysisStore
             catch (Exception) { }  // deleted: nothing to keep
             finally
             {
-                if (cancelled.TryRemove(id, out _)) RemoveFolder(id);
+                if (cancel.IsCancellationRequested) RemoveFolder(id);
                 else File.WriteAllLines(Path.Combine(Folder(id), "log.txt"), log);
                 one.Release();
             }
-        });
+        }, "the analysis is running");
         return entry;
     }
 
@@ -195,8 +196,8 @@ public sealed class AnalysisStore
         Deleting?.Invoke(id);
         if (!entries.TryRemove(id, out var entry)) return false;
         logs.TryRemove(id, out _);
-        if (entry.State is "queued" or "running") cancelled[id] = true;
-        else RemoveFolder(id);
+        // One waiting or running ends its job and removes the folder then; one done (its job may still be ending) now.
+        if (!(entry.State is "queued" or "running" && jobs.Cancel(id))) RemoveFolder(id);
         return true;
     }
 
@@ -229,7 +230,7 @@ public sealed class AnalysisStore
 
     void Save(AnalysisEntry entry)
     {
-        if (cancelled.ContainsKey(entry.Id)) return;
+        if (jobs.IsCancelled(entry.Id)) return;
         entries[entry.Id] = entry;
         Directory.CreateDirectory(Folder(entry.Id));
         File.WriteAllText(Path.Combine(Folder(entry.Id), "entry.json"), JsonSerializer.Serialize(entry, json));

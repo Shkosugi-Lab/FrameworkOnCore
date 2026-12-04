@@ -80,7 +80,8 @@ public class ResponseBodyTests
     [Fact] // IIS's output cache: the handler's answer kept once frequent (written, through the body's writer, a file sent), then answered from it
     public async Task The_output_cache_keeps_what_was_written()
     {
-        using var site = new Site(Site.WebServer("<caching><profiles><add extension='.aspx' policy='CacheUntilChange' /></profiles></caching>"));
+        using var site = new Site(Site.WebServer("<caching><profiles><add extension='.aspx' policy='CacheUntilChange' /></profiles></caching>" +
+            "<serverRuntime frequentHitTimePeriod='01:00:00' />"));   // (an hour: the suite's load may part the two first requests by 10 s)
         var file = Path.Combine(site.Root, "f.txt");
         File.WriteAllText(file, "0123456789");
         var cache = IisOutputCache.Load(site.Root);

@@ -467,84 +467,181 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
     // ------------------------------------------------------------------------------------------
     // Old-style (.NET Framework) projects: a new SDK-style project file with the original's items.
 
-    ConvertedProject ConvertOld(string projectPath, string name, XDocument old, bool isWeb, bool copyLocal, List<string> projectReferences, List<(string Assembly, string Dll)> deployed)
+    /// <summary>
+    /// An old-style project being converted (ConvertOld): the project as read (its file, MSBuild's evaluation of it), and
+    /// what its conversion gathers from it in turn (its items, its packages, its references) before the project file is
+    /// written.
+    /// </summary>
+    sealed class OldProject
     {
-        var source = Path.GetDirectoryName(projectPath)!;
-        var evaluated = conditions.Of(projectPath, sourceRoot, name);
-        var targetPath = TargetOf(projectPath);
-        var target = Path.GetDirectoryName(targetPath)!;
+        public required string ProjectPath { get; init; }
+        public required string Name { get; init; }
+        // The original's folder, the converted project's file and folder.
+        public required string Source { get; init; }
+        public required string TargetPath { get; init; }
+        public string Target => Path.GetDirectoryName(TargetPath)!;
+        public required XDocument Document { get; init; }
+        // MSBuild's evaluation of the project for the configuration (Conditions.Of).
+        public required FrameworkOnCore.Analysis.EvaluatedProject Evaluated { get; init; }
+        public required bool IsWeb { get; init; }
+        public bool VisualBasic => IsVisualBasic(ProjectPath);
+        // F#: an SDK-style F# project of net10.0, its files compiled in the original's order (F#'s order is its meaning: a
+        // file sees what the files before it define); FSharp.Core the one version every project has (FSharpCore).
+        public bool FSharp => IsFSharp(ProjectPath);
+
+        // What the original compiled and embedded, in its order (RepositoryItems).
+        public List<string> Compiled { get; set; } = [];
+        public List<string> Embedded { get; set; } = [];
+        public IEnumerable<string> CompiledFiles => Compiled.Select(c => ItemFile(Source, c));
+
+        public string AssemblyName { get; set; } = "";
+        public string RootNamespace { get; set; } = "";
+        public List<string> Defines { get; set; } = [];
+        public int? CodePage { get; set; }
+        // Resources that are not strings (GenerateResourceUsePreserializedResources).
+        public bool Preserialized { get; set; }
+
+        // The packages referenced (id, version), and those of packages.config kept at their version with nothing of them
+        // used (AddOldPackages).
+        public Dictionary<string, string> Packages { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public SortedSet<string> Pinned { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public void AddPackage(Package p) => Packages.TryAdd(p.Id, p.Version);
+
+        // The DLLs referenced by path (from the converted project), the projects referenced for a DLL of their build's
+        // output, the DLLs outside the repository copied into the converted project (the DLL, its copy).
+        public List<(string Assembly, string HintPath, string? Aliases)> BinaryReferences { get; } = [];
+        public List<string> BuiltReferences { get; } = [];
+        public Dictionary<string, string> External { get; } = new(StringComparer.OrdinalIgnoreCase);
+
         // A property the project has: its value as MSBuild evaluated it for the configuration (the last definition that
         // holds, its $(...) put in: "$(Product).Core", an AssemblyName by the configuration). One the project does not define
         // is none (MSBuild's own defaults, a language's targets', are not its).
-        string? Property(string property) =>
-            old.Descendants(msbuild + property).Any() ? evaluated.Property(property) ?? "" : null;
+        public string? Property(string property) =>
+            Document.Descendants(msbuild + property).Any() ? Evaluated.Property(property) ?? "" : null;
+    }
+
+    ConvertedProject ConvertOld(string projectPath, string name, XDocument old, bool isWeb, bool copyLocal, List<string> projectReferences, List<(string Assembly, string Dll)> deployed)
+    {
+        var evaluated = conditions.Of(projectPath, sourceRoot, name);
+        var project = new OldProject
+        {
+            ProjectPath = projectPath, Name = name, Source = Path.GetDirectoryName(projectPath)!, TargetPath = TargetOf(projectPath),
+            Document = old, Evaluated = evaluated, IsWeb = isWeb,
+        };
 
         // What the original compiled and embedded, in its order (linked files keep their paths: the
         // repository is copied as a whole). A file listed twice is compiled once, as Visual Studio does (openIMIS's
         // Resource1.designer.vb; the Visual Basic compiler would define its types twice).
-        var visualBasic = IsVisualBasic(projectPath);
-        // F#: an SDK-style F# project of net10.0, its files compiled in the original's order (F#'s order is its meaning: a
-        // file sees what the files before it define); FSharp.Core the one version every project has (FSharpCore).
-        var fsharp = IsFSharp(projectPath);
-        var compile = EvaluatedItems(evaluated, "Compile", source);
         // A file the project lists that the repository does not have (the original does not build either: CS2001): left
         // out and reported (MvcMovie of AspNetDocs has no Properties\AssemblyInfo.cs).
-        foreach (var missing in compile.Where(c => !c.Contains('*') && !c.Contains("$(") && !File.Exists(ItemFile(source, c))).ToList())
-        {
-            compile.Remove(missing);
-            report.Add(Report.Kind.Project, name, $"{missing}: listed by the project, not in the repository (the original build fails on it: CS2001); left out");
-        }
-        var embedded = EvaluatedItems(evaluated, "EmbeddedResource", source);
-        foreach (var missing in embedded.Where(c => !c.Contains('*') && !c.Contains("$(") && !File.Exists(ItemFile(source, c))).ToList())
-        {
-            embedded.Remove(missing);
-            report.Add(Report.Kind.Project, name, $"{missing}: an embedded resource the project lists, not in the repository (the original build fails on it); left out");
-        }
-        var assemblyName = Property("AssemblyName") ?? name;
+        project.Compiled = RepositoryItems(project, "Compile", missing => $"{missing}: listed by the project, not in the repository (the original build fails on it: CS2001); left out");
+        project.Embedded = RepositoryItems(project, "EmbeddedResource", missing => $"{missing}: an embedded resource the project lists, not in the repository (the original build fails on it); left out");
+        project.AssemblyName = project.Property("AssemblyName") ?? name;
         // Visual Basic's puts every type in it: as written, empty too (DNN's DotNetNuke.WebUtility; the SDK would make it
         // the project's name).
-        var rootNamespace = visualBasic ? Property("RootNamespace")?.Trim() ?? "" : Property("RootNamespace") ?? assemblyName;
-        // Conditional compilation symbols of the configuration built (NET_4_0 and the like select code).
-        // (MSBuild's final DefineConstants: a later definition replaces the one before unless it builds on it)
-        var defines = (evaluated.Property("DefineConstants") ?? "").Split(';', ',')
-            .Select(s => s.Trim()).Where(s => s.Length > 0 && !s.Contains('$')).Distinct().ToList();
+        project.RootNamespace = project.VisualBasic ? project.Property("RootNamespace")?.Trim() ?? "" : project.Property("RootNamespace") ?? project.AssemblyName;
+        project.Defines = OldDefines(project);
         // The code page its sources without a byte order mark that are not UTF-8 are in: the project's (csc /codepage), else
         // the machine's (ProjectConverter.Encodings.cs).
         // (MSBuild's value: the last definition that holds, of an imported file too; the first that held was taken)
-        var projectCodePage = ParseCodePage(Property("CodePage"));
-        var codePage = SourcesCodePage(name, compile.Select(c => ItemFile(source, c)), projectCodePage) ?? projectCodePage;
+        var projectCodePage = ParseCodePage(project.Property("CodePage"));
+        project.CodePage = SourcesCodePage(name, project.CompiledFiles, projectCodePage) ?? projectCodePage;
 
-        var packages = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        AddOldPackages(project);
+        AddOldReferences(project, deployed);
+        // An F# project's FSharp.Core: the rules' version (frameworkReferences), whatever the original named (a package's
+        // 4.x, the F# installation's 4.4.0.0, none). FSharp.Core keeps what its earlier versions had; one version for every
+        // project, the C# ones that reference it too (the SDK's own, implicit one is its compiler's: a C# project's
+        // FSharp.Core below it is a downgrade, NU1605).
+        if (project.FSharp)
+        {
+            if (!project.Packages.ContainsKey(FSharpCore)) AddFrameworkReference(name, FSharpCore, project.AddPackage);
+            report.Add(Report.Kind.Project, name, $"F# project: an SDK-style F# project of net10.0, its {project.Compiled.Count} files compiled in the original's order; {FSharpCore} {(project.Packages.TryGetValue(FSharpCore, out var core) ? core : "the SDK's")}");
+        }
+
+        if (isWeb) TransformWebConfigs(name, project.Source, project.AddPackage);
+
+        AddSourcePackages(name, project.CompiledFiles, project.AddPackage);
+        project.Preserialized = HasNonStringResources(project.Embedded.Select(e => ItemFile(project.Source, e)));
+        if (project.Preserialized) project.AddPackage(rules.ResourcesPackage);
+        var usesWebFormsForCore = isWeb || project.Packages.Keys.Any(k => k.StartsWith("FrameworkOnCore.", StringComparison.OrdinalIgnoreCase));
+
+        // The project file.
+        var text = new StringBuilder();
+        text.Append($"<Project Sdk=\"{(isWeb ? "Microsoft.NET.Sdk.Web" : "Microsoft.NET.Sdk")}\">\n");
+        text.Append($"  <!-- Converted by FrameworkOnCore from the .NET Framework project; the sources are the original's. -->\n");
+        AppendOldProperties(text, project, copyLocal);
+        AppendOldSources(text, project);
+        AppendOldReferences(text, project, projectReferences);
+        AppendOldRuntimeOptions(text, project);
+        if (usesWebFormsForCore) text.Append('\n').Append(AliasTarget).Append('\n');
+        text.Append($"\n  <PropertyGroup>\n    <FocRetargetedAssemblies>{SecurityElement.Escape(Paths.FromProject(project.Target, Path.Combine(outRoot, RetargetedFolder)))}\\</FocRetargetedAssemblies>\n  </PropertyGroup>\n");
+        text.Append(RetargetTarget).Append('\n');
+        text.Append("</Project>\n");
+        // (LF whatever the sources' checkout: the literals above are the source file's line ends; .gitattributes)
+        File.WriteAllText(project.TargetPath, text.ToString().Replace("\r\n", "\n"), new UTF8Encoding(false));
+
+        report.Add(Report.Kind.Project, name, $"{project.Compiled.Count} files, {project.Packages.Count} packages, {project.BinaryReferences.Count} DLLs -> {Path.GetRelativePath(outRoot, project.TargetPath)}");
+        return new ConvertedProject(name, projectPath, project.TargetPath, isWeb, project.Defines.Concat(ConfigurationSymbols()).Distinct().ToList(), project.AssemblyName,
+            CodePage: project.CodePage ?? SourceEncodingFallback, Packages: project.Packages.Keys.ToList());
+    }
+
+    // The project's items of a kind (Compile, EmbeddedResource) as MSBuild evaluated them; a file named that the
+    // repository does not have left out, reported as missing says.
+    List<string> RepositoryItems(OldProject project, string kind, Func<string, string> missing)
+    {
+        var items = EvaluatedItems(project.Evaluated, kind, project.Source);
+        foreach (var file in items.Where(c => !c.Contains('*') && !c.Contains("$(") && !File.Exists(ItemFile(project.Source, c))).ToList())
+        {
+            items.Remove(file);
+            report.Add(Report.Kind.Project, project.Name, missing(file));
+        }
+        return items;
+    }
+
+    // Conditional compilation symbols of the configuration built (NET_4_0 and the like select code).
+    // (MSBuild's final DefineConstants: a later definition replaces the one before unless it builds on it)
+    static List<string> OldDefines(OldProject project) =>
+        (project.Evaluated.Property("DefineConstants") ?? "").Split(';', ',')
+            .Select(s => s.Trim()).Where(s => s.Length > 0 && !s.Contains('$')).Distinct().ToList();
+
+    // The packages: packages.config's and the PackageReferences, as the rules decide them (Listed), and a web project's.
+    void AddOldPackages(OldProject project)
+    {
+        var name = project.Name;
         // packages.config's packages that another package replaces (Microsoft.AspNet.Mvc: FrameworkOnCore.Web.Mvc), kept at
         // their version with nothing of them used. packages.config lists every package, the ones others depend on too:
         // without them NuGet resolves those dependencies itself (eShopLegacyMVC's Autofac.Mvc5 on Microsoft.AspNet.Mvc
         // 5.1.0), and the .NET Framework DLLs it brings (System.Web.WebPages 3.1) take the ports' place in the output.
-        var pinned = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
-        void AddPackage(Package p) => packages.TryAdd(p.Id, p.Version);
         void AddListed(string id, string version, bool pin = false)
         {
             if (Listed(name, id, version) is not { Package: { } package } decision) return;
-            packages[package.Id] = package.Version;
-            foreach (var c in decision.Companions) AddPackage(c);
-            if (pin && decision.Fate == PackageFate.Replaced && !package.Id.Equals(id, StringComparison.OrdinalIgnoreCase) && packages.TryAdd(id, version)) pinned.Add(id);
+            project.Packages[package.Id] = package.Version;
+            foreach (var c in decision.Companions) project.AddPackage(c);
+            if (pin && decision.Fate == PackageFate.Replaced && !package.Id.Equals(id, StringComparison.OrdinalIgnoreCase) && project.Packages.TryAdd(id, version)) project.Pinned.Add(id);
         }
-        var config = Path.Combine(source, "packages.config");
+        var config = Path.Combine(project.Source, "packages.config");
         if (File.Exists(config))
         {
             foreach (var p in XDocument.Load(config).Descendants("package")) AddListed((string)p.Attribute("id")!, (string)p.Attribute("version")!, pin: true);
-            if (pinned.Count > 0)
-                report.Add(Report.Kind.Project, name, $"replaced packages kept at their version with nothing of them used (ExcludeAssets all), for the packages that depend on them: {string.Join(", ", pinned)}");
+            if (project.Pinned.Count > 0)
+                report.Add(Report.Kind.Project, name, $"replaced packages kept at their version with nothing of them used (ExcludeAssets all), for the packages that depend on them: {string.Join(", ", project.Pinned)}");
         }
-        foreach (var p in Items(evaluated, "PackageReference"))
+        foreach (var p in Items(project.Evaluated, "PackageReference"))
         {
             AddListed((string)p.Attribute("Include")!, Meta(p, "Version") is { Length: > 0 } packageVersion ? packageVersion : "*");
         }
-        if (isWeb) AddWebPackages(name, source, AddPackage);
+        if (project.IsWeb) AddWebPackages(name, project.Source, project.AddPackage);
+    }
 
-        var binaryReferences = deployed.Select(d => (d.Assembly, HintPath: Paths.FromProject(target, d.Dll), Aliases: (string?)null)).ToList();
-        var builtReferences = new List<string>();
-        var external = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var reference in Items(evaluated, "Reference"))
+    // The assembly references (Reference items), after the DLLs of the deployed site that stand for projects not converted:
+    // one with a path (HintPath, or the DLL's path as its Include) by it (AddReferenceByPath), one by name as the rules
+    // answer it (frameworkReferences).
+    void AddOldReferences(OldProject project, List<(string Assembly, string Dll)> deployed)
+    {
+        var (name, source) = (project.Name, project.Source);
+        project.BinaryReferences.AddRange(deployed.Select(d => (d.Assembly, Paths.FromProject(project.Target, d.Dll), (string?)null)));
+        foreach (var reference in Items(project.Evaluated, "Reference"))
         {
             var assembly = ((string)reference.Attribute("Include")!).Split(',')[0].Trim();
             var hint = Meta(reference, "HintPath");
@@ -555,115 +652,115 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
                 hint = assembly;
                 assembly = Path.GetFileNameWithoutExtension(Native(assembly));
             }
-            if (!string.IsNullOrEmpty(hint))
-            {
-                var dll = Path.GetFullPath(Path.Combine(source, Native(hint)));
-                // (the path from the project's folder, as projects write it: MSBuild's evaluation gives "$(SolutionDir)lib\X.dll" in full)
-                var written = Path.GetRelativePath(source, dll).Replace('/', '\\');
-                // A package's DLL is covered by the PackageReference.
-                if (Regex.IsMatch(written, @"(^|\\)packages\\", RegexOptions.IgnoreCase)) continue;
-                // Another project's build output: that project, by reference.
-                var producer = ProjectOfAssembly(assembly);
-                if (producer != null && (Regex.IsMatch(written, @"(^|\\)bin\\", RegexOptions.IgnoreCase) || !File.Exists(dll)))
-                {
-                    if (!IsConvertible(producer))
-                    {
-                        if (NotConverted(name, producer, true, $"{assembly} (a DLL of its build's output)") is { } deployedDll)
-                            binaryReferences.Add((deployedDll.Assembly, Paths.FromProject(target, deployedDll.Dll), Meta(reference, "Aliases")));
-                        continue;
-                    }
-                    Convert(producer, false);
-                    builtReferences.Add(producer);
-                    continue;
-                }
-                // A HintPath outside the repository (the original machine's installation: F#'s FSharp.Core in Reference
-                // Assemblies\Microsoft\FSharp, ASP.NET MVC 3's Assemblies folder) to an assembly the rules have a .NET answer
-                // for: that answer, as for a DLL in the repository or the assembly by name. It was left out where it is not
-                // here (the code using it stubbed), copied as the .NET Framework DLL where it is (FSharp.Core 4.4 beside the
-                // package's).
-                if (!Paths.IsUnder(dll, sourceRoot))
-                {
-                    var where = File.Exists(dll) ? "" : ", not here";
-                    if (rules.InRepository(assembly) is { Package: { } installed } byPackage)
-                    {
-                        packages[installed.Id] = installed.Version;
-                        foreach (var c in byPackage.Companions) AddPackage(c);
-                        report.Add(Report.Kind.Project, name, $"{assembly}: HintPath to the original machine's {hint}{where}: the package {installed.Id} {installed.Version} (replacedPackages)");
-                        continue;
-                    }
-                    if (rules.Reference(assembly).Package is { } answer)
-                    {
-                        AddFrameworkReference(name, assembly, AddPackage);
-                        report.Add(Report.Kind.Project, name, $"{assembly}: HintPath to the original machine's {hint}{where}: {answer.Id} {answer.Version}, as for the assembly by name (frameworkReferences)");
-                        continue;
-                    }
-                }
-                // As MSBuild does with a HintPath to nothing (warning MSB3245): the reference is left out.
-                if (!File.Exists(dll)) { report.Add(Report.Kind.Project, name, $"{assembly}: HintPath to a file that is not there ({hint}), left out as MSBuild does"); continue; }
-                // A DLL checked into the repository of a package that has a .NET answer (nopCommerce's AjaxControlToolkit 4.1,
-                // which .NET's ASP.NET AJAX refuses): that package, as for a package reference.
-                if (rules.InRepository(assembly) is { Package: { } replacement } inRepository)
-                {
-                    packages[replacement.Id] = replacement.Version;
-                    foreach (var c in inRepository.Companions) AddPackage(c);
-                    report.Add(Report.Kind.Project, name, $"{assembly}: a DLL in the repository ({hint}), replaced by the package {replacement.Id} {replacement.Version} (replacedPackages)");
-                    continue;
-                }
-                // One .NET does not load (a mixed-mode C++/CLI assembly: System.Data.SQLite's bundle): referenced as it is
-                // (the code compiles), told: the code using it fails where it runs.
-                if (FrameworkOnCore.Analysis.ProjectKinds.ImageOf(dll) is { } image && FrameworkOnCore.Analysis.ProjectKinds.NotLoaded(image) is { } notLoaded)
-                    report.Add(Report.Kind.Unsupported, name, $"{assembly} ({hint}): {notLoaded}; referenced as it is, the code using it fails where it runs (BadImageFormatException)");
-                // A DLL checked into the repository: referenced where it is, by its path from the converted project (the
-                // original's path was written again: one with "$(SolutionDir)" or a property of the project's, or a full
-                // path, named nothing in the converted project, or the original's folder).
-                if (Paths.IsUnder(dll, sourceRoot))
-                {
-                    binaryReferences.Add((assembly, Paths.FromProject(target, TargetOf(dll)), Meta(reference, "Aliases")));
-                    continue;
-                }
-                // A DLL outside the repository (a shared folder of the original's machine): a copy in the converted project,
-                // which builds where the conversion is taken (a container, another machine).
-                if (!external.TryGetValue(dll, out var copy))
-                {
-                    var folder = Path.Combine(target, "foc-external");
-                    Directory.CreateDirectory(folder);
-                    copy = Path.Combine(folder, Path.GetFileName(dll));
-                    for (var n = 2; external.Values.Contains(copy, StringComparer.OrdinalIgnoreCase); n++) copy = Path.Combine(folder, n.ToString(), Path.GetFileName(dll));
-                    Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
-                    File.Copy(dll, copy, overwrite: true);
-                    external[dll] = copy;
-                    report.Add(Report.Kind.Project, name, $"{assembly}: a DLL outside the repository ({dll}), copied into the converted project ({Paths.FromProject(target, copy)}); the files beside it are not");
-                }
-                binaryReferences.Add((assembly, Paths.FromProject(target, copy), Meta(reference, "Aliases")));
-            }
-            else AddFrameworkReference(name, assembly, AddPackage);
+            if (!string.IsNullOrEmpty(hint)) AddReferenceByPath(project, reference, assembly, hint);
+            else AddFrameworkReference(name, assembly, project.AddPackage);
         }
-        // An F# project's FSharp.Core: the rules' version (frameworkReferences), whatever the original named (a package's
-        // 4.x, the F# installation's 4.4.0.0, none). FSharp.Core keeps what its earlier versions had; one version for every
-        // project, the C# ones that reference it too (the SDK's own, implicit one is its compiler's: a C# project's
-        // FSharp.Core below it is a downgrade, NU1605).
-        if (fsharp)
+    }
+
+    // A reference to a DLL by its path (hint): a package's (its PackageReference has it), another project's build output
+    // (that project), one outside the repository the rules have an answer for, one that is not there (left out), one the
+    // rules replace by a package, else the DLL itself, where it is in the repository or as a copy.
+    void AddReferenceByPath(OldProject project, XElement reference, string assembly, string hint)
+    {
+        var (name, source, target) = (project.Name, project.Source, project.Target);
+        var dll = Path.GetFullPath(Path.Combine(source, Native(hint)));
+        // (the path from the project's folder, as projects write it: MSBuild's evaluation gives "$(SolutionDir)lib\X.dll" in full)
+        var written = Path.GetRelativePath(source, dll).Replace('/', '\\');
+        // A package's DLL is covered by the PackageReference.
+        if (Regex.IsMatch(written, @"(^|\\)packages\\", RegexOptions.IgnoreCase)) return;
+        // Another project's build output: that project, by reference.
+        var producer = ProjectOfAssembly(assembly);
+        if (producer != null && (Regex.IsMatch(written, @"(^|\\)bin\\", RegexOptions.IgnoreCase) || !File.Exists(dll)))
         {
-            if (!packages.ContainsKey(FSharpCore)) AddFrameworkReference(name, FSharpCore, AddPackage);
-            report.Add(Report.Kind.Project, name, $"F# project: an SDK-style F# project of net10.0, its {compile.Count} files compiled in the original's order; {FSharpCore} {(packages.TryGetValue(FSharpCore, out var core) ? core : "the SDK's")}");
+            if (!IsConvertible(producer))
+            {
+                if (NotConverted(name, producer, true, $"{assembly} (a DLL of its build's output)") is { } deployedDll)
+                    project.BinaryReferences.Add((deployedDll.Assembly, Paths.FromProject(target, deployedDll.Dll), Meta(reference, "Aliases")));
+                return;
+            }
+            Convert(producer, false);
+            project.BuiltReferences.Add(producer);
+            return;
         }
+        if (!Paths.IsUnder(dll, sourceRoot) && AddOutsideRepositoryAnswer(project, assembly, hint, dll)) return;
+        // As MSBuild does with a HintPath to nothing (warning MSB3245): the reference is left out.
+        if (!File.Exists(dll)) { report.Add(Report.Kind.Project, name, $"{assembly}: HintPath to a file that is not there ({hint}), left out as MSBuild does"); return; }
+        // A DLL checked into the repository of a package that has a .NET answer (nopCommerce's AjaxControlToolkit 4.1,
+        // which .NET's ASP.NET AJAX refuses): that package, as for a package reference.
+        if (rules.InRepository(assembly) is { Package: { } replacement } inRepository)
+        {
+            project.Packages[replacement.Id] = replacement.Version;
+            foreach (var c in inRepository.Companions) project.AddPackage(c);
+            report.Add(Report.Kind.Project, name, $"{assembly}: a DLL in the repository ({hint}), replaced by the package {replacement.Id} {replacement.Version} (replacedPackages)");
+            return;
+        }
+        // One .NET does not load (a mixed-mode C++/CLI assembly: System.Data.SQLite's bundle): referenced as it is
+        // (the code compiles), told: the code using it fails where it runs.
+        if (FrameworkOnCore.Analysis.ProjectKinds.ImageOf(dll) is { } image && FrameworkOnCore.Analysis.ProjectKinds.NotLoaded(image) is { } notLoaded)
+            report.Add(Report.Kind.Unsupported, name, $"{assembly} ({hint}): {notLoaded}; referenced as it is, the code using it fails where it runs (BadImageFormatException)");
+        // A DLL checked into the repository: referenced where it is, by its path from the converted project (the
+        // original's path was written again: one with "$(SolutionDir)" or a property of the project's, or a full
+        // path, named nothing in the converted project, or the original's folder).
+        if (Paths.IsUnder(dll, sourceRoot))
+        {
+            project.BinaryReferences.Add((assembly, Paths.FromProject(target, TargetOf(dll)), Meta(reference, "Aliases")));
+            return;
+        }
+        project.BinaryReferences.Add((assembly, Paths.FromProject(target, ExternalCopy(project, assembly, dll)), Meta(reference, "Aliases")));
+    }
 
-        if (isWeb) TransformWebConfigs(name, source, AddPackage);
+    // A HintPath outside the repository (the original machine's installation: F#'s FSharp.Core in Reference
+    // Assemblies\Microsoft\FSharp, ASP.NET MVC 3's Assemblies folder) to an assembly the rules have a .NET answer
+    // for: that answer, as for a DLL in the repository or the assembly by name. It was left out where it is not
+    // here (the code using it stubbed), copied as the .NET Framework DLL where it is (FSharp.Core 4.4 beside the
+    // package's). False: the rules have none.
+    bool AddOutsideRepositoryAnswer(OldProject project, string assembly, string hint, string dll)
+    {
+        var name = project.Name;
+        var where = File.Exists(dll) ? "" : ", not here";
+        if (rules.InRepository(assembly) is { Package: { } installed } byPackage)
+        {
+            project.Packages[installed.Id] = installed.Version;
+            foreach (var c in byPackage.Companions) project.AddPackage(c);
+            report.Add(Report.Kind.Project, name, $"{assembly}: HintPath to the original machine's {hint}{where}: the package {installed.Id} {installed.Version} (replacedPackages)");
+            return true;
+        }
+        if (rules.Reference(assembly).Package is { } answer)
+        {
+            AddFrameworkReference(name, assembly, project.AddPackage);
+            report.Add(Report.Kind.Project, name, $"{assembly}: HintPath to the original machine's {hint}{where}: {answer.Id} {answer.Version}, as for the assembly by name (frameworkReferences)");
+            return true;
+        }
+        return false;
+    }
 
-        AddSourcePackages(name, compile.Select(c => ItemFile(source, c)), AddPackage);
-        var preserialized = HasNonStringResources(embedded.Select(e => ItemFile(source, e)));
-        if (preserialized) AddPackage(rules.ResourcesPackage);
-        var usesWebFormsForCore = isWeb || packages.Keys.Any(k => k.StartsWith("FrameworkOnCore.", StringComparison.OrdinalIgnoreCase));
+    // A DLL outside the repository (a shared folder of the original's machine): a copy in the converted project, which
+    // builds where the conversion is taken (a container, another machine); one copy of each DLL, by its file name (a
+    // second DLL of the same name in a numbered folder).
+    string ExternalCopy(OldProject project, string assembly, string dll)
+    {
+        if (project.External.TryGetValue(dll, out var copy)) return copy;
+        var folder = Path.Combine(project.Target, "foc-external");
+        Directory.CreateDirectory(folder);
+        copy = Path.Combine(folder, Path.GetFileName(dll));
+        for (var n = 2; project.External.Values.Contains(copy, StringComparer.OrdinalIgnoreCase); n++) copy = Path.Combine(folder, n.ToString(), Path.GetFileName(dll));
+        Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
+        File.Copy(dll, copy, overwrite: true);
+        project.External[dll] = copy;
+        report.Add(Report.Kind.Project, project.Name, $"{assembly}: a DLL outside the repository ({dll}), copied into the converted project ({Paths.FromProject(project.Target, copy)}); the files beside it are not");
+        return copy;
+    }
 
-        // The project file.
-        var text = new StringBuilder();
-        text.Append($"<Project Sdk=\"{(isWeb ? "Microsoft.NET.Sdk.Web" : "Microsoft.NET.Sdk")}\">\n");
-        text.Append($"  <!-- Converted by FrameworkOnCore from the .NET Framework project; the sources are the original's. -->\n");
+    // The converted project's properties: net10.0, the original's names, symbols, code page and language options, the
+    // web project's output as .NET Framework's (bin).
+    void AppendOldProperties(StringBuilder text, OldProject project, bool copyLocal)
+    {
+        var (name, target, isWeb) = (project.Name, project.Target, project.IsWeb);
         text.Append("  <PropertyGroup>\n");
         void Prop(string p, string v) => text.Append($"    <{p}>{SecurityElement.Escape(v)}</{p}>\n");
         Prop("TargetFramework", "net10.0");
-        Prop("AssemblyName", assemblyName);
-        Prop("RootNamespace", rootNamespace);
+        Prop("AssemblyName", project.AssemblyName);
+        Prop("RootNamespace", project.RootNamespace);
         Prop("Nullable", "disable");
         Prop("ImplicitUsings", "disable");
         Prop("EnableDefaultCompileItems", "false");
@@ -672,7 +769,7 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
         Prop("NoWarn", NoWarn);
         Prop("WarningsNotAsErrors", WarningsNotAsErrors);
         // Visual Basic's are separated by commas, and the SDK's own are not in DefineConstants (FinalDefineConstants).
-        if (defines.Count > 0) Prop("DefineConstants", visualBasic ? string.Join(',', defines) : "$(DefineConstants);" + string.Join(';', defines));
+        if (project.Defines.Count > 0) Prop("DefineConstants", project.VisualBasic ? string.Join(',', project.Defines) : "$(DefineConstants);" + string.Join(';', project.Defines));
         // The .NET Framework build had no NET, NETCOREAPP, NET5_0_OR_GREATER... (nor NETFRAMEWORK: an old-style project
         // defines none): code under them is not the code that ran.
         Prop("DisableImplicitFrameworkDefines", "true");
@@ -681,29 +778,29 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
         // assemblies still go to the output, found next to the references (as they did).
         Prop("DisableTransitiveProjectReferences", "true");
         // Its sources' code page: the project's, or the machine's the original build read them in (on Linux there is none).
-        if (codePage != null) Prop("CodePage", codePage.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        if (visualBasic)
+        if (project.CodePage != null) Prop("CodePage", project.CodePage.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        if (project.VisualBasic)
         {
             // The language options the sources were written for (Option Strict Off: late binding), and the project's
             // imports as they are (the SDK's own set differs: System.Threading.Tasks, no System.Data).
             // (MSBuild's value of the ones the project writes: the last that holds, not the first)
-            string? Option(string option) => Property(option)?.Trim();
+            string? Option(string option) => project.Property(option)?.Trim();
             foreach (var option in new[] { "OptionExplicit", "OptionCompare", "OptionStrict", "OptionInfer" })
             {
                 if (Option(option) is { Length: > 0 } value) Prop(option, value);
             }
-            if (Option("MyType") is { Length: > 0 } myType) Prop("MyType", ServerMyType(name, myType, compile.Select(c => ItemFile(source, c))));
+            if (Option("MyType") is { Length: > 0 } myType) Prop("MyType", ServerMyType(name, myType, project.CompiledFiles));
             Prop("DisableImplicitNamespaceImports", "true");
         }
-        if (fsharp)
+        if (project.FSharp)
         {
             // FSharp.Core the PackageReference's (the rules' version), not the SDK's implicit one besides it.
-            if (packages.ContainsKey(FSharpCore)) Prop("DisableImplicitFSharpCoreReference", "true");
+            if (project.Packages.ContainsKey(FSharpCore)) Prop("DisableImplicitFSharpCoreReference", "true");
             // As the original compiled it: tail calls (the SDK's default is the configuration's), other compiler options left.
-            if (Property("Tailcalls") is { Length: > 0 } tailcalls) Prop("Tailcalls", tailcalls.Trim());
+            if (project.Property("Tailcalls") is { Length: > 0 } tailcalls) Prop("Tailcalls", tailcalls.Trim());
         }
         Prop("RestoreAdditionalProjectSources", Paths.FromProject(target, runtime.Feed));
-        if (preserialized) Prop("GenerateResourceUsePreserializedResources", "true");
+        if (project.Preserialized) Prop("GenerateResourceUsePreserializedResources", "true");
         if (isWeb)
         {
             Prop("OutputType", "Exe");
@@ -720,7 +817,13 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
             Prop("CopyLocalLockFileAssemblies", "true");
         }
         text.Append("  </PropertyGroup>\n\n");
+    }
 
+    // The converted project's sources: a web project's content, the original's Compile and EmbeddedResource items in its
+    // order, Visual Basic's project imports, the EF6 models.
+    void AppendOldSources(StringBuilder text, OldProject project)
+    {
+        var (name, source, target, isWeb) = (project.Name, project.Source, project.Target, project.IsWeb);
         if (isWeb)
         {
             text.Append("""
@@ -736,19 +839,27 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
         }
 
         text.Append("  <ItemGroup>\n");
-        foreach (var c in compile) text.Append($"    <Compile Include=\"{SecurityElement.Escape(c)}\" />\n");
-        if (isWeb) text.Append($"    <Compile Include=\"{ProgramFile(projectPath)}\" />\n");
-        foreach (var import in Items(evaluated, "Import"))
+        foreach (var c in project.Compiled) text.Append($"    <Compile Include=\"{SecurityElement.Escape(c)}\" />\n");
+        if (isWeb) text.Append($"    <Compile Include=\"{ProgramFile(project.ProjectPath)}\" />\n");
+        foreach (var import in Items(project.Evaluated, "Import"))
             text.Append($"    <Import Include=\"{SecurityElement.Escape((string)import.Attribute("Include")!)}\" />\n");
-        foreach (var e in embedded) text.Append($"    <EmbeddedResource Include=\"{SecurityElement.Escape(e)}\" />\n");
+        foreach (var e in project.Embedded) text.Append($"    <EmbeddedResource Include=\"{SecurityElement.Escape(e)}\" />\n");
         // The models embedded for EF6 (entity-framework-4: ef6, the default).
-        foreach (var (file, logicalName) in rules.IsChosen("entity-framework-4:ef6") ? EntityDeploy(name, evaluated, source, target) : [])
+        foreach (var (file, logicalName) in rules.IsChosen("entity-framework-4:ef6") ? EntityDeploy(name, project.Evaluated, source, target) : [])
             text.Append($"    <EmbeddedResource Include=\"{SecurityElement.Escape(file)}\" LogicalName=\"{SecurityElement.Escape(logicalName)}\" />\n");
-        text.Append("  </ItemGroup>\n\n  <ItemGroup>\n");
-        foreach (var (id, version) in packages)
+        text.Append("  </ItemGroup>\n\n");
+    }
+
+    // The converted project's references: the packages, the DLLs, the projects (with their analyzers' and aliases'
+    // metadata), the analyzers checked into the repository, the shims.
+    void AppendOldReferences(StringBuilder text, OldProject project, List<string> projectReferences)
+    {
+        var (name, source, target) = (project.Name, project.Source, project.Target);
+        text.Append("  <ItemGroup>\n");
+        foreach (var (id, version) in project.Packages)
         {
             text.Append($"    <PackageReference Include=\"{id}\" Version=\"{version}\"");
-            foreach (var (attribute, value) in pinned.Contains(id) ? [("ExcludeAssets", "all"), ("PrivateAssets", "all")] : AssetAttributes(id)) text.Append($" {attribute}=\"{value}\"");
+            foreach (var (attribute, value) in project.Pinned.Contains(id) ? [("ExcludeAssets", "all"), ("PrivateAssets", "all")] : AssetAttributes(id)) text.Append($" {attribute}=\"{value}\"");
             text.Append(" />\n");
             if (rules.AssetsOf(id) == PackageAssets.FrameworkAsset)
             {
@@ -757,14 +868,14 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
                 ReportFrameworkAsset(name, id);
             }
         }
-        foreach (var (assembly, hint, referenceAliases) in binaryReferences)
+        foreach (var (assembly, hint, referenceAliases) in project.BinaryReferences)
         {
             var aliasAttribute = string.IsNullOrWhiteSpace(referenceAliases) ? "" : $" Aliases=\"{SecurityElement.Escape(referenceAliases)}\"";
             text.Append($"    <Reference Include=\"{SecurityElement.Escape(assembly)}\" HintPath=\"{SecurityElement.Escape(hint)}\"{aliasAttribute} />\n");
         }
         // Analyzers and source generators referenced as projects (DNN generates the defining parts of
         // partial methods, CS0759 without it): with their metadata, as the original has them.
-        var projectItems = Items(evaluated, "ProjectReference");
+        var projectItems = Items(project.Evaluated, "ProjectReference");
         var analyzers = projectItems
             .Where(r => string.Equals(Meta(r, "OutputItemType"), "Analyzer", StringComparison.OrdinalIgnoreCase))
             .Select(r => Path.GetFullPath(Path.Combine(source, Native((string)r.Attribute("Include")!))))
@@ -773,7 +884,7 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
         var aliases = projectItems
             .Select(r => (Path: Path.GetFullPath(Path.Combine(source, Native((string)r.Attribute("Include")!))), Aliases: Meta(r, "Aliases")))
             .Where(r => !string.IsNullOrWhiteSpace(r.Aliases)).DistinctBy(r => r.Path, StringComparer.OrdinalIgnoreCase).ToDictionary(r => r.Path, r => r.Aliases!, StringComparer.OrdinalIgnoreCase);
-        foreach (var referenced in projectReferences.Concat(builtReferences).Distinct(StringComparer.OrdinalIgnoreCase))
+        foreach (var referenced in projectReferences.Concat(project.BuiltReferences).Distinct(StringComparer.OrdinalIgnoreCase))
         {
             var metadata = analyzers.Contains(referenced) ? " ReferenceOutputAssembly=\"false\" OutputItemType=\"Analyzer\"" : "";
             if (aliases.TryGetValue(referenced, out var alias)) metadata += $" Aliases=\"{SecurityElement.Escape(alias)}\"";
@@ -781,7 +892,7 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
         }
         // Analyzers checked into the repository (not the ones of packages: the PackageReference brings them).
         // (as the DLLs referenced: MSBuild's evaluation of the items, the path from the converted project)
-        foreach (var analyzer in Items(evaluated, "Analyzer").Select(e => (string)e.Attribute("Include")!))
+        foreach (var analyzer in Items(project.Evaluated, "Analyzer").Select(e => (string)e.Attribute("Include")!))
         {
             var file = Path.GetFullPath(Path.Combine(source, Native(analyzer)));
             if (Regex.IsMatch(Path.GetRelativePath(source, file).Replace('/', '\\'), @"(^|\\)packages\\", RegexOptions.IgnoreCase) || !File.Exists(file) || !Paths.IsUnder(file, sourceRoot)) continue;
@@ -796,6 +907,13 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
         foreach (var shim in runtime.ShimProjects)
             text.Append($"    <ProjectReference Include=\"{SecurityElement.Escape(Paths.FromProject(target, shim))}\"{(RuntimeSetup.ForDllsOnly(shim) ? CopyOnly : "")} />\n");
         text.Append("  </ItemGroup>\n");
+    }
+
+    // The converted project's runtime options (RuntimeHostConfigurationOption): what .NET Framework did that .NET does
+    // otherwise unless told (culture data, the server's ANSI code page, doubles' text, UTF-7).
+    void AppendOldRuntimeOptions(StringBuilder text, OldProject project)
+    {
+        var (name, source, isWeb) = (project.Name, project.Source, project.IsWeb);
         if (isWeb)
         {
             text.Append("""
@@ -809,7 +927,7 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
                 """);
             // The original server's ANSI code page, where the pages (what the server compiles) are in it: ASP.NET read them in it
             // (web.config without fileEncoding), and it was Encoding.Default; Linux has none.
-            if (ServerCodePage(name, source, compile.Select(c => ItemFile(source, c))) is { } serverCodePage)
+            if (ServerCodePage(name, source, project.CompiledFiles) is { } serverCodePage)
                 text.Append($"""
 
                       <!-- The ANSI code page of the original server (its pages are in it): the pages read in it where
@@ -832,7 +950,7 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
         }
         // UTF-7 named in the sources (Encoding.GetEncoding("utf-7"), 65000, Encoding.UTF7): .NET Framework gave it, .NET
         // throws NotSupportedException for GetEncoding unless switched on (SYSLIB0001; disabled for its XSS risk).
-        if (NamesUtf7(compile.Select(c => ItemFile(source, c)).Concat(isWeb ? PageFiles(source) : [])))
+        if (NamesUtf7(project.CompiledFiles.Concat(isWeb ? PageFiles(source) : [])))
         {
             text.Append("""
 
@@ -844,16 +962,6 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
                 """);
             report.Add(Report.Kind.Project, name, "UTF-7 named in the sources: switched on (System.Text.Encoding.EnableUnsafeUTF7Encoding), as .NET Framework had it; .NET switches it off for its XSS risk");
         }
-        if (usesWebFormsForCore) text.Append('\n').Append(AliasTarget).Append('\n');
-        text.Append($"\n  <PropertyGroup>\n    <FocRetargetedAssemblies>{SecurityElement.Escape(Paths.FromProject(target, Path.Combine(outRoot, RetargetedFolder)))}\\</FocRetargetedAssemblies>\n  </PropertyGroup>\n");
-        text.Append(RetargetTarget).Append('\n');
-        text.Append("</Project>\n");
-        // (LF whatever the sources' checkout: the literals above are the source file's line ends; .gitattributes)
-        File.WriteAllText(targetPath, text.ToString().Replace("\r\n", "\n"), new UTF8Encoding(false));
-
-        report.Add(Report.Kind.Project, name, $"{compile.Count} files, {packages.Count} packages, {binaryReferences.Count} DLLs -> {Path.GetRelativePath(outRoot, targetPath)}");
-        return new ConvertedProject(name, projectPath, targetPath, isWeb, defines.Concat(ConfigurationSymbols()).Distinct().ToList(), assemblyName,
-            CodePage: codePage ?? SourceEncodingFallback, Packages: packages.Keys.ToList());
     }
 
     // ------------------------------------------------------------------------------------------

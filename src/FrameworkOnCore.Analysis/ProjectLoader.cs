@@ -64,9 +64,9 @@ public sealed class ProjectLoader(string root, string configuration, string plat
         projectPath = System.IO.Path.GetFullPath(projectPath);
         if (loaded.TryGetValue(projectPath, out var done)) return done;
         var name = System.IO.Path.GetFileNameWithoutExtension(projectPath);
-        var visualBasic = projectPath.EndsWith(".vbproj", StringComparison.OrdinalIgnoreCase);
-        if (!loading.Add(projectPath)) return new ProjectInput { Path = projectPath, Name = name, AssemblyName = name, VisualBasic = visualBasic, Skipped = "cyclic reference" };
         var kind = ProjectKinds.Of(projectPath);
+        var visualBasic = kind == ProjectKind.VisualBasic;
+        if (!loading.Add(projectPath)) return new ProjectInput { Path = projectPath, Name = name, AssemblyName = name, VisualBasic = visualBasic, Skipped = "cyclic reference" };
         ProjectInput result;
         if (kind is not (ProjectKind.CSharp or ProjectKind.VisualBasic)) result = LoadOther(projectPath, name, kind);
         else

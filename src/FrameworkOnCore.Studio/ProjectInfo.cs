@@ -45,7 +45,7 @@ public sealed record ProjectInfo(
             if (string.Equals(Path.GetFullPath(dir).TrimEnd('\\', '/'), Path.GetFullPath(root).TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase)) break;
         }
         return new ProjectInfo(
-            project.EndsWith(".vbproj", StringComparison.OrdinalIgnoreCase) ? "Visual Basic" : "C#",
+            FrameworkOnCore.Analysis.ProjectKinds.Of(project) == FrameworkOnCore.Analysis.ProjectKind.VisualBasic ? "Visual Basic" : "C#",
             Value("TargetFrameworkVersion") ?? Value("TargetFramework") ?? Value("TargetFrameworks"),
             document?.Root?.Attribute("Sdk") != null,
             references, packages,

@@ -15,7 +15,7 @@ public static class FileBrowser
 
     static readonly HashSet<string> skipped = new(StringComparer.OrdinalIgnoreCase) { "bin", "obj", "node_modules", "packages", "TestResults" };
 
-    static bool IsProject(string file) => file.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase) || file.EndsWith(".vbproj", StringComparison.OrdinalIgnoreCase);
+    static bool IsProject(string file) => FrameworkOnCore.Analysis.ProjectKinds.Of(file) is FrameworkOnCore.Analysis.ProjectKind.CSharp or FrameworkOnCore.Analysis.ProjectKind.VisualBasic;
 
     /// <summary>A folder's folders and projects (and solutions, to show where they are); without a path, the drives.</summary>
     public static Listing List(string? path, IEnumerable<string> recent)

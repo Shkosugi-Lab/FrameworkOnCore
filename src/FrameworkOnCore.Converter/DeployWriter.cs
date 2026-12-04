@@ -132,7 +132,7 @@ public sealed class DeployWriter(Report report, string outRoot, string runtimeDi
                 var relative = Path.GetRelativePath(site, file);
                 if (Paths.InBuildOutput(site, file)) continue;
                 // Code files count only where the server compiles them.
-                if ((pattern is "*.cs" or "*.vb") && !relative.StartsWith("App_Code" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) continue;
+                if (SourceLanguage.For(file) != null && !relative.StartsWith("App_Code" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) continue;
                 if (File.ReadAllText(file).Contains("System.Drawing", StringComparison.Ordinal)) users.Add(relative.Replace('\\', '/'));
             }
         return users;

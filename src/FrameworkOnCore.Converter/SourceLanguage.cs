@@ -23,6 +23,9 @@ public abstract class SourceLanguage
         _ => null,
     };
 
+    /// <summary>The prefix of the compiler's error codes for the language's files: CS (C#), BC (Visual Basic).</summary>
+    public abstract string ErrorPrefix { get; }
+
     public abstract SyntaxTree Parse(SourceText text, string path, IEnumerable<string> symbols);
 
     public abstract SyntaxNode Expression(string text);
@@ -82,6 +85,8 @@ public abstract class SourceLanguage
 
     sealed class CSharpLanguage : SourceLanguage
     {
+        public override string ErrorPrefix => "CS";
+
         public override SyntaxNode InPlaceOf(SyntaxNode original, SyntaxNode rewritten) =>
             original.Parent is CSS.InterpolationSyntax && rewritten is CSS.ExpressionSyntax expression && rewritten is not CSS.ParenthesizedExpressionSyntax && rewritten.ToString().Contains("::")
                 ? CS.SyntaxFactory.ParenthesizedExpression(expression.WithoutTrivia()).WithTriviaFrom(rewritten)
@@ -223,6 +228,8 @@ public abstract class SourceLanguage
 
     sealed class VisualBasicLanguage : SourceLanguage
     {
+        public override string ErrorPrefix => "BC";
+
         public override SyntaxTree Parse(SourceText text, string path, IEnumerable<string> symbols) =>
             VB.VisualBasicSyntaxTree.ParseText(text, new VB.VisualBasicParseOptions(VB.LanguageVersion.Latest,
                 preprocessorSymbols: symbols.Select(Symbol)), path);

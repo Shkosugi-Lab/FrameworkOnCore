@@ -265,7 +265,7 @@ public sealed partial class BuildFixer(Report report, IReadOnlyCollection<Conver
 
             // The compiler's errors in the sources: C#'s (CS) in .cs files, Visual Basic's (BC) in .vb files.
             var fixable = errors.Where(e => e.File != null && SourceLanguage.For(e.File) is { } language &&
-                                            e.Code.StartsWith(language == SourceLanguage.CSharp ? "CS" : "BC", StringComparison.Ordinal) && Paths.IsUnder(e.File, outRoot) &&
+                                            e.Code.StartsWith(language.ErrorPrefix, StringComparison.Ordinal) && Paths.IsUnder(e.File, outRoot) &&
                                             !Paths.InBuildOutput(outRoot, e.File)).ToList();
             var host = fixable.Where(e => HostFiles.Any(h => Path.GetFullPath(h).Equals(Path.GetFullPath(e.File!), StringComparison.OrdinalIgnoreCase))).ToList();
             if (host.Count > 0)

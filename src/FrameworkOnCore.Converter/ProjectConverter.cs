@@ -396,7 +396,9 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
     public static bool IsConvertible(string project) =>
         FrameworkOnCore.Analysis.ProjectKinds.Of(project) is FrameworkOnCore.Analysis.ProjectKind.CSharp or FrameworkOnCore.Analysis.ProjectKind.VisualBasic or FrameworkOnCore.Analysis.ProjectKind.FSharp;
 
-    public static bool IsFSharp(string project) => project.EndsWith(".fsproj", StringComparison.OrdinalIgnoreCase);
+    // A project's language by its file (.vbproj, .fsproj), as ProjectKinds tells it for the analysis too; a source file's
+    // language is SourceLanguage.For's (a project may compile another language's files: a web project's App_Code).
+    public static bool IsFSharp(string project) => FrameworkOnCore.Analysis.ProjectKinds.Of(project) == FrameworkOnCore.Analysis.ProjectKind.FSharp;
 
     // F#'s library: one version in every converted project (rules: frameworkReferences, replacedPackages).
     const string FSharpCore = "FSharp.Core";
@@ -420,7 +422,7 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
         return services.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }
 
-    public static bool IsVisualBasic(string project) => project.EndsWith(".vbproj", StringComparison.OrdinalIgnoreCase);
+    public static bool IsVisualBasic(string project) => FrameworkOnCore.Analysis.ProjectKinds.Of(project) == FrameworkOnCore.Analysis.ProjectKind.VisualBasic;
 
     /// <summary>The web project's entry point (the host Program writes): Program.cs, Program.vb.</summary>
     public static string ProgramFile(string project) => IsVisualBasic(project) ? "Program.vb" : "Program.cs";
@@ -1083,7 +1085,7 @@ public sealed partial class ProjectConverter(Rules rules, Report report, Conditi
     // The pages, user controls, handlers and App_Code of a web project: the code the server compiles.
     static IEnumerable<string> PageFiles(string directory) =>
         Paths.SourceFiles(directory, "*.*")
-            .Where(f => Path.GetExtension(f).ToLowerInvariant() is ".aspx" or ".ascx" or ".master" or ".ashx" or ".asmx" or ".asax" or ".cs" or ".vb");
+            .Where(f => Path.GetExtension(f).ToLowerInvariant() is ".aspx" or ".ascx" or ".master" or ".ashx" or ".asmx" or ".asax" || SourceLanguage.For(f) != null);
 
     // Visual Basic's My: a desktop application's (MyType Windows, WindowsForms, Console: My.Application, My.Computer, My.User)
     // is in .NET's Windows desktop only (Microsoft.VisualBasic.Forms); the compiler's My template would name its types, in no

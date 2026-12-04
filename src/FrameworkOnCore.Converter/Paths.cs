@@ -17,7 +17,7 @@ public static class Paths
     // (DNN's Controls\DotNetNuke.WebControls\bin\DotNetNuke.WebControls.dll, a third-party control).
     static bool IsCheckedInBin(DirectoryInfo directory) =>
         directory.Name.Equals("bin", StringComparison.OrdinalIgnoreCase) &&
-        !directory.Parent!.EnumerateFiles("*.*proj").Any(f => f.Extension is ".csproj" or ".vbproj" or ".fsproj");
+        !directory.Parent!.EnumerateFiles("*.*proj").Any(f => FrameworkOnCore.Analysis.ProjectKinds.Of(f.Name) is FrameworkOnCore.Analysis.ProjectKind.CSharp or FrameworkOnCore.Analysis.ProjectKind.VisualBasic or FrameworkOnCore.Analysis.ProjectKind.FSharp);
 
     /// <summary>
     /// The repository a project is in: the topmost folder above it holding a solution (.sln), below the

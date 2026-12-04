@@ -11,6 +11,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'iis-site.ps1')
 $work = Join-Path $PSScriptRoot "_samples\$Name"
 $site = Join-Path $work 'iis'
 $converted = Join-Path $work 'converted'
@@ -29,11 +30,6 @@ $requests = @(
     '/replace/App.aspx?status=404&skip=1', '/replace/App.aspx?throw=1',
     '/detailed/nothing.htm', '/detailed/App.aspx?status=404', '/detailed/App.aspx?throw=1'
 )
-
-function Wait-Answer {
-    foreach ($i in 1..600) { if ((curl.exe -s -o NUL -w "%{http_code}" --max-time 120 "$base/Check.htm") -eq '200') { return }; Start-Sleep -Milliseconds 200 }
-    throw "$base did not answer"
-}
 
 # Which body: the application's, IIS's (its custom page's heading, its detailed page's), ASP.NET's error page, the
 # application's error page or file.
@@ -80,74 +76,47 @@ function Send-All([string]$marker) {
     , $answers
 }
 
-# The lines of this run (its User-Agent) under their #Fields.
+# The lines of this run (its User-Agent, iis-site.ps1's Read-W3CLog): method, URL, status. The HEAD requests that read
+# Last-Modified are not compared.
 function Read-Log([string]$folder, [string]$marker) {
-    $ua = $marker.Replace(' ', '+')
-    $rows = @()
-    foreach ($file in Get-ChildItem $folder -Filter 'u_ex*.log' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime) {
-        $fields = $null
-        $stream = [IO.FileStream]::new($file.FullName, 'Open', 'Read', 'ReadWrite, Delete')
-        $text = ([IO.StreamReader]::new($stream, [Text.Encoding]::UTF8)).ReadToEnd()
-        $stream.Dispose()
-        foreach ($line in $text -split "`r?`n") {
-            if ($line.StartsWith('#Fields: ')) { $fields = $line.Substring(9).Split(' '); continue }
-            if ($line.StartsWith('#') -or -not $fields -or $line.IndexOf($ua) -lt 0) { continue }
-            $values = $line.Split(' ')
-            $row = @{}
-            for ($i = 0; $i -lt $fields.Length; $i++) { $row[$fields[$i]] = $values[$i] }
-            $rows += "$($row['cs-method']) $($row['cs-uri-stem']) $($row['cs-uri-query']) $($row['sc-status']).$($row['sc-substatus'])"
-        }
-    }
-    # The HEAD requests that read Last-Modified are not compared.
-    , @($rows | Where-Object { -not $_.StartsWith('HEAD ') })
+    $rows = Read-W3CLog $folder $marker
+    , @($rows | ForEach-Object { "$($_.'cs-method') $($_.'cs-uri-stem') $($_.'cs-uri-query') $($_.'sc-status').$($_.'sc-substatus')" } | Where-Object { -not $_.StartsWith('HEAD ') })
 }
 
-function New-Marker { 'errors-check/1.0 (' + [Guid]::NewGuid().ToString('N').Substring(0, 8) + ')' }
-
 # IIS
-$appcmd = Join-Path $env:SystemRoot 'System32\inetsrv\appcmd.exe'
 $pool = "frameworkoncore-$($Name.ToLowerInvariant())"
-& $appcmd delete site $pool 2>&1 | Out-Null
-& $appcmd delete apppool $pool 2>&1 | Out-Null
-& $appcmd add apppool /name:$pool /managedRuntimeVersion:v4.0 /managedPipelineMode:Integrated | Out-Null
-& $appcmd add site /name:$pool /physicalPath:$site ("/bindings:http/*:{0}:" -f $Port) | Out-Null
-& $appcmd set app "$pool/" /applicationPool:$pool | Out-Null
-& $appcmd set config "$pool/" /section:anonymousAuthentication /userName:"" /commit:apphost | Out-Null
-& icacls $site /grant "IIS AppPool\${pool}:(OI)(CI)(M)" /T /Q | Out-Null
-$siteId = (& $appcmd list site $pool /text:id)
-$marker = New-Marker
+$siteId = New-IisSite $pool $site $Port -Grant M
+$marker = New-Marker 'errors-check'
 $profileFile = Join-Path $converted 'iis-profile.config'
 try {
     if ($NoProfile) { Remove-Item $profileFile -ErrorAction SilentlyContinue }
     else { & (Join-Path $PSScriptRoot 'capture-iis.ps1') -Site $pool -Out $profileFile | Out-Null }
-    Wait-Answer
+    Wait-Answer $base
     $iis = Send-All $marker
     netsh http flush logbuffer | Out-Null
     Start-Sleep 2
     $iisLog = Read-Log (Join-Path $env:SystemDrive "inetpub\logs\LogFiles\W3SVC$siteId") $marker
 }
 finally {
-    & $appcmd delete site $pool 2>&1 | Out-Null
-    & $appcmd delete apppool $pool 2>&1 | Out-Null
+    Remove-IisSite $pool
 }
 
 $logs = Join-Path $work 'errors-log'
 Remove-Item $logs -Recurse -Force -ErrorAction SilentlyContinue
 $env:ASPNETCORE_URLS = $base
 $env:W3CLogging__LogDirectory = $logs
-$marker = New-Marker
+$marker = New-Marker 'errors-check'
 $process = Start-Process dotnet -ArgumentList "bin\$Name.dll" -WorkingDirectory $converted -PassThru -WindowStyle Hidden `
     -RedirectStandardError (Join-Path $work 'errors-err.log') -RedirectStandardOutput (Join-Path $work 'errors-out.log')
 try {
-    Wait-Answer
+    Wait-Answer $base
     $ours = Send-All $marker
     Start-Sleep 2
     $oursLog = Read-Log $logs $marker
 }
 finally {
     # The worker process too (WebFormsProcess), and the port free afterwards.
-    if (-not $process.HasExited) { try { taskkill /PID $process.Id /T /F 2>&1 | Out-Null } catch { } }
-    foreach ($i in 1..100) { if (-not (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue)) { break }; Start-Sleep -Milliseconds 200 }
+    Stop-Converted $process $Port
     Remove-Item Env:W3CLogging__LogDirectory
 }
 

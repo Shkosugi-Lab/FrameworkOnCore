@@ -10,11 +10,12 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'iis-site.ps1')
 $work = Join-Path $PSScriptRoot "_samples\$Name"
 $site = Join-Path $work 'iis'
 $converted = Join-Path $work 'converted'
 foreach ($folder in $site, $converted) { if (-not (Test-Path $folder)) { throw "${folder}: sample-parity.ps1 -Name $Name -Record / -Windows first" } }
-$marker = 'iislog-check/1.0 (' + [Guid]::NewGuid().ToString('N').Substring(0, 8) + ')'
+$marker = New-Marker 'iislog-check'
 $base = "http://127.0.0.1:$Port"
 $longQuery = 'q=' + ('x' * 2100)
 
@@ -55,53 +56,18 @@ function Send-All {
     }
 }
 
-function Wait-Answer {
-    foreach ($i in 1..600) { if ((curl.exe -s -o NUL -w "%{http_code}" --max-time 120 "$base/Check.htm") -eq '200') { return }; Start-Sleep -Milliseconds 200 }
-    throw "$base did not answer"
-}
-
-# The lines of this run (its User-Agent, as the log writes it) under their #Fields.
-function Read-Log([string]$folder) {
-    $ua = $marker.Replace(' ', '+')
-    $rows = @()
-    foreach ($file in Get-ChildItem $folder -Filter 'u_ex*.log' | Sort-Object LastWriteTime) {
-        $fields = $null
-        # IIS holds its file open: read it shared.
-        $stream = [IO.FileStream]::new($file.FullName, 'Open', 'Read', 'ReadWrite, Delete')
-        $text = ([IO.StreamReader]::new($stream, [Text.Encoding]::UTF8)).ReadToEnd()
-        $stream.Dispose()
-        foreach ($line in $text -split "`r?`n") {
-            if ($line.StartsWith('#Fields: ')) { $fields = $line.Substring(9).Split(' '); continue }
-            if ($line.StartsWith('#') -or -not $fields -or $line.IndexOf($ua) -lt 0) { continue }
-            $values = $line.Split(' ')
-            $row = [ordered]@{}
-            for ($i = 0; $i -lt $fields.Length; $i++) { $row[$fields[$i]] = $values[$i] }
-            $rows += [pscustomobject]$row
-        }
-    }
-    , $rows
-}
-
 # IIS
-$appcmd = Join-Path $env:SystemRoot 'System32\inetsrv\appcmd.exe'
 $pool = "frameworkoncore-$($Name.ToLowerInvariant())"
-& $appcmd delete site $pool 2>&1 | Out-Null
-& $appcmd delete apppool $pool 2>&1 | Out-Null
-& $appcmd add apppool /name:$pool /managedRuntimeVersion:v4.0 /managedPipelineMode:Integrated | Out-Null
-& $appcmd add site /name:$pool /physicalPath:$site ("/bindings:http/*:{0}:" -f $Port) | Out-Null
-& $appcmd set app "$pool/" /applicationPool:$pool | Out-Null
-& $appcmd set config "$pool/" /section:anonymousAuthentication /userName:"" /commit:apphost | Out-Null
-$siteId = (& $appcmd list site $pool /text:id)
+$siteId = New-IisSite $pool $site $Port
 try {
-    Wait-Answer
+    Wait-Answer $base
     Send-All
     netsh http flush logbuffer | Out-Null
     Start-Sleep 2
-    $iis = Read-Log (Join-Path $env:SystemDrive "inetpub\logs\LogFiles\W3SVC$siteId")
+    $iis = Read-W3CLog (Join-Path $env:SystemDrive "inetpub\logs\LogFiles\W3SVC$siteId") $marker -MustExist
 }
 finally {
-    & $appcmd delete site $pool 2>&1 | Out-Null
-    & $appcmd delete apppool $pool 2>&1 | Out-Null
+    Remove-IisSite $pool
 }
 
 # The converted application
@@ -112,14 +78,14 @@ $env:W3CLogging__LogDirectory = $logs
 $env:W3CLogging__Mode = 'Iis'
 $process = Start-Process dotnet -ArgumentList "bin\$Name.dll" -WorkingDirectory $converted -PassThru -WindowStyle Hidden
 try {
-    Wait-Answer
+    Wait-Answer $base
     Send-All
     Start-Sleep 2
-    $ours = Read-Log $logs
+    $ours = Read-W3CLog $logs $marker -MustExist
 }
 finally {
     # The worker process too (WebFormsProcess).
-    try { taskkill /PID $process.Id /T /F 2>&1 | Out-Null } catch { }
+    Stop-Converted $process
     Remove-Item Env:W3CLogging__LogDirectory, Env:W3CLogging__Mode
     foreach ($folder in $site, $converted) { Remove-Item (Join-Path $folder $probeFile) -ErrorAction SilentlyContinue }
 }

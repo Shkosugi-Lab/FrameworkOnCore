@@ -24,6 +24,8 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+# The IIS site's helpers (its own Wait-Site below: the component's page, an error page an error).
+. (Join-Path $repo 'experiments\wf4c\iis-site.ps1')
 $here = $PSScriptRoot
 $Control = @($Control | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
 $sample = Join-Path $repo 'samples\WebControlsProbe'
@@ -63,14 +65,6 @@ function Test-Pages([string]$base) {
     }
 }
 
-# A file just closed may still be held a moment (the virus scanner): tried again.
-function Remove-Folder([string]$folder) {
-    foreach ($attempt in 1..10) {
-        if (-not (Test-Path $folder)) { return }
-        try { [IO.Directory]::Delete($folder, $true) } catch { if ($attempt -eq 10) { throw }; Start-Sleep -Seconds 3 }
-    }
-}
-
 # Both of this checkout: the parity program (net48 for the goldens, net10.0 against the port and for the comparisons)
 # and the scenario tool.
 Invoke-Checked 'the parity program build' { dotnet build $here -nologo -v q | Out-Null }
@@ -105,7 +99,6 @@ if ($Record) {
     }
 
     # The probe site on IIS, built by Visual Studio's MSBuild (or .NET Framework's own).
-    $appcmd = Join-Path $env:SystemRoot 'System32\inetsrv\appcmd.exe'
     $site = Join-Path $work 'iis'
     Remove-Folder $site
     Copy-Item $sample $site -Recurse
@@ -114,13 +107,7 @@ if ($Record) {
     if (-not $msbuild) { $msbuild = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\MSBuild.exe' }
     Invoke-Checked 'the .NET Framework build of the probe site' { & $msbuild (Join-Path $site 'WebControlsProbe.csproj') /nologo /v:q /p:Configuration=Debug }
     $pool = 'frameworkoncore-webcontrolsprobe'
-    & $appcmd delete site $pool 2>&1 | Out-Null
-    & $appcmd delete apppool $pool 2>&1 | Out-Null
-    & $appcmd add apppool /name:$pool /managedRuntimeVersion:v4.0 /managedPipelineMode:Integrated | Out-Null
-    & $appcmd add site /name:$pool /physicalPath:$site ("/bindings:http/*:{0}:localhost" -f $Port) | Out-Null
-    & $appcmd set app "$pool/" /applicationPool:$pool | Out-Null
-    & $appcmd set config "$pool/" /section:anonymousAuthentication /userName:"" /commit:apphost | Out-Null
-    & icacls $site /grant "IIS AppPool\${pool}:(OI)(CI)(M)" /T /Q | Out-Null
+    $null = New-IisSite $pool $site $Port -HostName localhost -Grant M
     $web = (Get-Item (Join-Path $env:SystemRoot 'Microsoft.NET\Framework64\v4.0.30319\System.Web.dll')).VersionInfo.FileVersion
     $iis = (Get-Item (Join-Path $env:SystemRoot 'System32\inetsrv\w3wp.exe')).VersionInfo.ProductVersion
     $os = [Environment]::OSVersion.Version
@@ -134,8 +121,7 @@ if ($Record) {
         }
     }
     finally {
-        & $appcmd delete site $pool 2>&1 | Out-Null
-        & $appcmd delete apppool $pool 2>&1 | Out-Null
+        Remove-IisSite $pool
     }
     exit 0
 }

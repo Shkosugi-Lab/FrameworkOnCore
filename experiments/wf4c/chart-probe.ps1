@@ -18,6 +18,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'iis-site.ps1')
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $sample = Join-Path $repo 'samples\ChartProbe'
 $golden = Join-Path $sample 'golden-chart-probe.txt'
@@ -120,14 +121,6 @@ function Probe([string]$base) {
     $lines
 }
 
-function Wait-Site([string]$base) {
-    foreach ($attempt in 1..90) {
-        try { Invoke-WebRequest "$base/Stream.aspx" -UseBasicParsing -TimeoutSec 60 | Out-Null; return }
-        catch { if ($_.Exception.Response) { return }; Start-Sleep -Seconds 2 }
-    }
-    throw "$base did not answer"
-}
-
 # Golden and actual, as the parity suites compare them (ParityComparison): on Windows exactly, pictures by size and
 # grid; on Linux pictures by size and grid within 12 on average, the areas' coordinates within 6 pixels.
 function Compare-Lines([string[]]$expected, [string[]]$actual, [bool]$loose) {
@@ -190,25 +183,18 @@ function Check([string[]]$lines, [bool]$loose, [string]$where) {
 }
 
 if ($Record) {
-    $appcmd = Join-Path $env:SystemRoot 'System32\inetsrv\appcmd.exe'
     $site = Join-Path $work 'iis'
     if (Test-Path $site) { [IO.Directory]::Delete($site, $true) }
     Copy-Item $sample $site -Recurse
     & 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\MSBuild.exe' (Join-Path $site 'ChartProbe.csproj') /nologo /v:q /p:Configuration=Debug
     if ($LASTEXITCODE -ne 0) { throw 'the sample did not build for .NET Framework' }
     $name = 'frameworkoncore-chartprobe'
-    & $appcmd delete site $name 2>&1 | Out-Null
-    & $appcmd delete apppool $name 2>&1 | Out-Null
-    & $appcmd add apppool /name:$name /managedRuntimeVersion:v4.0 /managedPipelineMode:Integrated | Out-Null
-    & $appcmd add site /name:$name /physicalPath:$site ("/bindings:http/*:{0}:localhost" -f $Port) | Out-Null
-    & $appcmd set app "$name/" /applicationPool:$name | Out-Null
-    & $appcmd set config "$name/" /section:anonymousAuthentication /userName:"" /commit:apphost | Out-Null
     # The pool's identity reads the site (IIS answers 500.19 otherwise) and writes the handler's and the page's images
     # to ChartImages.
-    & icacls $site /grant "IIS AppPool\${name}:(OI)(CI)(RX)" /T /Q | Out-Null
+    $null = New-IisSite $name $site $Port -HostName localhost -Grant RX
     & icacls (Join-Path $site 'ChartImages') /grant "IIS AppPool\${name}:(OI)(CI)(M)" /T /Q | Out-Null
     try {
-        Wait-Site "http://localhost:$Port"
+        Wait-Site "http://localhost:$Port" '/Stream.aspx'
         Set-Pictures 'iis'
         $lines = Probe "http://localhost:$Port"
         $lines | Set-Content $golden -Encoding UTF8
@@ -216,8 +202,7 @@ if ($Record) {
         Write-Host "-> $golden (look at it: an error page recorded is what every run is compared with)" -ForegroundColor Yellow
     }
     finally {
-        & $appcmd delete site $name 2>&1 | Out-Null
-        & $appcmd delete apppool $name 2>&1 | Out-Null
+        Remove-IisSite $name
     }
     exit 0
 }
@@ -240,7 +225,7 @@ if ($Windows) {
     $process = Start-Process dotnet -ArgumentList 'bin\ChartProbe.dll' -WorkingDirectory $converted -PassThru -WindowStyle Hidden `
         -RedirectStandardOutput (Join-Path $work 'windows-out.log') -RedirectStandardError (Join-Path $work 'windows-err.log')
     try {
-        Wait-Site "http://localhost:$Port"
+        Wait-Site "http://localhost:$Port" '/Stream.aspx'
         Set-Pictures 'windows'
         $lines = Probe "http://localhost:$Port"
     }
@@ -259,7 +244,7 @@ if ($Linux) {
     # error answers left): this machine taken as the container's (HttpErrors:LocalAddresses).
     docker run -d --name $image -p "${Port}:8080" -e 'HttpErrors__LocalAddresses=*' $image | Out-Null
     try {
-        Wait-Site "http://localhost:$Port"
+        Wait-Site "http://localhost:$Port" '/Stream.aspx'
         Set-Pictures 'linux'
         $lines = Probe "http://localhost:$Port"
     }

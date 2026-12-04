@@ -33,6 +33,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'iis-site.ps1')
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $sample = Join-Path $repo "samples\$Name"
 $scenario = Join-Path $sample 'parity-scenario.json'
@@ -58,14 +59,6 @@ function Result-Arguments([string]$platform) {
     return $arguments
 }
 
-function Wait-Site([string]$base) {
-    foreach ($attempt in 1..90) {
-        try { Invoke-WebRequest "$base/" -UseBasicParsing -TimeoutSec 60 | Out-Null; return }
-        catch { if ($_.Exception.Response) { return }; Start-Sleep -Seconds 2 }
-    }
-    throw "$base did not answer"
-}
-
 $databaseFile = Join-Path $sample 'database.json'
 $database = if (Test-Path $databaseFile) { Get-Content $databaseFile -Raw -Encoding UTF8 | ConvertFrom-Json } else { $null }
 function Reset-Database([string]$login) {
@@ -84,16 +77,7 @@ function Reset-Database([string]$login) {
     }
 }
 
-# A file just closed may still be held a moment (the virus scanner): tried again.
-function Remove-Folder([string]$folder) {
-    foreach ($attempt in 1..10) {
-        if (-not (Test-Path $folder)) { return }
-        try { [IO.Directory]::Delete($folder, $true) } catch { if ($attempt -eq 10) { throw }; Start-Sleep -Seconds 3 }
-    }
-}
-
 if ($Record) {
-    $appcmd = Join-Path $env:SystemRoot 'System32\inetsrv\appcmd.exe'
     $site = Join-Path $work 'iis'
     Remove-Folder $site
     Copy-Item $sample $site -Recurse
@@ -119,15 +103,9 @@ if ($Record) {
     & $msbuild (Join-Path $site $projectFile) /nologo /v:q /p:Configuration=Debug
     if ($LASTEXITCODE -ne 0) { throw 'the sample did not build for .NET Framework' }
     $pool = "frameworkoncore-$($Name.ToLowerInvariant())"
-    & $appcmd delete site $pool 2>&1 | Out-Null
-    & $appcmd delete apppool $pool 2>&1 | Out-Null
-    & $appcmd add apppool /name:$pool /managedRuntimeVersion:v4.0 /managedPipelineMode:Integrated | Out-Null
-    Reset-Database "IIS AppPool\$pool"
-    & $appcmd add site /name:$pool /physicalPath:$site ("/bindings:http/*:{0}:localhost" -f $Port) | Out-Null
-    & $appcmd set app "$pool/" /applicationPool:$pool | Out-Null
-    & $appcmd set config "$pool/" /section:anonymousAuthentication /userName:"" /commit:apphost | Out-Null
-    # The pool's identity reads the site (IIS answers 500.19 otherwise) and writes App_Data.
-    & icacls $site /grant "IIS AppPool\${pool}:(OI)(CI)(M)" /T /Q | Out-Null
+    # The pool's identity reads the site (IIS answers 500.19 otherwise) and writes App_Data; its database login made
+    # once the pool is there.
+    $null = New-IisSite $pool $site $Port -HostName localhost -Grant M -AfterPool { Reset-Database "IIS AppPool\$pool" }
     try {
         Wait-Site "http://localhost:$Port"
         & dotnet $verifier $(if ($LinksOnly) { 'record-links' } else { 'record' }) --url "http://localhost:$Port" --scenario $scenario --out $golden
@@ -135,8 +113,7 @@ if ($Record) {
         Write-Host "-> $golden (look at it: an error page recorded is what every run is compared with)" -ForegroundColor Yellow
     }
     finally {
-        & $appcmd delete site $pool 2>&1 | Out-Null
-        & $appcmd delete apppool $pool 2>&1 | Out-Null
+        Remove-IisSite $pool
     }
     exit 0
 }

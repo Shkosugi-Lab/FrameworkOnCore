@@ -15,6 +15,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'iis-site.ps1')
 $work = Join-Path $PSScriptRoot "_samples\$Name"
 $url = "http://localhost:$Port"
 
@@ -39,16 +40,10 @@ function Round([scriptblock]$memory) {
 function Megabytes([long]$bytes) { '{0:N0} MB' -f ($bytes / 1MB) }
 
 if ($Only -contains 'iis') {
-    $appcmd = Join-Path $env:SystemRoot 'System32\inetsrv\appcmd.exe'
     $pool = "frameworkoncore-$($Name.ToLowerInvariant())"
     $site = Join-Path $work 'iis'
     if (-not (Test-Path $site)) { throw "${site}: sample-parity.ps1 -Name $Name -Record first" }
-    & $appcmd delete site $pool 2>&1 | Out-Null
-    & $appcmd delete apppool $pool 2>&1 | Out-Null
-    & $appcmd add apppool /name:$pool /managedRuntimeVersion:v4.0 /managedPipelineMode:Integrated | Out-Null
-    & $appcmd add site /name:$pool /physicalPath:$site ("/bindings:http/*:{0}:localhost" -f $Port) | Out-Null
-    & $appcmd set app "$pool/" /applicationPool:$pool | Out-Null
-    & $appcmd set config "$pool/" /section:anonymousAuthentication /userName:"" /commit:apphost | Out-Null
+    $null = New-IisSite $pool $site $Port -HostName localhost
     try {
         "=== IIS"
         "first answer after the start: $(First-Answer (Get-Date)) ms"
@@ -59,8 +54,7 @@ if ($Only -contains 'iis') {
         foreach ($i in 1..$Rounds) { Round $memory }
     }
     finally {
-        & $appcmd delete site $pool 2>&1 | Out-Null
-        & $appcmd delete apppool $pool 2>&1 | Out-Null
+        Remove-IisSite $pool
     }
 }
 

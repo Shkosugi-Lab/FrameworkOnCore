@@ -14,6 +14,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'iis-site.ps1')
 $work = Join-Path $PSScriptRoot "_samples\$Name"
 $site = Join-Path $work 'iis'
 $converted = Join-Path $work 'converted'
@@ -53,11 +54,6 @@ $requests = @(
     @{ Label = 'old/o.htm (a redirect)'; Path = '/old/o.htm'; Args = $gzip }
 )
 
-function Wait-Answer {
-    foreach ($i in 1..600) { if ((curl.exe -s -o NUL -w "%{http_code}" --max-time 120 "$base/Check.htm") -eq '200') { return }; Start-Sleep -Milliseconds 200 }
-    throw "$base did not answer"
-}
-
 function Pick([string]$head, [string]$name) {
     if ($head -match "(?im)^${name}: *(.*?)\r?$") { $Matches[1] } else { '-' }
 }
@@ -79,36 +75,27 @@ function Send-All {
 }
 
 # IIS
-$appcmd = Join-Path $env:SystemRoot 'System32\inetsrv\appcmd.exe'
 $pool = "frameworkoncore-$($Name.ToLowerInvariant())"
-& $appcmd delete site $pool 2>&1 | Out-Null
-& $appcmd delete apppool $pool 2>&1 | Out-Null
-& $appcmd add apppool /name:$pool /managedRuntimeVersion:v4.0 /managedPipelineMode:Integrated | Out-Null
-& $appcmd add site /name:$pool /physicalPath:$site ("/bindings:http/*:{0}:" -f $Port) | Out-Null
-& $appcmd set app "$pool/" /applicationPool:$pool | Out-Null
-& $appcmd set config "$pool/" /section:anonymousAuthentication /userName:"" /commit:apphost | Out-Null
-& icacls $site /grant "IIS AppPool\${pool}:(OI)(CI)(M)" /T /Q | Out-Null
+$null = New-IisSite $pool $site $Port -Grant M
 $profileFile = Join-Path $converted 'iis-profile.config'
 try {
     if ($NoProfile) { Remove-Item $profileFile -ErrorAction SilentlyContinue }
     else { & (Join-Path $PSScriptRoot 'capture-iis.ps1') -Site $pool -Out $profileFile | Out-Null }
-    Wait-Answer
+    Wait-Answer $base
     $iis = Send-All
 }
 finally {
-    & $appcmd delete site $pool 2>&1 | Out-Null
-    & $appcmd delete apppool $pool 2>&1 | Out-Null
+    Remove-IisSite $pool
 }
 
 $env:ASPNETCORE_URLS = $base
 $process = Start-Process dotnet -ArgumentList "bin\$Name.dll" -WorkingDirectory $converted -PassThru -WindowStyle Hidden
 try {
-    Wait-Answer
+    Wait-Answer $base
     $ours = Send-All
 }
 finally {
-    if (-not $process.HasExited) { try { taskkill /PID $process.Id /T /F 2>&1 | Out-Null } catch { } }
-    foreach ($i in 1..100) { if (-not (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue)) { break }; Start-Sleep -Milliseconds 200 }
+    Stop-Converted $process $Port
 }
 
 $same = 0

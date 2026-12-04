@@ -17,6 +17,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'iis-site.ps1')
 $work = Join-Path $PSScriptRoot "_samples\$Name"
 $site = Join-Path $work 'iis'
 $converted = Join-Path $work 'converted'
@@ -31,11 +32,6 @@ $requests = @(
     '/see?k=v', '/tmp307?k=v', '/gone', '/sub/item/3', '/sub/item/3?k=v', '/sub/go', '/sub/old-page', '/sub/app/x', '/sub/', '/sub',
     '/setvars?a=1', '/denied', '/x/here', '/sub/x/here', '/global/abc', '/global/abc?k=v'
 )
-
-function Wait-Answer {
-    foreach ($i in 1..600) { if ((curl.exe -s -o NUL -w "%{http_code}" --max-time 120 "$base/Check.htm") -eq '200') { return }; Start-Sleep -Milliseconds 200 }
-    throw "$base did not answer"
-}
 
 function Send-All([string]$marker) {
     $answers = @()
@@ -60,40 +56,16 @@ function Send-All([string]$marker) {
     , $answers
 }
 
-# The lines of this run (its User-Agent) under their #Fields.
+# The lines of this run (its User-Agent, iis-site.ps1's Read-W3CLog): URL, status.
 function Read-Log([string]$folder, [string]$marker) {
-    $ua = $marker.Replace(' ', '+')
-    $rows = @()
-    foreach ($file in Get-ChildItem $folder -Filter 'u_ex*.log' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime) {
-        $fields = $null
-        $stream = [IO.FileStream]::new($file.FullName, 'Open', 'Read', 'ReadWrite, Delete')
-        $text = ([IO.StreamReader]::new($stream, [Text.Encoding]::UTF8)).ReadToEnd()
-        $stream.Dispose()
-        foreach ($line in $text -split "`r?`n") {
-            if ($line.StartsWith('#Fields: ')) { $fields = $line.Substring(9).Split(' '); continue }
-            if ($line.StartsWith('#') -or -not $fields -or $line.IndexOf($ua) -lt 0) { continue }
-            $values = $line.Split(' ')
-            $row = @{}
-            for ($i = 0; $i -lt $fields.Length; $i++) { $row[$fields[$i]] = $values[$i] }
-            $rows += "$($row['cs-uri-stem']) $($row['cs-uri-query']) $($row['sc-status']).$($row['sc-substatus'])"
-        }
-    }
-    , $rows
+    $rows = Read-W3CLog $folder $marker
+    , @($rows | ForEach-Object { "$($_.'cs-uri-stem') $($_.'cs-uri-query') $($_.'sc-status').$($_.'sc-substatus')" })
 }
 
-function New-Marker { 'rewrite-check/1.0 (' + [Guid]::NewGuid().ToString('N').Substring(0, 8) + ')' }
-
 # IIS
-$appcmd = Join-Path $env:SystemRoot 'System32\inetsrv\appcmd.exe'
+$appcmd = $IisAppcmd
 $pool = "frameworkoncore-$($Name.ToLowerInvariant())"
-& $appcmd delete site $pool 2>&1 | Out-Null
-& $appcmd delete apppool $pool 2>&1 | Out-Null
-& $appcmd add apppool /name:$pool /managedRuntimeVersion:v4.0 /managedPipelineMode:Integrated | Out-Null
-& $appcmd add site /name:$pool /physicalPath:$site ("/bindings:http/*:{0}:" -f $Port) | Out-Null
-& $appcmd set app "$pool/" /applicationPool:$pool | Out-Null
-& $appcmd set config "$pool/" /section:anonymousAuthentication /userName:"" /commit:apphost | Out-Null
-& icacls $site /grant "IIS AppPool\${pool}:(OI)(CI)(M)" /T /Q | Out-Null
-$siteId = (& $appcmd list site $pool /text:id)
+$siteId = New-IisSite $pool $site $Port -Grant M
 # The server's global rule (this port's requests only) and the variables the site lets rules set.
 $global = 'frameworkoncore-rewrite-check'
 & $appcmd set config -section:system.webServer/rewrite/globalRules /-"[name='$global']" /commit:apphost 2>&1 | Out-Null
@@ -104,10 +76,10 @@ $global = 'frameworkoncore-rewrite-check'
 foreach ($variable in 'PROBE_VAR', 'HTTP_X_PROBE', 'RESPONSE_X_Probe') {
     & $appcmd set config $pool -section:system.webServer/rewrite/allowedServerVariables /+"[name='$variable']" /commit:apphost | Out-Null
 }
-$marker = New-Marker
+$marker = New-Marker 'rewrite-check'
 try {
     & (Join-Path $PSScriptRoot 'capture-iis.ps1') -Site $pool -Out (Join-Path $converted 'iis-profile.config') | Out-Null
-    Wait-Answer
+    Wait-Answer $base
     $iis = Send-All $marker
     netsh http flush logbuffer | Out-Null
     Start-Sleep 2
@@ -115,8 +87,7 @@ try {
 }
 finally {
     & $appcmd set config -section:system.webServer/rewrite/globalRules /-"[name='$global']" /commit:apphost 2>&1 | Out-Null
-    & $appcmd delete site $pool 2>&1 | Out-Null
-    & $appcmd delete apppool $pool 2>&1 | Out-Null
+    Remove-IisSite $pool
 }
 
 foreach ($mode in $Modes) {
@@ -125,7 +96,7 @@ foreach ($mode in $Modes) {
     $env:ASPNETCORE_URLS = $base
     $env:W3CLogging__LogDirectory = $logs
     $env:UrlRewrite__Mode = $mode
-    $marker = New-Marker
+    $marker = New-Marker 'rewrite-check'
     $errors = Join-Path $work "rewrite-err-$mode.log"
     $process = Start-Process dotnet -ArgumentList "bin\$Name.dll" -WorkingDirectory $converted -PassThru -WindowStyle Hidden `
         -RedirectStandardError $errors -RedirectStandardOutput (Join-Path $work "rewrite-out-$mode.log")
@@ -144,8 +115,7 @@ foreach ($mode in $Modes) {
     }
     finally {
         # The worker process too (WebFormsProcess), and the port free before the next run.
-        if (-not $process.HasExited) { try { taskkill /PID $process.Id /T /F 2>&1 | Out-Null } catch { } }
-        foreach ($i in 1..100) { if (-not (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue)) { break }; Start-Sleep -Milliseconds 200 }
+        Stop-Converted $process $Port
         Remove-Item Env:W3CLogging__LogDirectory, Env:UrlRewrite__Mode
     }
 

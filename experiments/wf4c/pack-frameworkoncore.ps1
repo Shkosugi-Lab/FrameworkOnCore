@@ -2,8 +2,11 @@
 # experiments/wf4c/_feed as version $Version, and drops that version from the NuGet cache so the
 # next restore picks the new build up (a package version is cached once and never re-read).
 #
-#   .\experiments\wf4c\pack-frameworkoncore.ps1                  # rebuild System.Web only, pack everything
-#   .\experiments\wf4c\pack-frameworkoncore.ps1 -Build All       # rebuild every packed project first
+#   .\experiments\wf4c\pack-frameworkoncore.ps1                  # rebuild every packed project (what did not change is skipped), pack everything
+#   .\experiments\wf4c\pack-frameworkoncore.ps1 -Build Web       # rebuild System.Web only (and what it references), pack everything
+#
+# All by default: with Web by default a change to another project (System.ServiceModel.Activation's) went unpacked, and
+# the converted applications ran the old assembly (2026-12-05).
 #
 # Build order matters upstream (Web.Extensions fails when built before its references), so -Build
 # All builds in dependency order, after src/WebFormsForCore.Build when it was not built yet (it emits the
@@ -14,7 +17,7 @@
 # pack stops (a new version is needed: other machines take the published packages).
 param(
     [string]$Version,
-    [ValidateSet('Web', 'All', 'None')][string]$Build = 'Web'
+    [ValidateSet('Web', 'All', 'None')][string]$Build = 'All'
 )
 
 $ErrorActionPreference = 'Stop'

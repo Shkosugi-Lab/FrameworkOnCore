@@ -31,20 +31,15 @@ param([Parameter(Mandatory = $true)][ValidateSet('be', 'wt', 'mvcmovie', 'contos
 
 $ErrorActionPreference = 'Continue'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
-$webProjects = @{
-    be       = 'be\BlogEngine\BlogEngine.NET\BlogEngine.NET.csproj'
-    wt       = 'wt\WingtipToys\WingtipToys\WingtipToys.csproj'
-    mvcmovie = 'mvcmovie\MvcMovie\MvcMovie.csproj'
-    contoso  = 'contoso\ContosoUniversity\ContosoUniversity.csproj'
-    nop      = 'nop\NopCommerceStore\NopCommerceStore.csproj'
-}
+# The corpora (corpora.json): this one converted into experiments\wf4c\<name>, its web project where it was.
+$corpora = Get-Content (Join-Path $PSScriptRoot 'corpora.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 $nopConnection = 'Data Source=.\SQLEXPRESS;Initial Catalog=nopCommerceOps;Integrated Security=True;Persist Security Info=False;MultipleActiveResultSets=True;Connect Timeout=120'
 $verifier = Join-Path $repo 'tools\FrameworkOnCore.ParityTest\bin\alt\FrameworkOnCore.ParityTest.dll'
 & {  # built every time (incremental: quick): the verifier run is the one of this checkout
     dotnet build (Join-Path $repo 'tools\FrameworkOnCore.ParityTest') -o (Split-Path $verifier) --nologo -v q | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'FrameworkOnCore.ParityTest build failed' }
 }
-$project = Join-Path $PSScriptRoot $webProjects[$Name]
+$project = Join-Path $PSScriptRoot "$Name\$($corpora.$Name.project)"
 $directory = Split-Path $project -Parent
 $assembled = Join-Path $PSScriptRoot "$Name\site"
 if (Test-Path (Join-Path $assembled 'bin')) { $directory = $assembled }

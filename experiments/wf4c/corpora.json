@@ -1,0 +1,15 @@
+{
+  "_about": "The real applications (corpora) the scripts convert, analyze and run: their repository in corpora\\work (root), their web project in it (project; the converted one is experiments\\wf4c\\<name>\\<project>), the configuration their original is built and read in when not Debug (configuration), and their original build by the converter (original: the folder the site is deployed to, relative to the repository; the repository's setup steps after the build). Read by convert-corpora.ps1, analyze-corpora.ps1, probe-corpora.ps1, verify-windows.ps1, studio-verify.ps1 and corpora\\build-original.ps1.",
+  "be": { "root": "BlogEngine.NET-3.3.8.0", "project": "BlogEngine\\BlogEngine.NET\\BlogEngine.NET.csproj" },
+  "wt": { "root": "wingtiptoys-master", "project": "WingtipToys\\WingtipToys\\WingtipToys.csproj" },
+  "mojo": { "root": "mojoportal-3.1.6", "project": "Web\\mojoPortal.Web.csproj", "original": { "site": "Web" } },
+  "yaf": { "root": "YAFNET-3.2.15", "project": "yafsrc\\YetAnotherForum.NET\\YAF-SqlServer.csproj" },
+  "dnn": { "root": "Dnn.Platform-9.13.10", "project": "DNN Platform\\Website\\DotNetNuke.Website.csproj", "original": { "site": "Website" } },
+  "n2": { "root": "n2cms-master", "project": "src\\WebForms\\WebFormsTemplates\\N2.Templates.csproj",
+          "original": { "site": "src\\WebForms\\WebFormsTemplates", "steps": [ "build\\n2.proj;Templates-PrepareDependencies" ] } },
+  "imis": { "root": "web_app_vb-main", "project": "IMIS\\IMIS.vbproj", "configuration": "DemoRelease", "original": { "site": "IMIS" } },
+  "nop": { "root": "nopCommerce-release-1.90", "project": "NopCommerceStore\\NopCommerceStore.csproj", "original": { "site": "NopCommerceStore" } },
+  "mvcmovie": { "root": "MvcMovie", "project": "MvcMovie\\MvcMovie.csproj" },
+  "nop390": { "root": "nopCommerce-release-3.90", "project": "src\\Presentation\\Nop.Web\\Nop.Web.csproj", "original": { "site": "src\\Presentation\\Nop.Web" } },
+  "contoso": { "root": "ContosoUniversity", "project": "ContosoUniversity\\ContosoUniversity.csproj" }
+}

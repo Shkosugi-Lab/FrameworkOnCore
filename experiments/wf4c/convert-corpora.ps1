@@ -14,33 +14,13 @@ param([string[]]$Only = @('be', 'wt', 'mojo', 'yaf', 'dnn', 'n2', 'imis', 'nop',
 
 $repo = Resolve-Path (Join-Path $PSScriptRoot '..\..')
 Set-Location $repo
-$corpora = [ordered]@{
-    be   = @('BlogEngine.NET-3.3.8.0', 'BlogEngine\BlogEngine.NET\BlogEngine.NET.csproj')
-    wt   = @('wingtiptoys-master', 'WingtipToys\WingtipToys\WingtipToys.csproj')
-    mojo = @('mojoportal-3.1.6', 'Web\mojoPortal.Web.csproj')
-    yaf  = @('YAFNET-3.2.15', 'yafsrc\YetAnotherForum.NET\YAF-SqlServer.csproj')
-    dnn  = @('Dnn.Platform-9.13.10', 'DNN Platform\Website\DotNetNuke.Website.csproj')
-    n2   = @('n2cms-master', 'src\WebForms\WebFormsTemplates\N2.Templates.csproj')
-    imis = @('web_app_vb-main', 'IMIS\IMIS.vbproj')
-    nop  = @('nopCommerce-release-1.90', 'NopCommerceStore\NopCommerceStore.csproj')
-    # ASP.NET MVC 5.
-    mvcmovie = @('MvcMovie', 'MvcMovie\MvcMovie.csproj')
-    nop390 = @('nopCommerce-release-3.90', 'src\Presentation\Nop.Web\Nop.Web.csproj')
-    contoso = @('ContosoUniversity', 'ContosoUniversity\ContosoUniversity.csproj')
-}
-# Their original build, by the converter (--build-original: a Cake build, or else the solution): the
-# folder it deploys the site to, relative to the repository, the configuration (--configuration: the solution is built
-# in it and the projects are read in it) and the repository's setup steps after it. openIMIS: DemoRelease, the
-# configuration whose web.config transform the repository has (Web.Release.config is not in it).
-$originals = @{
-    dnn  = @{ Site = 'Website' }
-    mojo = @{ Site = 'Web' }
-    n2   = @{ Site = 'src\WebForms\WebFormsTemplates'; Steps = @('build\n2.proj;Templates-PrepareDependencies') }
-    imis = @{ Site = 'IMIS'; Configuration = 'DemoRelease' }
-    nop  = @{ Site = 'NopCommerceStore' }
-    # The solution's build puts the plugins in the web project's Plugins folder: the site is that folder.
-    nop390 = @{ Site = 'src\Presentation\Nop.Web' }
-}
+# The corpora (corpora.json): each one's repository in corpora\work, its web project, and its original build by the
+# converter (--build-original: a Cake build, or else the solution): the folder it deploys the site to, relative to the
+# repository, the configuration (--configuration: the solution is built in it and the projects are read in it) and the
+# repository's setup steps after it. openIMIS: DemoRelease, the configuration whose web.config transform the repository
+# has (Web.Release.config is not in it). nopCommerce 3.90: the solution's build puts the plugins in the web project's
+# Plugins folder, the site is that folder.
+$corpora = Get-Content (Join-Path $PSScriptRoot 'corpora.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 dotnet build src\FrameworkOnCore.Converter\FrameworkOnCore.Converter.csproj -v q -nologo | Out-Null
 if ($LASTEXITCODE -ne 0) { throw 'converter build failed' }
 $converter = 'src\FrameworkOnCore.Converter\bin\Debug\net10.0\FrameworkOnCore.Converter.dll'
@@ -58,20 +38,21 @@ function SectionCount([string]$report, [string]$title) {
 $logs = Join-Path $PSScriptRoot '_linux'
 New-Item -ItemType Directory $logs -Force | Out-Null
 foreach ($name in $Only) {
-    $root, $project = $corpora[$name]
+    $corpus = $corpora.$name
+    $root, $project = $corpus.root, $corpus.project
     $log = Join-Path $logs "foc-$name.log"
     # The deployed site of the original build (in <out>.original-<time>, the converter's newest; <out>.original before
     # it built in a new folder each time): the one built before if there is one (the build takes minutes; -Rebuild runs
     # it again).
     $siteArguments = @()
-    if ($originals.ContainsKey($name)) {
+    if ($corpus.original) {
         $built = @(Get-ChildItem $PSScriptRoot -Directory | Where-Object { $_.Name -match "^$([regex]::Escape($name))\.original(-\d{8}-\d{6}(-\d+)?)?$" } |
             Sort-Object { if ($_.Name -eq "$name.original") { '' } else { $_.Name } } -Descending)
-        $deployed = Join-Path $(if ($built) { $built[0].FullName } else { Join-Path $PSScriptRoot "$name.original" }) $originals[$name].Site
+        $deployed = Join-Path $(if ($built) { $built[0].FullName } else { Join-Path $PSScriptRoot "$name.original" }) $corpus.original.site
         $siteArguments = @(if ((Test-Path (Join-Path $deployed 'bin')) -and -not $Rebuild) { '--site', $deployed }
-                         else { '--build-original'; $originals[$name].Steps | Where-Object { $_ } | ForEach-Object { '--original-step', $_ } })
+                         else { '--build-original'; $corpus.original.steps | Where-Object { $_ } | ForEach-Object { '--original-step', $_ } })
     }
-    if ($originals[$name].Configuration) { $siteArguments += '--configuration', $originals[$name].Configuration }
+    if ($corpus.configuration) { $siteArguments += '--configuration', $corpus.configuration }
     dotnet $converter "corpora\work\$root\$project" --out "experiments\wf4c\$name" --root "corpora\work\$root" `
         --culture-profile experiments\wf4c\_culture\culture-profile.json @siteArguments *> $log
     $code = $LASTEXITCODE
@@ -133,10 +114,10 @@ foreach ($name in $Only) {
     # deployed one it was made from: the newest original build's, now (the conversion may have built one).
     $snapshotArguments = @("experiments\wf4c\$name", '--source', "corpora\work\$root", '--baseline', (Join-Path $snapshots "$name.json"),
         '--exit', $code, '--diff', (Join-Path $logs "snapshot-diff-$name.txt"))
-    if ($originals.ContainsKey($name)) {
+    if ($corpus.original) {
         $built = @(Get-ChildItem $PSScriptRoot -Directory | Where-Object { $_.Name -match "^$([regex]::Escape($name))\.original(-\d{8}-\d{6}(-\d+)?)?$" } |
             Sort-Object { if ($_.Name -eq "$name.original") { '' } else { $_.Name } } -Descending)
-        if ($built) { $snapshotArguments += '--site', (Join-Path $built[0].FullName $originals[$name].Site) }
+        if ($built) { $snapshotArguments += '--site', (Join-Path $built[0].FullName $corpus.original.site) }
     }
     if ($UpdateBaseline) { $snapshotArguments += '--update' }
     dotnet $converter snapshot @snapshotArguments

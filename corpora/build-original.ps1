@@ -32,12 +32,10 @@ $packages = Join-Path $legacy 'packages'
 # 対象は「元がビルドできることを実測したもの」だけ。足すときは実際に通してから。
 $targets = @(
     @{ Name = 'be'
-       Solution = 'BlogEngine.NET-3.3.8.0\BlogEngine\BlogEngine.sln'
-       Project = 'BlogEngine.NET-3.3.8.0\BlogEngine\BlogEngine.NET\BlogEngine.NET.csproj' },
+       Solution = 'BlogEngine.NET-3.3.8.0\BlogEngine\BlogEngine.sln' },
 
     @{ Name = 'wt'
-       Solution = 'wingtiptoys-master\WingtipToys\WingtipToys.sln'
-       Project = 'wingtiptoys-master\WingtipToys\WingtipToys\WingtipToys.csproj' },
+       Solution = 'wingtiptoys-master\WingtipToys\WingtipToys.sln' },
 
     # YAF はデータベースごとに .csproj を分けています。変換側が
     # SqlServer 版を入口にしているので、ここも揃えます。
@@ -45,7 +43,6 @@ $targets = @(
     # .sln が無いこのコーパスでは yafsrc 直下の任意のパスで足ります。
     @{ Name = 'yaf'
        Solution = 'YAFNET-3.2.15\yafsrc\YAF.sln'
-       Project = 'YAFNET-3.2.15\yafsrc\YetAnotherForum.NET\YAF-SqlServer.csproj'
        UseDotnetMsbuild = $true
        ReferenceAssemblies = 'net481' },
 
@@ -54,14 +51,15 @@ $targets = @(
     # (アセンブリの属性だけのファイルで、アプリの動きには関わらない)。
     @{ Name = 'mvcmovie'
        Solution = 'MvcMovie\MvcMovie.sln'
-       Project = 'MvcMovie\MvcMovie\MvcMovie.csproj'
        EmptyFiles = @('MvcMovie\MvcMovie\Properties\AssemblyInfo.cs') },
 
     # ASP.NET MVC 5 (Contoso University, EF6 Code First). Its packages are checked in (ContosoUniversitySolution\packages).
     @{ Name = 'contoso'
-       Solution = 'ContosoUniversity\ContosoUniversitySolution.sln'
-       Project = 'ContosoUniversity\ContosoUniversity\ContosoUniversity.csproj' }
+       Solution = 'ContosoUniversity\ContosoUniversitySolution.sln' }
 )
+# Their web projects: corpora.json's (experiments\wf4c), the repository's folder in work and the project in it.
+$corpora = Get-Content (Join-Path $repo 'experiments\wf4c\corpora.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+foreach ($target in $targets) { $target.Project = "$($corpora.($target.Name).root)\$($corpora.($target.Name).project)" }
 
 if ($Only) {
     $targets = $targets | Where-Object { $Only -contains $_.Name }

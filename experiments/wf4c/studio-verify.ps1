@@ -29,25 +29,16 @@ $loginFile = Join-Path $verify 'sql-login.txt'
 if (-not (Test-Path $loginFile)) { throw "$loginFile がありません(User ID=...;Password=...)" }
 $login = (Get-Content $loginFile -Raw).Trim()
 
-# Each corpus: its project and repository (corpora\work), its configuration, the connection strings its runs get (the
-# database's name; {server} is the server as each run reaches it), and app settings.
-$corpora = [ordered]@{
-    be       = @{ Root = 'BlogEngine.NET-3.3.8.0'; Project = 'BlogEngine\BlogEngine.NET\BlogEngine.NET.csproj' }
-    wt       = @{ Root = 'wingtiptoys-master'; Project = 'WingtipToys\WingtipToys\WingtipToys.csproj'
-                  Connections = @{ DefaultConnection = 'WingtipToys;MultipleActiveResultSets=True'; WingtipToys = 'WingtipToys;MultipleActiveResultSets=True' } }
-    mvcmovie = @{ Root = 'MvcMovie'; Project = 'MvcMovie\MvcMovie.csproj'
-                  Connections = @{ MovieDBContext = 'MvcMovie'; DefaultConnection = 'MvcMovieIdentity' } }
-    mojo     = @{ Root = 'mojoportal-3.1.6'; Project = 'Web\mojoPortal.Web.csproj'
-                  Connections = @{ MSSQLConnectionString = 'mojo_w2l' }; Settings = @{ MSSQLConnectionString = 'mojo_w2l' } }
-    yaf      = @{ Root = 'YAFNET-3.2.15'; Project = 'yafsrc\YetAnotherForum.NET\YAF-SqlServer.csproj'
-                  Connections = @{ yafnet = 'yafnet' } }
-    dnn      = @{ Root = 'Dnn.Platform-9.13.10'; Project = 'DNN Platform\Website\DotNetNuke.Website.csproj'
-                  Connections = @{ SiteSqlServer = 'dnn_w2l' } }
-    n2       = @{ Root = 'n2cms-master'; Project = 'src\WebForms\WebFormsTemplates\N2.Templates.csproj' }
-    imis     = @{ Root = 'web_app_vb-main'; Project = 'IMIS\IMIS.vbproj'; Configuration = 'DemoRelease'
-                  Connections = @{ IMISConnectionString = 'imis_w2l' } }
-    nop      = @{ Root = 'nopCommerce-release-1.90'; Project = 'NopCommerceStore\NopCommerceStore.csproj' }
-    nop390   = @{ Root = 'nopCommerce-release-3.90'; Project = 'src\Presentation\Nop.Web\Nop.Web.csproj' }
+# Each corpus (corpora.json): its project and repository (corpora\work), its configuration. And the connection strings its
+# runs get (the database's name; {server} is the server as each run reaches it), and app settings.
+$corpora = Get-Content (Join-Path $PSScriptRoot 'corpora.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+$databases = @{
+    wt       = @{ Connections = @{ DefaultConnection = 'WingtipToys;MultipleActiveResultSets=True'; WingtipToys = 'WingtipToys;MultipleActiveResultSets=True' } }
+    mvcmovie = @{ Connections = @{ MovieDBContext = 'MvcMovie'; DefaultConnection = 'MvcMovieIdentity' } }
+    mojo     = @{ Connections = @{ MSSQLConnectionString = 'mojo_w2l' }; Settings = @{ MSSQLConnectionString = 'mojo_w2l' } }
+    yaf      = @{ Connections = @{ yafnet = 'yafnet' } }
+    dnn      = @{ Connections = @{ SiteSqlServer = 'dnn_w2l' } }
+    imis     = @{ Connections = @{ IMISConnectionString = 'imis_w2l' } }
 }
 
 function Environment-Text($corpus, [string]$server) {
@@ -96,7 +87,7 @@ try {
     if ($studio.HasExited) { throw "Studio が起動しません: $status" }
 
     foreach ($name in $Only) {
-        $corpus = $corpora[$name]
+        $corpus = $corpora.$name
         $resultFile = Join-Path $results "$name.json"
         if ((Test-Path $resultFile) -and -not $Force) { "=== ${name}: 済み($resultFile)"; continue }
         $result = [ordered]@{ name = $name; started = (Get-Date).ToString('s') }
@@ -137,7 +128,7 @@ try {
                 }
                 $server = if ($run -eq 'container') { 'host.docker.internal,1433' } else { '127.0.0.1,1433' }
                 $path = "/analyses/$id/$run"
-                $started = Api POST $path @{ environment = (Environment-Text $corpus $server); rebuild = $false }
+                $started = Api POST $path @{ environment = (Environment-Text $databases[$name] $server); rebuild = $false }
                 $entry = Wait-State { (Api GET $path).$run } @('building', 'starting') 120 $run
                 $outcome = [ordered]@{ state = $entry.State; firstStatus = $entry.FirstStatus; url = $entry.Url; error = $entry.Error }
                 $outcome.ok = $entry.State -eq 'running' -and $entry.FirstStatus -lt 500

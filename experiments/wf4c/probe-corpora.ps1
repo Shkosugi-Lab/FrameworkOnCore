@@ -3,16 +3,10 @@
 #   .\experiments\wf4c\probe-corpora.ps1 [-Only mojo,yaf]
 param([string[]]$Only = @('be', 'wt', 'mojo', 'yaf', 'dnn', 'n2'), [int]$Port = 5096)
 
-$webProjects = @{
-    be   = 'be\BlogEngine\BlogEngine.NET\BlogEngine.NET.csproj'
-    wt   = 'wt\WingtipToys\WingtipToys\WingtipToys.csproj'
-    mojo = 'mojo\Web\mojoPortal.Web.csproj'
-    yaf  = 'yaf\yafsrc\YetAnotherForum.NET\YAF-SqlServer.csproj'
-    dnn  = 'dnn\DNN Platform\Website\DotNetNuke.Website.csproj'
-    n2   = 'n2\src\WebForms\WebFormsTemplates\N2.Templates.csproj'
-}
+# The corpora (corpora.json): each one converted into experiments\wf4c\<name>, its web project where it was.
+$corpora = Get-Content (Join-Path $PSScriptRoot 'corpora.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 foreach ($name in $Only) {
-    $project = Join-Path $PSScriptRoot $webProjects[$name]
+    $project = Join-Path $PSScriptRoot "$name\$($corpora.$name.project)"
     $directory = Split-Path $project -Parent
     # The site assembled from the deployed one (convert-corpora.ps1 with an original build), if any.
     $assembled = Join-Path $PSScriptRoot "$name\site"

@@ -259,7 +259,15 @@ public static class Paths
     }
 
     /// <summary>A relative path as MSBuild reads it, from the project's folder.</summary>
-    public static string FromProject(string projectDirectory, string path) =>
+    public static string FromProject(string projectDirectory, string path)
+    {
         // (a '%' with two hexadecimal digits after it is MSBuild's escape of another character: written as itself, "%25")
-        "$(MSBuildThisFileDirectory)" + FrameworkOnCore.Analysis.MSBuildText.EscapePath(Path.GetRelativePath(projectDirectory, path).Replace('/', '\\'));
+        var relative = Path.GetRelativePath(projectDirectory, path);
+        // On another drive there is no path from the project's folder (GetRelativePath gives the full path): the full path,
+        // as it is. It was put after $(MSBuildThisFileDirectory), "C:\out\Web\D:\repo\_feed": the package feed of a
+        // conversion into the temporary folder from a repository on D: was no folder (the CI's NU1301).
+        return Path.IsPathRooted(relative)
+            ? FrameworkOnCore.Analysis.MSBuildText.EscapePath(relative)
+            : "$(MSBuildThisFileDirectory)" + FrameworkOnCore.Analysis.MSBuildText.EscapePath(relative.Replace('/', '\\'));
+    }
 }

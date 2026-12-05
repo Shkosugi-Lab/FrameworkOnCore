@@ -5,6 +5,17 @@ namespace FrameworkOnCore.Tests;
 /// <summary>The helpers several places had a copy of each (SourceFolders, MSBuildText): what they answer.</summary>
 public sealed class SharedHelpersTests
 {
+    [Fact] // a path from the project's folder, unless it is on another drive (Windows): the full path then, not after $(MSBuildThisFileDirectory)
+    public void A_path_from_a_project_is_its_full_path_on_another_drive()
+    {
+        var root = Path.GetPathRoot(Path.GetTempPath())!;
+        var project = Path.Combine(root, "out", "Web");
+        Assert.Equal(@"$(MSBuildThisFileDirectory)..\feed", FrameworkOnCore.Converter.Paths.FromProject(project, Path.Combine(root, "out", "feed")));
+        if (!OperatingSystem.IsWindows()) return;
+        var other = root.StartsWith("D", StringComparison.OrdinalIgnoreCase) ? @"E:\repo\_feed" : @"D:\repo\_feed";
+        Assert.Equal(other, FrameworkOnCore.Converter.Paths.FromProject(project, other));
+    }
+
     [Theory]
     [InlineData(@"Web\App.csproj", false)]
     [InlineData(@"Web\bin\App.csproj", true)]

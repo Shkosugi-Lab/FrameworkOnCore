@@ -58,13 +58,28 @@ public sealed class SettingsTests : IClassFixture<SettingsTests.Server>
 
     static readonly Lazy<Golden> golden = new(() => JsonSerializer.Deserialize<Golden>(File.ReadAllText(GoldenFile), Json));
 
-    static Dictionary<string, string> Probe(Target target, SettingsVariant variant)
+    static Dictionary<string, string> Probe(Target target, SettingsVariant variant, Dictionary<string, string> details = null)
     {
         var folder = variant?.Folder ?? "/s/" + BaseId;
         var answers = new Dictionary<string, string>();
         foreach (var (name, send) in SettingsProbes.For(variant))
-            answers[name] = SettingsProbes.Summary(send(target, folder), target, folder);
+        {
+            var answer = send(target, folder);
+            answers[name] = SettingsProbes.Summary(answer, target, folder);
+            if (details != null && ErrorDetail(answer.Text) is { } detail) details[name] = detail;
+        }
         return answers;
+    }
+
+    // An ASP.NET error page's message (its title, its exception's details): shown with a difference, not compared.
+    static string ErrorDetail(string text)
+    {
+        var title = System.Text.RegularExpressions.Regex.Match(text, @"<title>\s*(.*?)\s*</title>", System.Text.RegularExpressions.RegexOptions.Singleline);
+        var details = System.Text.RegularExpressions.Regex.Match(text, @"(Exception Details|Parser Error Message):\s*</b>\s*(.*?)<br", System.Text.RegularExpressions.RegexOptions.Singleline);
+        if (!details.Success && !text.Contains("Exception", StringComparison.Ordinal)) return null;
+        var line = (title.Success ? title.Groups[1].Value : "") + (details.Success ? " | " + details.Groups[2].Value : "");
+        line = System.Net.WebUtility.HtmlDecode(System.Text.RegularExpressions.Regex.Replace(line, @"\s+", " ")).Trim();
+        return line.Length > 400 ? line[..400] : line;
     }
 
     // ---- the recording (iis-golden/settings.ps1)
@@ -266,7 +281,8 @@ public sealed class SettingsTests : IClassFixture<SettingsTests.Server>
             File.WriteAllText(Path.Combine(root, "iis-profile.config"), File.ReadAllText(ProfileFile).Replace("{root}", root));
         }, SettingsSite.Delete, allRequests: SettingsSite.ModulesForAllRequests(variant)) : null;
         if (application != null) target = new Target { Port = application.Port, Root = application.Root };
-        var port = Probe(target, variant);
+        var details = new Dictionary<string, string>();
+        var port = Probe(target, variant, details);
         // (FOC_SETTINGS_PRINT=file: the port's answers written there, to read them all)
         if (Environment.GetEnvironmentVariable("FOC_SETTINGS_PRINT") is { } print)
             lock (Json) File.AppendAllLines(print, port.Select(p => id + "\t" + p.Key + "\t" + p.Value));
@@ -276,7 +292,7 @@ public sealed class SettingsTests : IClassFixture<SettingsTests.Server>
         {
             var iis = variant?.Answers?.GetValueOrDefault(name) ?? golden.Value.Baseline[name];
             if (answer == iis || SettingsAllowed.Why(variant, name, iis, answer) != null) continue;
-            problems.Add(name + "\n    IIS : " + iis + "\n    port: " + answer);
+            problems.Add(name + "\n    IIS : " + iis + "\n    port: " + answer + (details.TryGetValue(name, out var detail) ? "\n    port's error: " + detail : ""));
         }
         Assert.True(problems.Count == 0, (variant?.ToString() ?? "the baseline") + "\n" + variant?.Config + "\n  " + string.Join("\n  ", problems));
     }

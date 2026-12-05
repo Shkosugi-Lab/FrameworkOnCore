@@ -30,6 +30,18 @@ public class FileChangesMonitorTests
     static void Invoke(object target, string method, params object[] arguments) =>
         target.GetType().GetMethod(method, Instance).Invoke(target, arguments);
 
+    // Linux: the folder's watch on the process's inotify instance (SharedInotify), not a FileSystemWatcher of its own.
+    static bool OnInotify(object completion) => completion.GetType().GetField("_inotifyWatch", Instance).GetValue(completion) != null;
+
+    // The watch's error (an overflow: InternalBufferOverflowException), on the way it has.
+    static void RaiseError(object completion, Exception error)
+    {
+        if (OnInotify(completion))
+            Invoke(completion, "OnInotifyChange", error is InternalBufferOverflowException ? FileAction.Overwhelming : FileAction.Error, null);
+        else
+            Invoke(completion, "OnManagedFileSystemError", null, new ErrorEventArgs(error));
+    }
+
     [Fact] // .NET Framework's actions (reference source; CacheDependency's documentation): a monitored file changed, renamed, deleted, created
     public void A_monitored_file_s_changes_are_notified()
     {
@@ -115,8 +127,10 @@ public class FileChangesMonitorTests
             var completion = Completion(monitor);
             var size = completion.GetType().GetField("_internalBufferSize", Instance);
             typeof(DirectoryMonitor).GetField("s_notificationBufferSizeIncreased", Static).SetValue(null, 0);
-            Invoke(completion, "OnManagedFileSystemError", null, new ErrorEventArgs(new InternalBufferOverflowException()));
+            RaiseError(completion, new InternalBufferOverflowException());
             Assert.True(changes.Wait(FileAction.Overwhelming));
+            // (inotify has no buffer of the watch's to grow: its queue is the kernel's)
+            if (OnInotify(completion)) return;
             Assert.Equal(16384, size.GetValue(completion));
             Invoke(completion, "TryGrowManagedNotificationBuffer");
             Invoke(completion, "TryGrowManagedNotificationBuffer");
@@ -149,7 +163,7 @@ public class FileChangesMonitorTests
         try
         {
             var completion = Completion(monitor);
-            Invoke(completion, "OnManagedFileSystemError", null, new ErrorEventArgs(new IOException("gone")));
+            RaiseError(completion, new IOException("gone"));
             Assert.True(changes.Wait(FileAction.Error));
             Assert.Null(Completion(monitor));
             Assert.False(monitor.IsMonitoring());
@@ -159,6 +173,7 @@ public class FileChangesMonitorTests
             Invoke(completion, "OnManagedFileSystemDeleted", null, new FileSystemEventArgs(WatcherChangeTypes.Deleted, site.Root, "a.txt"));
             Invoke(completion, "OnManagedFileSystemRenamed", null, new RenamedEventArgs(WatcherChangeTypes.Renamed, site.Root, "a.txt", "b.txt"));
             Invoke(completion, "OnManagedFileSystemError", null, new ErrorEventArgs(new IOException("gone")));
+            Invoke(completion, "OnInotifyChange", FileAction.Modified, "a.txt");
             Invoke(completion, "TryGrowManagedNotificationBuffer");
             Thread.Sleep(200);
             Assert.Equal(seen, changes.Seen.Count);
@@ -211,6 +226,27 @@ public class FileChangesMonitorTests
         {
             monitor.StopMonitoringPath(later, laterChanges);
             monitor.StopMonitoringPath(folder, folderChanges);
+        }
+    }
+
+    [Fact] // more folders monitored than inotify's instances per user (Linux: fs.inotify.max_user_instances, 128 by default; GitHub's runners): each still monitored, as on Windows
+    public void More_folders_than_inotify_instances_are_monitored()
+    {
+        using var site = new Site();
+        var monitor = new FileChangesMonitor(System.Web.Configuration.FcnMode.Default);
+        var files = Enumerable.Range(0, 300).Select(i => Path.Combine(site.Root, "f" + i, "web.config")).ToList();
+        foreach (var file in files) Directory.CreateDirectory(Path.GetDirectoryName(file));
+        var changes = new Changes();
+        foreach (var file in files) monitor.StartMonitoringFile(file, changes.Callback);
+        try
+        {
+            File.WriteAllText(files[^1], "<configuration />");
+            Assert.True(changes.Wait(FileAction.Added), string.Join(",", changes.Seen));
+            Assert.Contains(changes.Seen, s => s.Name == files[^1]);
+        }
+        finally
+        {
+            foreach (var file in files) monitor.StopMonitoringFile(file, changes);
         }
     }
 }

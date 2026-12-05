@@ -436,6 +436,7 @@ namespace System.Web {
 
 #if !NETFRAMEWORK
         FileSystemWatcher   _managedWatcher;
+        IDisposable         _inotifyWatch;                  // Linux: the folder's watch on the process's inotify instance (SharedInotify)
         int                 _internalBufferSize;
         NotifyFilters       _managedNotifyFilters;
         bool                _managedWatchSubtree;
@@ -512,6 +513,11 @@ namespace System.Web {
         void StartManagedDirectoryWatch(string dir, bool watchSubtree, uint notifyFilter) {
             _managedNotifyFilters = MapRdcwFilterToNotifyFilters(notifyFilter);
             _managedWatchSubtree = watchSubtree;
+            // Linux: a folder's watch on one inotify instance for the process (a FileSystemWatcher took an instance each:
+            // past fs.inotify.max_user_instances, 128, a folder's monitoring failed, its web.config a configuration error).
+            if (!watchSubtree && SharedInotify.TryWatch(dir, _managedNotifyFilters, OnInotifyChange, out _inotifyWatch)) {
+                return;
+            }
             _internalBufferSize = 8192;
             _managedWatcher = new FileSystemWatcher(dir) {
                 IncludeSubdirectories = watchSubtree,
@@ -523,6 +529,11 @@ namespace System.Web {
         }
 
         void StopManagedDirectoryWatch() {
+            if (_inotifyWatch != null) {
+                _inotifyWatch.Dispose();
+                _inotifyWatch = null;
+            }
+
             if (_managedWatcher == null) {
                 return;
             }
@@ -539,6 +550,16 @@ namespace System.Web {
         void ForwardManagedNotification(FileAction action, string fileName) {
             long ticks = DateTime.UtcNow.ToFileTimeUtc();
             OnFileChange(action, fileName, ticks);
+        }
+
+        void OnInotifyChange(FileAction action, string fileName) {
+            lock (_ndirMonCompletionHandleLock) {
+                if (_disposed != 0 || _inotifyWatch == null) {
+                    return;
+                }
+            }
+
+            OnFileChange(action, fileName, DateTime.UtcNow.ToFileTimeUtc());
         }
 
         void OnManagedFileSystemCreated(object sender, FileSystemEventArgs e) {

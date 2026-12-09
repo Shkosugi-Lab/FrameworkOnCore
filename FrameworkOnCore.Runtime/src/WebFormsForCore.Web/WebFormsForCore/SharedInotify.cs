@@ -26,7 +26,31 @@ namespace System.Web
 		const int IN_CLOEXEC = 0x80000, EINTR = 4;
 
 		[DllImport("libc", SetLastError = true)] static extern int inotify_init1(int flags);
-		[DllImport("libc", SetLastError = true)] static extern int inotify_add_watch(int fd, [MarshalAs(UnmanagedType.LPUTF8Str)] string path, uint mask);
+		[DllImport("libc", SetLastError = true, EntryPoint = "inotify_add_watch")] static extern int inotify_add_watch_libc(int fd, [MarshalAs(UnmanagedType.LPUTF8Str)] string path, uint mask);
+
+		// inotify_add_watch as the process finds it (dlsym of the main program: the libraries preloaded first): the
+		// converted application's container preloads casefs, which finds "/app/members" in "/app/Members" as Windows does
+		// (.NET's FileSystemWatcher calls it so). A DllImport of "libc" is libc's own: the folder of another case was none,
+		// its monitoring failed (the corpus on Linux: "Failed to start monitoring changes to '/app/members'").
+		static readonly IntPtr addWatch = NativeLibrary.TryGetExport(NativeLibrary.GetMainProgramHandle(), "inotify_add_watch", out var found) ? found : IntPtr.Zero;
+
+		static unsafe int inotify_add_watch(int fd, string path, uint mask, out int errno)
+		{
+			if (addWatch == IntPtr.Zero)
+			{
+				int result = inotify_add_watch_libc(fd, path, mask);
+				errno = result < 0 ? Marshal.GetLastPInvokeError() : 0;
+				return result;
+			}
+			var bytes = Encoding.UTF8.GetBytes(path + "\0");
+			fixed (byte* name = bytes)
+			{
+				Marshal.SetLastSystemError(0);
+				int result = ((delegate* unmanaged<int, byte*, uint, int>)addWatch)(fd, name, mask);
+				errno = result < 0 ? Marshal.GetLastSystemError() : 0;
+				return result;
+			}
+		}
 		[DllImport("libc", SetLastError = true)] static extern int inotify_rm_watch(int fd, int wd);
 		[DllImport("libc", SetLastError = true)] static extern nint read(int fd, byte[] buffer, nint count);
 
@@ -65,8 +89,8 @@ namespace System.Web
 					}
 					new Thread(ReadLoop) { IsBackground = true, Name = "FrameworkOnCore inotify" }.Start();
 				}
-				int wd = inotify_add_watch(fd, directory, Mask(filters) | IN_ONLYDIR | IN_EXCL_UNLINK | IN_MASK_ADD);
-				if (wd < 0) throw new IOException($"inotify_add_watch {directory}: errno {Marshal.GetLastPInvokeError()}");
+				int wd = inotify_add_watch(fd, directory, Mask(filters) | IN_ONLYDIR | IN_EXCL_UNLINK | IN_MASK_ADD, out int errno);
+				if (wd < 0) throw new IOException($"inotify_add_watch {directory}: errno {errno}");
 				var subscriber = new Subscriber { Wd = wd, Filters = filters, OnChange = onChange };
 				if (!watches.TryGetValue(wd, out var list)) watches[wd] = list = new List<Subscriber>();
 				list.Add(subscriber);

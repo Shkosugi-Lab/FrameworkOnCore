@@ -451,7 +451,8 @@ namespace Microsoft.AspNetCore.Builder
 					}
 				}
 			}
-			// removeServerHeader: no Server header on the answer.
+			// removeServerHeader: no Server header on the answer (one the application or a server other than Kestrel set; Kestrel's
+			// own comes after these callbacks: UseWebFormsIis writes it instead, not for these URLs).
 			if (filtering.RemoveServerHeader)
 				context.Response.OnStarting(() => { context.Response.Headers.Remove("Server"); return Task.CompletedTask; });
 			// requestLimits' maxAllowedContentLength (413.1), after the URL's checks (IIS 10: 300 KB posted to App_Data is

@@ -23,7 +23,7 @@ FrameworkParsing、FrameworkCultures)で合うようになったものは、既�
 | RuntimeUnitTests Fuzz/Allowed.cs | 10 | 8 | 0 | 2 | 0 |
 | RuntimeUnitTests RoundTrip/Allowed.cs | 13 | 13 | 0 | 0 | 0 |
 | RuntimeUnitTests Security/Attack(Allowed.cs、StepAllowed.cs) | 4 群 | 3 群 | 0 | 1 群 | 0 |
-| RuntimeUnitTests Security/Settings/SettingsAllowed.cs(Unsupported) | 8 | 1 | 0 | 7 | 0 |
+| RuntimeUnitTests Security/Settings/SettingsAllowed.cs(Unsupported) | 8 | 1 | 1 | 6 | 0 |
 | RuntimeUnitTests Web/ControlSweep | 5 | 5 | 0 | 0 | 0 |
 | WebControlsParity | 8 | 8 | 0 | 0 | 0 |
 | MobileParity | 4 | 4 | 0 | 0 | 0 |
@@ -32,7 +32,7 @@ FrameworkParsing、FrameworkCultures)で合うようになったものは、既�
 | DataServicesClientParity | 14 | 1 | 0 | 13(1 項目) | 0 |
 | PORT-CANDIDATES.md「移植では対応できないもの」 | 下の表 | | | | |
 
-(件数は一覧の項目数。コーパスは差の種類の数で、「—」の 1 件は変換器が合わせているはずのもの。removeServerHeader の原因は Kestrel のコードからの推定で、テストでは確かめていない。)
+(件数は一覧の項目数。コーパスは差の種類の数で、「—」の 1 件は変換器が合わせているはずのもの。)
 
 ## コーパス
 
@@ -93,7 +93,7 @@ FrameworkParsing、FrameworkCultures)で合うようになったものは、既�
 | Security/Attack | Response.Redirect の本文の Content-Type(クラシック パイプライン) | (b) 残り(S) | ハンドラーの Content-Type を使う IIS のクラシック モードの動き。クラシック モードのアプリが少ないので残す |
 | Security/Settings Unsupported | 匿名ユーザーのアカウント(anonymousAuthentication@userName) | (a) | Windows のアカウントがない(Linux)・ログオンしない |
 | Security/Settings Unsupported | serverRuntime、allowKeepAlive="false"、ドキュメントのフッター(3 件)、useOriginalURLEncoding="false" | (b) 残り(各 S〜M) | ポートが適用していない IIS の設定。変換レポートが知らせる。使うサイトが見つかってから |
-| Security/Settings Unsupported | removeServerHeader | (b) 残り(S) | WebFormsMiddleware は OnStarting で Server ヘッダーを消すが、Kestrel は OnStarting の後に(応答の開始時、Server が無ければ)自分の Server ヘッダーを足す(AddServerHeader)ので消えない。KestrelServerOptions.AddServerHeader を切り、消さない時はポートが書く形にする。UseWebForms より前のミドルウェア(WCF など)の答えの扱いを決める必要がある |
+| Security/Settings Unsupported | removeServerHeader | (b) 済 | WebFormsMiddleware は OnStarting で Server ヘッダーを消していたが、Kestrel は OnStarting の後に(Server が無ければ)自分の Server ヘッダーを足すので消えなかった(空の値を入れても `Server:` が出る。確かめた)。UseWebFormsIis が KestrelServerOptions.AddServerHeader を切り、`Server: Kestrel` を自分で書く。removeServerHeader の URL には書かない。SettingsTests の v0413 が IIS の答えと同じになり、Unsupported から外した。変換レポートも「適用する」に |
 | Web/ControlSweep | ScriptPath のフォルダーの版、正しくない正規表現、正しくない書式、Linux の通貨と AM/PM(2 件) | (a) | アセンブリの版(ポートは 10.0.29.0)、.NET の Regex・String.Format の文、ICU(テストのホストにカルチャ プロファイルが無い) |
 | WebControlsParity | ArrayList の文、AJAX のアセンブリの版、ScriptPath の版、パスの文字、CAS の PermissionSet、Hashtable の順、Linux のパスの区切り、Linux の OLE DB | (a) | 同上。CAS と OLE DB(Linux)は .NET に無い |
 | MobileParity | デザイナーのアダプター、InvalidCast の文、アセンブリの版、文字列のハッシュ値 | (a) | Visual Studio のデザイナーは移植しない、CoreLib の文言、版、ハッシュのランダム化 |
@@ -122,7 +122,6 @@ FrameworkParsing、FrameworkCultures)で合うようになったものは、既�
 | アプリの HttpUtility を FrameworkOnCore のものに | M | System.Web の型転送をやめ、System.Web.HttpUtility.dll との CS0433 を避ける参照の組み方(変換したプロジェクトとパッケージ) |
 | タイムゾーンの表示名 | M | Compat の関数(Windows: OS の UI 言語の MUI、Linux: カルチャ プロファイルの名前)と変換器の書き換え |
 | Linux の ar-SA などの既定の暦がグレゴリオ暦でないカルチャの日付の書式 | M | カルチャ プロファイルから作る ICU のデータで、その暦の書式も置き換える(まず Linux で確かめる) |
-| removeServerHeader | S | KestrelServerOptions.AddServerHeader を切り、ポートが Server ヘッダーを書く。前段のミドルウェアの答えの扱い |
 | IIS の設定の未対応(serverRuntime、allowKeepAlive、ドキュメントのフッター、useOriginalURLEncoding) | 各 S〜M | ホストのミドルウェアに足す |
 | Redirect の Content-Type(クラシック パイプライン) | S | クラシック モードのとき、ハンドラーの Content-Type を残す |
 | Linux の System.Drawing のメタファイル、曲線、ハーフトーン | L | GDI+ の算法を Skia の上に |

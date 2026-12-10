@@ -105,6 +105,5 @@ static class SettingsAllowed
         ["staticContent@enableDocFooter"] = "the document footer is not added to the static files" + Reported,
         ["staticContent@isDocFooterFileName"] = "the document footer is not added to the static files" + Reported,
         ["rewrite/rules@useOriginalURLEncoding"] = "useOriginalURLEncoding false is not applied" + Reported,
-        ["security/requestFiltering@removeServerHeader"] = "removeServerHeader is not applied: Kestrel writes its Server header" + Reported,
     };
 }

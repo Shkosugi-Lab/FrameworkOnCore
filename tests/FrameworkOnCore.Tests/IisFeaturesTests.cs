@@ -90,10 +90,10 @@ public class IisFeaturesTests : IDisposable
         var done = Assert.Single(findings, f => f.Feature.StartsWith("request filtering") && f.Status == IisFeatures.Status.Supported);
         Assert.Contains("hiddenSegments, denyUrlSequences, verbs, denyQueryStringSequences, allowDoubleEscaping, unescapeQueryString", done.Text);
         Assert.DoesNotContain(findings, f => f.Feature.StartsWith("request filtering") && f.Status == IisFeatures.Status.Partial);
-        // removeServerHeader is not (Kestrel writes its Server header)
-        var not = Assert.Single(Analyze("""<configuration><system.webServer><security><requestFiltering removeServerHeader="true" /></security></system.webServer></configuration>"""),
-            f => f.Feature.StartsWith("request filtering") && f.Status == IisFeatures.Status.Partial);
-        Assert.Contains("removeServerHeader", not.Text);
+        // removeServerHeader too (the host writes Kestrel's Server header itself, not for its URLs)
+        var removed = Analyze("""<configuration><system.webServer><security><requestFiltering removeServerHeader="true" /></security></system.webServer></configuration>""");
+        Assert.Contains("removeServerHeader", Assert.Single(removed, f => f.Feature.StartsWith("request filtering") && f.Status == IisFeatures.Status.Supported).Text);
+        Assert.DoesNotContain(removed, f => f.Feature.StartsWith("request filtering") && f.Status == IisFeatures.Status.Partial);
     }
 
     [Theory] // settings of IIS's schema the host does not read, each of which changes what is answered: reported

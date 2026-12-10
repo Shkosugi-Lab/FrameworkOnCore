@@ -47,15 +47,36 @@ namespace Microsoft.AspNetCore.Builder
 	/// </summary>
 	public static class WebFormsIisExtensions
 	{
+		// Kestrel's Server header ("Kestrel"), unless the answer has one or the URL's request filtering says removeServerHeader
+		// (the URL as the answer starts: a rewritten one's). A configuration IIS cannot read (500.19) still has it, as on IIS.
+		static System.Threading.Tasks.Task WriteServerHeader(object state)
+		{
+			var context = (Microsoft.AspNetCore.Http.HttpContext)state;
+			if (context.Response.Headers.ContainsKey("Server")) return System.Threading.Tasks.Task.CompletedTask;
+			bool remove;
+			try { remove = System.Web.IntegratedModeConfiguration.RequestFiltering(System.Web.Hosting.IisRequest.PathOf(context.Request)).RemoveServerHeader; }
+			catch (Exception) { remove = false; }
+			if (!remove) context.Response.Headers["Server"] = "Kestrel";
+			return System.Threading.Tasks.Task.CompletedTask;
+		}
+
 		public static IApplicationBuilder UseWebFormsIis(this IApplicationBuilder app)
 		{
 			var environment = app.ApplicationServices.GetService<IHostEnvironment>();
 			if (environment == null) return app;
 			var contentRoot = environment.ContentRootPath;
+			// The Server header, which request filtering's removeServerHeader takes off every answer of its URLs (IIS 10: no
+			// Server header on the pages, the static files, its own errors). Kestrel writes its own (AddServerHeader) after the
+			// response's OnStarting callbacks, when the answer has none, so that no callback can take it off (a value set to ""
+			// is sent empty): the port writes Kestrel's for it, but not where removeServerHeader is set.
+			var kestrel = app.ApplicationServices.GetService<Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Server.Kestrel.Core.KestrelServerOptions>>()?.Value;
+			var serverHeader = kestrel?.AddServerHeader == true;
+			if (serverHeader) kestrel.AddServerHeader = false;
 			// The URL as http.sys gives it to IIS (HttpSysUrl: decoded, its separators folded, its dot segments resolved), for
 			// every feature after it; what http.sys refuses is answered here.
 			app.Use(async (context, next) =>
 			{
+				if (serverHeader) context.Response.OnStarting(WriteServerHeader, context);
 				if (await System.Web.Hosting.HttpSysUrl.Canonicalize(context)) await next(context);
 			});
 			var configuration = app.ApplicationServices.GetService<IConfiguration>();

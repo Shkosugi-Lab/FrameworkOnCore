@@ -171,13 +171,11 @@ public static class IisFeatures
                 var applied = new[] { "fileExtensions", "hiddenSegments", "denyUrlSequences", "verbs", "filteringRules", "alwaysAllowedUrls",
                     "alwaysAllowedQueryStrings", "denyQueryStringSequences" }.Where(Set).ToList();
                 if (Child(Child(filtering, "requestLimits"), "headerLimits")?.Elements().Any() == true) applied.Add("requestLimits/headerLimits");
-                foreach (var attribute in new[] { "allowDoubleEscaping", "allowHighBitCharacters", "unescapeQueryString" })
+                // (removeServerHeader: the host writes Kestrel's Server header itself, but not for its URLs: UseWebFormsIis)
+                foreach (var attribute in new[] { "allowDoubleEscaping", "allowHighBitCharacters", "unescapeQueryString", "removeServerHeader" })
                     if (filtering.Attribute(attribute) != null) applied.Add(attribute);
                 if (applied.Count > 0) Add("request filtering (requestFiltering)", Status.Supported, string.Join(", ", applied) + ": applied as IIS applies them");
                 // (the rest of requestFiltering is applied: IIS 10's answers to each, the host's tests' iis-settings.json)
-                var parts = new List<string>();
-                if (filtering.Attribute("removeServerHeader") != null) parts.Add("removeServerHeader");
-                if (parts.Count > 0) Add("request filtering (requestFiltering)", Status.Partial, string.Join(", ", parts) + ": not applied");
             }
             // (sslFlags: applied as IIS 10 applies it, the host's tests' iis-settings.json: 403.4 without TLS, 403.5 Ssl128, 403.7
             // without a client certificate, 403.16 one not trusted; the certificate is the TLS connection's, asked for by

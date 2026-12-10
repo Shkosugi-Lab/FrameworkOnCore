@@ -9,13 +9,14 @@ namespace FrameworkOnCore.Tests;
 public sealed class StudioContainersTests
 {
     [Fact]
-    public void Ours_are_the_instances_and_those_without_the_data_label()
+    public void Ours_are_the_instances_only()
     {
         var me = Containers.Instance(Path.Combine(Path.GetTempPath(), "studio-a"));
         var other = Containers.Instance(Path.Combine(Path.GetTempPath(), "studio-b"));
         Assert.NotEqual(me, other);
-        var ps = $"c1\tid1\t{me}\r\nc2\tid2\t{other}\nc3\tid3\t\nc4\tid4\n\n";
-        Assert.Equal([("c1", "id1"), ("c3", "id3"), ("c4", "id4")], Containers.Ours(ps, me));
+        // another Studio's, and those of a Studio before the label (another one may run them now): not ours
+        var ps = $"c1\tid1\t{me}\r\nc2\tid2\t{other}\nc3\tid3\t\nc4\tid4\nc5\tid5\t{me}\n\n";
+        Assert.Equal([("c1", "id1"), ("c5", "id5")], Containers.Ours(ps, me));
     }
 
     [Fact]

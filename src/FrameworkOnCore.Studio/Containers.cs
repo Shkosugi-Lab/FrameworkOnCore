@@ -54,12 +54,13 @@ public sealed class Containers(AnalysisStore store, Conversions conversions)
 
     /// <summary>
     /// The containers of `docker ps -a --format "{{.ID}}\t{{.Label "foc.studio"}}\t{{.Label "foc.studio.data"}}"` (those
-    /// with the label foc.studio) that are this Studio's: their id and analysis' id. Of the instance, or with no
-    /// foc.studio.data at all (a Studio before it had the label: that one is no other's running now).
+    /// with the label foc.studio) that are this Studio's: their id and analysis' id. Of the instance only: one without
+    /// foc.studio.data (a Studio before the label) may be another Studio's that runs (the one-at-a-time rule of Start
+    /// still removes it).
     /// </summary>
     public static IReadOnlyList<(string Container, string Analysis)> Ours(string psOutput, string instance) =>
         psOutput.Split('\n').Select(l => l.TrimEnd('\r').Split('\t'))
-            .Where(f => f.Length >= 2 && f[0].Length > 0 && (f.Length < 3 || f[2].Length == 0 || f[2] == instance))
+            .Where(f => f.Length >= 3 && f[0].Length > 0 && f[2] == instance)
             .Select(f => (f[0], f[1])).ToList();
 
     /// <summary>

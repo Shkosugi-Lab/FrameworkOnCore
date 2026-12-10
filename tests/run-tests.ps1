@@ -10,6 +10,8 @@ that fails. What each command checks, and the commands themselves to run one by 
   .\tests\run-tests.ps1 -Set full       # before a release: runtime, the culture matrix, wt's and be's every operation, and Linux
                                         # (be's every operation there too)
   -Linux: Linux's runs too (commit, runtime; full has them): the tests' containers, then be and wt, one container at a time.
+  -CrossDriveTemp: the xunit projects run with TEMP and TMP on another drive than the repository (a subst drive, removed
+  afterwards: tests\scripts\CrossDriveTemp.ps1), as on GitHub's Windows runners (checkout on D:, temporary folder on C:).
 
 The rules of this machine (CLAUDE.md): the corpora are be and wt only; containers one after the other, never in the
 background; afterwards Docker Desktop is stopped and WSL shut down, and SQL Server Express stopped if this started it.
@@ -17,7 +19,7 @@ Corpora: corpora\fetch.ps1 once. Edge: ParityTest drives it (headless) for be/wt
 #>
 param(
     [Parameter(Mandatory = $true)][ValidateSet('quick', 'commit', 'runtime', 'full')][string]$Set,
-    [switch]$Linux)
+    [switch]$Linux, [switch]$CrossDriveTemp)
 
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -48,7 +50,8 @@ function Step([string]$name, [scriptblock]$command, [ValidateSet('exit', 'throw'
 function Test-Project([string]$project, [string]$filter) {
     $arguments = @('test', "tests\$project\$project.csproj", '-nologo')
     if ($filter) { $arguments += @('--filter', $filter) }
-    & dotnet @arguments
+    if ($CrossDriveTemp) { & "$repo\tests\scripts\CrossDriveTemp.ps1" { & dotnet @arguments }.GetNewClosure() }
+    else { & dotnet @arguments }
 }
 
 $linuxRuns = $Linux -or $Set -eq 'full'
@@ -114,7 +117,7 @@ try {
             } -Continue
             Step 'Linux RuntimeUnitTests' {
                 $ErrorActionPreference = 'Continue'
-                docker run --rm -m 6g -v "${repo}:/repo:ro" mcr.microsoft.com/dotnet/sdk:10.0 bash /repo/tests/RuntimeUnitTests/run-tests-linux.sh
+                & "$repo\tests\RuntimeUnitTests\run-tests-linux.ps1"
             } -Continue
             Step 'be on Linux vs IIS' {
                 & "$wf4c\run-linux.ps1" -App be\BlogEngine\BlogEngine.NET -Scenario corpora\regression\be.scenario.json -Golden corpora\parity\be.golden-webforms.json

@@ -12,11 +12,17 @@
 # -Matrix 'culture@zone',...: the tests run under each culture and time zone in turn (tests/Shared/TestEnvironment.cs's
 # FOC_TEST_CULTURE, and TZ: 'tr-TR@America/Los_Angeles', 'invariant@UTC'), SqlClientTests' too unless -Filter; each
 # run's results written to -Results <folder> as linux-<project>-<culture>-<zone>.trx (tests/run-matrix.ps1).
+# The CI's conditions: the sources are git archive's of the tracked files (uncommitted changes included, untracked files
+# not; LF line ends), not the Windows working tree (tests/scripts/LinuxSource.ps1); the gitignored build tasks and _feed
+# are copied from the working tree. -InotifyInstances (128 by default, 0: left as it is): fs.inotify.max_user_instances
+# of GitHub's Ubuntu runners, set in the Docker VM's kernel for the run (the container --privileged; a global setting,
+# set back at the end, reset by `wsl --shutdown` in any case: tests/RuntimeUnitTests/run-tests-linux.sh).
 # Exit code: 0 when the builds and every test run passed (each project runs even when one before failed); otherwise 1.
 param([string]$Image = 'mcr.microsoft.com/dotnet/sdk:10.0', [switch]$SqlServer, [string]$Filter,
     [ValidateSet('', 'libgdiplus', 'skia')][string]$DrawingBackend, [string]$GdipTrace, [switch]$ParityStrict,
-    [string[]]$Matrix, [string]$Results)
+    [string[]]$Matrix, [string]$Results, [int]$InotifyInstances = 128)
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+. (Join-Path $repo 'tests\scripts\LinuxSource.ps1')
 $arguments = @()
 if ($SqlServer) {
     . (Join-Path $repo 'experiments\wf4c\w2l-sql.ps1')
@@ -42,26 +48,14 @@ $script = @'
 set -e
 # System.Drawing's Linux implementation (the port) draws with SkiaSharp (fontconfig, the fonts), libgdiplus on request.
 apt-get update -qq >/dev/null 2>&1 && apt-get install -y -qq --no-install-recommends libgdiplus fonts-liberation2 tzdata >/dev/null 2>&1
-for d in src/FrameworkOnCore.Analyzers src/FrameworkOnCore.BehaviorAnalyzers src/FrameworkOnCore.Analysis src/FrameworkOnCore.Converter src/FrameworkOnCore.Studio experiments/wf4c/shims/FrameworkOnCore.Compat tests/FrameworkOnCore.Tests tests/Shared tests/Parity.Core tests/DataLinqParity tests/DrawingParity tests/DataVisualizationParity tests/MobileParity tests/DataServicesClientParity tests/SqlClientTests \
-         FrameworkOnCore.Runtime/src/WebFormsForCore.Data.Linq FrameworkOnCore.Runtime/src/WebFormsForCore.Data.Services.Client FrameworkOnCore.Runtime/src/WebFormsForCore.Data.SqlClient FrameworkOnCore.Runtime/src/WebFormsForCore.Drawing.Common FrameworkOnCore.Runtime/src/SigningKey FrameworkOnCore.Runtime/lib/WebFormsForCore.Build; do
-  mkdir -p /w/$d
-  (cd /repo/$d && find . -type f -not -path './bin/*' -not -path './obj/*' -exec cp --parents {} /w/$d/ \;)
-done
-# FrameworkOnCore's packages: the Chart control's and the mobile controls' parity programs reference the port as converted applications do.
+__INOTIFY__
+# The sources: git archive of the tracked files (New-LinuxSource, below), as the CI checks them out.
+mkdir -p /w && tar -xf /source/source.tar -C /w
+# The gitignored inputs, from the working tree (the CI downloads them from its build job): the build tasks the ports'
+# projects import (FakeStrongName), and FrameworkOnCore's packages: the Chart control's and the mobile controls' parity
+# programs reference the port as converted applications do.
+mkdir -p /w/FrameworkOnCore.Runtime/lib && cp -r /repo/FrameworkOnCore.Runtime/lib/WebFormsForCore.Build /w/FrameworkOnCore.Runtime/lib/
 mkdir -p /w/experiments/wf4c/_feed && cp /repo/experiments/wf4c/_feed/*.nupkg /w/experiments/wf4c/_feed/
-# Their version: rules/packages.json's, read by FrameworkOnCoreVersion.props.
-cp /repo/experiments/wf4c/FrameworkOnCoreVersion.props /w/experiments/wf4c/
-# What the LINQ to SQL port's csproj links from its parent (FrameworkOnCore's version attributes).
-cp /repo/FrameworkOnCore.Runtime/src/VersionInfo.cs /w/FrameworkOnCore.Runtime/src/
-# The ports' satellites: FrameworkOnCore's translations, which their csproj import (FrameworkOnCore.Translations.targets);
-# those of the ports copied only (the translation tests check each one against its sources: the others are not here).
-cp /repo/FrameworkOnCore.Runtime/src/FrameworkOnCore.Translations.targets /w/FrameworkOnCore.Runtime/src/
-mkdir -p /w/translations && cp /repo/translations/sources.json /w/translations/
-for l in $(ls /repo/translations); do
-  for a in System.Drawing.Common System.Data.SqlClient System.Data.Linq; do
-    if [ -d /repo/translations/$l/$a ]; then mkdir -p /w/translations/$l && cp -r /repo/translations/$l/$a /w/translations/$l/; fi
-  done
-done
 cd /w
 __DRAWING__
 # From here each command's own status is taken: both projects run, the exit code is 1 when either failed.
@@ -104,12 +98,43 @@ for p in $(find tests/FrameworkOnCore.Tests/bin -type d -path '*DataVisualizatio
          -e '0,/.libraries.: {/s//\x22libraries\x22: { \x22FocSkiaSharp\/1.0.0\x22: { \x22type\x22: \x22project\x22, \x22serviceable\x22: false, \x22sha512\x22: \x22\x22 },/' $p/DataVisualizationParity.deps.json
 done
 '@ -replace "`r", '' } else { '' }))
+# The runners' inotify limit, as tests/RuntimeUnitTests/run-tests-linux.sh sets it (set back when the container's shell exits).
+$script = $script.Replace('__INOTIFY__', $(if ($InotifyInstances -gt 0) { @"
+inotify_previous=`$(cat /proc/sys/fs/inotify/max_user_instances)
+echo $InotifyInstances > /proc/sys/fs/inotify/max_user_instances || { echo fs.inotify.max_user_instances could not be set: the container is not --privileged; exit 2; }
+trap 'echo `$inotify_previous > /proc/sys/fs/inotify/max_user_instances' EXIT
+echo fs.inotify.max_user_instances: $InotifyInstances, was `$inotify_previous
+"@ -replace "`r", '' } else { '' }))
 $script = $script.Replace('__NOBUILD__', $(if ($drawing) { '--no-build' } else { '' }))
 $script = $script.Replace('__FILTER__', $(if ($Filter) { "--filter '$Filter' --logger 'console;verbosity=normal'" } else { '' }))
 # The System.Data.SqlClient port's tests (Microsoft's functional tests and |DataDirectory|'s, with their TDS server) on
 # the managed SNI, Linux's; with -Filter, FrameworkOnCore.Tests' only.
 $script = $script.Replace('__MATRIXSQL__', $(if ($Filter) { '' } else { 'projects=$projects\ tests/SqlClientTests/SqlClientTests.csproj' }))
 $script = $script.Replace('__SQLCLIENT__', $(if ($Filter) { '' } else { 'dotnet test tests/SqlClientTests/SqlClientTests.csproj -nologo -v q || failed=1' }))
-docker run --rm @arguments -v "${repo}:/repo:ro" $Image bash -c $script
+$source = Join-Path ([IO.Path]::GetTempPath()) ('foc-linux-source-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+New-Item -ItemType Directory -Path $source | Out-Null
+try {
+    # The projects it builds, what their csproj read from their parents (FrameworkOnCoreVersion.props: the version of
+    # rules/packages.json; VersionInfo.cs; FrameworkOnCore.Translations.targets), and of the translations those of the
+    # ports only (the translation tests check each one against its sources: the others are not here).
+    $paths = @('src/FrameworkOnCore.Analyzers', 'src/FrameworkOnCore.BehaviorAnalyzers', 'src/FrameworkOnCore.Analysis',
+        'src/FrameworkOnCore.Converter', 'src/FrameworkOnCore.Studio', 'experiments/wf4c/shims/FrameworkOnCore.Compat',
+        'tests/FrameworkOnCore.Tests', 'tests/Shared', 'tests/Parity.Core', 'tests/DataLinqParity', 'tests/DrawingParity',
+        'tests/DataVisualizationParity', 'tests/MobileParity', 'tests/DataServicesClientParity', 'tests/SqlClientTests',
+        'FrameworkOnCore.Runtime/src/WebFormsForCore.Data.Linq', 'FrameworkOnCore.Runtime/src/WebFormsForCore.Data.Services.Client',
+        'FrameworkOnCore.Runtime/src/WebFormsForCore.Data.SqlClient', 'FrameworkOnCore.Runtime/src/WebFormsForCore.Drawing.Common',
+        'FrameworkOnCore.Runtime/src/SigningKey', 'experiments/wf4c/FrameworkOnCoreVersion.props',
+        'FrameworkOnCore.Runtime/src/VersionInfo.cs', 'FrameworkOnCore.Runtime/src/FrameworkOnCore.Translations.targets',
+        'translations/sources.json')
+    # Those that have translations only (git archive fails on a pathspec that matches nothing).
+    foreach ($assembly in 'System.Drawing.Common', 'System.Data.SqlClient', 'System.Data.Linq') {
+        $glob = ":(glob)translations/*/$assembly/**"
+        if (git -C $repo ls-files -- $glob) { $paths += $glob }
+    }
+    New-LinuxSource -Repository $repo -Paths $paths -Archive (Join-Path $source 'source.tar')
+    docker run --rm --privileged @arguments -v "${source}:/source:ro" -v "${repo}:/repo:ro" $Image bash -c $script
+    $status = $LASTEXITCODE
+}
+finally { Remove-Item -Recurse -Force $source -ErrorAction SilentlyContinue }
 # The container's exit code: 0 when everything built and passed, 1 when a build or a test run failed.
-exit $LASTEXITCODE
+exit $status

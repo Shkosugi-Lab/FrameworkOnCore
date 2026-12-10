@@ -10,6 +10,8 @@ name: FrameworkOnCore tools
 
 on:
   push:
+    # The packages' release (publish/frameworkoncore-<version>): the build of that commit, smoke-tested with them.
+    tags: ['publish/frameworkoncore-*']
     branches: [main, 'pivot/**']
     paths:
       - 'src/**'
@@ -49,11 +51,22 @@ jobs:
       # A push that raises FrameworkOnCore's version (the rules' frameworkOnCoreVersion) publishes it in the packages
       # workflow, which runs with this one and takes longer (its tests): the smoke test's analysis fetches the packages
       # of that version, so their release is waited for (it failed with a 404 when it was not).
-      - name: Wait for FrameworkOnCore's packages
+      # Packages are published by the release's tag only (publish/frameworkoncore-<version>): on a push to main whose
+      # version has no release yet, the build is not smoke-tested nor published (it would fetch packages that are not
+      # there; studio.ps1 builds src/ itself then), said; the tag's run waits for the packages workflow's release.
+      - id: packages
+        name: Wait for FrameworkOnCore's packages
         shell: pwsh
         run: |
           $rules = Get-Content src/FrameworkOnCore.Converter/rules/packages.json -Raw
           $version = [regex]::Match($rules, '"frameworkOnCoreVersion"\s*:\s*"([^"]+)"').Groups[1].Value
+          gh release view "frameworkoncore-$version" --repo $env:GITHUB_REPOSITORY *> $null
+          if ($LASTEXITCODE -ne 0 -and '${{ github.ref_type }}' -ne 'tag') {
+            "::notice::frameworkoncore-$version is not released yet: this build is neither smoke-tested nor published (release-frameworkoncore.ps1 tags the release)"
+            "published=false" >> $env:GITHUB_OUTPUT
+            exit 0
+          }
+          "published=true" >> $env:GITHUB_OUTPUT
           foreach ($i in 1..80) {
             gh release view "frameworkoncore-$version" --repo $env:GITHUB_REPOSITORY *> $null
             if ($LASTEXITCODE -eq 0) { "frameworkoncore-$version is published"; exit 0 }
@@ -62,6 +75,7 @@ jobs:
           }
           throw "frameworkoncore-$version is not published after 40 minutes (see the packages workflow: once it has published the version, re-run this one, or push a change of src/ or of this file)"
       - name: Smoke test
+        if: steps.packages.outputs.published == 'true'
         shell: pwsh
         run: |
           $runtime = Resolve-Path experiments/wf4c
@@ -78,6 +92,7 @@ jobs:
           }
           finally { Stop-Process -Id $studio.Id -Force }
       - name: Publish ${{ steps.name.outputs.asset }}
+        if: steps.packages.outputs.published == 'true'
         shell: pwsh
         env:
           ASSET: ${{ steps.name.outputs.asset }}

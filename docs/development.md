@@ -112,7 +112,7 @@ Studio が起動したアプリ(元のアプリ、ネイティブ起動)は、St
 
 ### `FrameworkOnCore.Runtime/` を変えるとき(開発者向け)
 
-ソースは `FrameworkOnCore.Runtime/` です。直したら `experiments/wf4c/pack-frameworkoncore.ps1 -Build All` で `_feed` にパッケージを作ります(`_feed` にある版は取得されません)。配るときは版を上げ(`rules/packages.json` の `frameworkOnCoreVersion`。版番号を書くのはそこだけ。公開済みの版のまま `FrameworkOnCore.Runtime/` を変えると、`pack-frameworkoncore.ps1` は止まります)、push します。GitHub Actions(`.github/workflows/frameworkoncore-packages.yml`)が同じ手順でビルドし、Linux でテストして、まだ無い版なら GitHub Release に置きます(手で動かすときは Actions の「FrameworkOnCore packages」の Run workflow。publish にチェックを入れたときだけ公開)。手元から置くときは `experiments/wf4c/publish-frameworkoncore.ps1`。
+ソースは `FrameworkOnCore.Runtime/` です。直したら `experiments/wf4c/pack-frameworkoncore.ps1 -Build All` で `_feed` にパッケージを作ります(`_feed` にある版は取得されません)。配るときは版を上げ(`rules/packages.json` の `frameworkOnCoreVersion`。版番号を書くのはそこだけ。公開済みの版のまま `FrameworkOnCore.Runtime/` を変えると、`pack-frameworkoncore.ps1` は止まります)、push します。GitHub Actions(`.github/workflows/frameworkoncore-packages.yml`)が同じ手順でビルドし、Linux でテストします。push だけでは公開しません。コーパス(`corpus/run.ps1`、`-Linux`)まで確かめたら `experiments/wf4c/release-frameworkoncore.ps1` を実行します。そのコミットの GitHub Actions がすべて通っていることを確かめてからタグ `publish/frameworkoncore-<版>` を push し、Actions がまだ無い版なら GitHub Release に置きます(Studio と変換器のビルドも、その版のパッケージで確かめてから置きます)。push の後は `release-frameworkoncore.ps1 -Status` で、そのコミットの Actions の結果を確かめます(手で動かすときは Actions の「FrameworkOnCore packages」の Run workflow。publish にチェックを入れたときだけ公開)。手元から置くときは `experiments/wf4c/publish-frameworkoncore.ps1`。
 
 ## 状態
 

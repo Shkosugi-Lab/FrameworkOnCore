@@ -5,8 +5,9 @@
 #   .\experiments\wf4c\pack-frameworkoncore.ps1 -Build All
 #   .\experiments\wf4c\publish-frameworkoncore.ps1                 # the version of rules/packages.json (frameworkOnCoreVersion)
 #
-# GitHub Actions does this on a push that changes FrameworkOnCore's WebFormsForCore (.github/workflows/frameworkoncore-packages.yml): built from FrameworkOnCore.Runtime/,
-# tested on Linux, published when the version has no release yet.
+# GitHub Actions does this for the tag publish/frameworkoncore-<version> (.github/workflows/frameworkoncore-packages.yml;
+# experiments/wf4c/release-frameworkoncore.ps1 pushes it once the commit's checks passed): built from FrameworkOnCore.Runtime/,
+# tested on Linux, published when the version has no release yet. A push to main builds and tests only.
 #
 # A version is published once: changed packages is a new version (pack-frameworkoncore.ps1 -Version, rules/packages.json frameworkOnCoreVersion).
 param(

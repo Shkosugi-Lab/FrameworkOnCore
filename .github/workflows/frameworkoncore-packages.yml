@@ -3,12 +3,14 @@
 # them (the test suite in the .NET SDK's container, as run-tests-linux.ps1 runs it), and published as the GitHub Release
 # frameworkoncore-<frameworkOnCoreVersion> (publish-frameworkoncore.ps1) that the converter, the analysis and Studio fetch.
 #
-# A version is published once. A push that changes FrameworkOnCore's WebFormsForCore (FrameworkOnCore.Runtime/, pack-frameworkoncore.ps1, the rules' frameworkOnCoreVersion)
-# publishes its version when there is no release of it yet. With one, the build fails when the packages' sources changed
-# since the release's commit (pack-frameworkoncore.ps1, frameworkoncore-version.ps1: changed packages are a new version,
-# raise frameworkOnCoreVersion in src/FrameworkOnCore.Converter/rules/packages.json, the one place it is written), and
-# passes without publishing when they did not (a change of the tests). Run by hand (workflow_dispatch) it builds and
-# tests, and publishes only when asked.
+# A version is published once, and only when asked: a push to main builds and tests; the tag
+# publish/frameworkoncore-<frameworkOnCoreVersion> (experiments/wf4c/release-frameworkoncore.ps1 pushes it once the
+# commit's checks passed) publishes it, when there is no release of it yet. A push published at once before: w2l.31 went
+# out with a bug the Linux corpus found an hour later (casefs and inotify_add_watch), and a new version had to follow.
+# With a release, the build fails when the packages' sources changed since the release's commit
+# (pack-frameworkoncore.ps1, frameworkoncore-version.ps1: changed packages are a new version, raise frameworkOnCoreVersion
+# in src/FrameworkOnCore.Converter/rules/packages.json, the one place it is written), and passes when they did not (a
+# change of the tests). Run by hand (workflow_dispatch) it builds and tests, and publishes only when asked.
 #
 # The Windows tests are not run here: their goldens are this project's Windows machine's (GDI+ drawing with its fonts,
 # a Japanese Windows' system font, IIS, SQL Server Express); run them there (dotnet test tests/FrameworkOnCore.Tests).
@@ -16,6 +18,8 @@ name: FrameworkOnCore packages
 
 on:
   push:
+    # The release's tag: publish/frameworkoncore-<version> (release-frameworkoncore.ps1).
+    tags: ['publish/frameworkoncore-*']
     branches: [main, 'pivot/**']
     paths:
       - 'FrameworkOnCore.Runtime/**'
@@ -148,7 +152,8 @@ jobs:
 
   publish:
     needs: [build, test-linux]
-    if: github.event_name == 'push' || inputs.publish
+    # The release's tag (its version the rules' one: checked below), or by hand when asked.
+    if: startsWith(github.ref, 'refs/tags/publish/frameworkoncore-') || inputs.publish
     runs-on: windows-latest
     env:
       GH_TOKEN: ${{ github.token }}
@@ -158,6 +163,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - name: The tag's version is the rules' one
+        if: startsWith(github.ref, 'refs/tags/publish/frameworkoncore-')
+        shell: pwsh
+        run: |
+          $tagged = '${{ github.ref_name }}'.Substring('publish/frameworkoncore-'.Length)
+          if ($tagged -ne $env:VERSION) { throw "the tag is for $tagged, the rules' frameworkOnCoreVersion is $env:VERSION" }
       - id: release
         name: Is the version published?
         shell: pwsh

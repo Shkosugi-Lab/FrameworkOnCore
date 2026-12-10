@@ -82,6 +82,8 @@
 
 ## 移植では対応できないもの(参考)
 
+コーパスとテストの既知の差を「対応しない」と「ポートで合わせられる」に分けた表、残した項目の大きさ: [KNOWN-DIFFERENCES.md](KNOWN-DIFFERENCES.md)(2026-12-11)。
+
 .NET のランタイムそのもの(System.Private.CoreLib)の違いは、アセンブリを差し替えられないので移植の対象になりません。変換器の書き換え(`platformReplacements`、`dllCallReplacements`)か、既知の差として扱います。
 
 アプリのコードがこれらの違いに頼っている所は、src/FrameworkOnCore.BehaviorAnalyzers(FOC1101-1107)が見つけ、解析(API-ANALYSIS.md、Studio の「自分で対応する所」)と変換レポート(「.NET では結果が変わる書き方」)に出す(2026-11-28):

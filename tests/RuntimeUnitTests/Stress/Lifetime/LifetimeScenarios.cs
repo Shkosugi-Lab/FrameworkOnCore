@@ -16,6 +16,9 @@ public sealed class LifetimeTarget
 
     public HttpClient Client() => Http.Client(Port);
 
+    /// <summary>The error pages the scenario's requests were answered with ("url: what the page says"), for a failure's message only.</summary>
+    public readonly List<string> ErrorPages = new();
+
     public void Write(string path, string text)
     {
         var file = Path.Combine(Root, path.Replace('/', Path.DirectorySeparatorChar));
@@ -86,6 +89,7 @@ sealed class LifetimeRun
             {
                 foreach (var field in text.Split(' ', '\r', '\n'))
                     if (field.StartsWith("id=") && SessionId.IsMatch(field[3..]) && !sessions.Contains(field[3..])) sessions.Add(field[3..]);
+                if (Security.ErrorPage.Detail(text) is { } error) lock (target.ErrorPages) target.ErrorPages.Add(url + ": " + error);
                 return status + " " + Clean(text);
             }
         }

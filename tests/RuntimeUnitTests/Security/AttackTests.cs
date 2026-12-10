@@ -213,7 +213,7 @@ public sealed class AttackTests : IClassFixture<AttackTests.Server>
         // (a request the port's Kestrel refused has no step: http.sys let it through to IIS)
         if (iis == null || port == null) return;
         var allowed = StepAllowed.Why(category, name, iis, port);
-        Assert.True(iis == port || allowed != null, $"IIS: {iis} ({trace.Decided ?? trace.Handlers}); the port: {port} (status {answer.Status})");
+        Assert.True(iis == port || allowed != null, $"IIS: {iis} ({trace.Decided ?? trace.Handlers}); the port: {port} (status {answer.Status})" + ErrorPage.Line(answer.Text, "the port's error: "));
     }
 
     // ---- the port against IIS
@@ -228,6 +228,6 @@ public sealed class AttackTests : IClassFixture<AttackTests.Server>
         var target = server.Target;
         var port = Observation.Of(@case, @case.Run(target), target);
         var problem = Allowed.Compare(iis, port);
-        Assert.True(problem == null, problem + "\n  IIS : " + iis + "\n  port: " + port);
+        Assert.True(problem == null, problem + "\n  IIS : " + iis + "\n  port: " + port + ErrorPage.Line(port.Text, "  port's error: "));
     }
 }

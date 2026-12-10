@@ -99,7 +99,9 @@ public sealed class LifetimeTests
             expected = expected.Select(Unordered).ToList();
             seen = seen.Select(Unordered).ToList();
         }
-        Assert.True(expected.SequenceEqual(seen), "IIS:\n  " + string.Join("\n  ", expected) + "\nthe port:\n  " + string.Join("\n  ", seen) + "\n" + server.Output);
+        string errors;
+        lock (target.ErrorPages) errors = target.ErrorPages.Count == 0 ? "" : "the port's error pages:\n  " + string.Join("\n  ", target.ErrorPages.Distinct()) + "\n";
+        Assert.True(expected.SequenceEqual(seen), "IIS:\n  " + string.Join("\n  ", expected) + "\nthe port:\n  " + string.Join("\n  ", seen) + "\n" + errors + server.Output);
     }
 
     // ---- the recording (iis-golden/record.ps1)

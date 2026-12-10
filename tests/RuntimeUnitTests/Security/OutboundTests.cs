@@ -54,8 +54,14 @@ public sealed class OutboundTests : IClassFixture<OutboundTests.Server>
 
     static string Key(OutboundFolder folder, string request) => folder.Id + ": " + request;
 
-    static string Send(Target target, OutboundFolder folder, Func<Target, string, RawHttp.Answer[]> send) =>
-        string.Join(" || ", send(target, "/o/" + folder.Id).Select(a => OutboundSite.Summary(a, target)));
+    static string Send(Target target, OutboundFolder folder, Func<Target, string, RawHttp.Answer[]> send) => Send(target, folder, send, out _);
+
+    // (the answers too: their error pages' details for a failure's message)
+    static string Send(Target target, OutboundFolder folder, Func<Target, string, RawHttp.Answer[]> send, out RawHttp.Answer[] answers)
+    {
+        answers = send(target, "/o/" + folder.Id);
+        return string.Join(" || ", answers.Select(a => OutboundSite.Summary(a, target)));
+    }
 
     public static IEnumerable<object[]> Cases =>
         OutboundFolders.All.SelectMany(f => f.Requests.Select(r => new object[] { f.Id, r.Name }));
@@ -119,10 +125,11 @@ public sealed class OutboundTests : IClassFixture<OutboundTests.Server>
         var (_, send) = folder.Requests.Single(r => r.Name == request);
         Assert.True(golden.Value.Answers.TryGetValue(Key(folder, request), out var iis), "no IIS answer for " + Key(folder, request) + ": record again (iis-golden/outbound.ps1)");
         var target = server.Target;
-        var port = Send(target, folder, send);
+        var port = Send(target, folder, send, out var answers);
         if (port == iis) return;
         var why = OutboundAllowed.Why(folder, request, iis, port);
-        Assert.True(why != null, Key(folder, request) + "\n  IIS : " + iis + "\n  port: " + port);
+        Assert.True(why != null, Key(folder, request) + "\n  IIS : " + iis + "\n  port: " + port +
+            string.Concat(answers.Select((a, i) => ErrorPage.Line(a.Text, "  port's error" + (answers.Length > 1 ? " (answer " + (i + 1) + ")" : "") + ": "))));
     }
 }
 

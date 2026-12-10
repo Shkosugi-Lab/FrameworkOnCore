@@ -31,6 +31,12 @@ namespace System.ServiceModel.Activation
         /// <summary>CoreWCF's services, for the requests ASP.NET's pipeline gives them (compatibility mode); null: none.</summary>
         public static RequestDelegate Services;
 
+        /// <summary>
+        /// Makes the services at their first request (null: made as the application started): the application's factories
+        /// run then, in the request (HttpContext.Current), as WCF's activation ran them on .NET Framework.
+        /// </summary>
+        public static Func<RequestDelegate> Activate;
+
         /// <summary>The addresses whose service's activation fails, and why (.NET Framework's message).</summary>
         public static Dictionary<string, string> ActivationErrors = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
     }
@@ -59,12 +65,13 @@ namespace System.ServiceModel.Activation
 
         internal static async Task Serve(HttpContext context)
         {
+            // (made at the first request: their activation errors known then)
+            RequestDelegate services = ServiceModelHosting.Services ?? ServiceModelHosting.Activate?.Invoke();
             if (ServiceModelHosting.ActivationErrors.TryGetValue(context.Request.FilePath, out string error))
             {
                 throw new InvalidOperationException(error);
             }
             var worker = ((IServiceProvider)context).GetService(typeof(HttpWorkerRequest)) as IAspNetCoreWorkerRequest;
-            RequestDelegate services = ServiceModelHosting.Services;
             if (worker?.Context == null || services == null)
             {
                 // (a .svc no service of CoreWCF's answers: WCF's EndpointNotFoundException, 404)

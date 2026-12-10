@@ -61,6 +61,7 @@ namespace System.ServiceModel.Activation
         public bool AspNetCompatibilityEnabled => _config.AspNetCompatibilityEnabled;
 
         private readonly ServiceModelSection _config;
+        private bool _runFactories = true;
         private readonly Action<string> _log;
         private readonly IReadOnlyList<Uri> _siteAddresses;
 
@@ -75,10 +76,14 @@ namespace System.ServiceModel.Activation
         private static readonly Regex s_attribute = new Regex(@"(?<name>\w+)\s*=\s*(""(?<value>[^""]*)""|'(?<value>[^']*)')", RegexOptions.Compiled);
 
         /// <param name="siteAddresses">The site's addresses (http://machine:port/): a factory's base addresses are the service's at each.</param>
-        public static ServicePlan Build(string siteRoot, Action<string> log, IReadOnlyList<Uri> siteAddresses = null)
+        /// <param name="runFactories">
+        /// False: the application's factories are not run (their services as web.config configures them): the plan of the
+        /// addresses before the services' first request, when the factories run (compatibility mode, UseWebFormsServiceModel).
+        /// </param>
+        public static ServicePlan Build(string siteRoot, Action<string> log, IReadOnlyList<Uri> siteAddresses = null, bool runFactories = true)
         {
             var config = ServiceModelSection.Load(siteRoot);
-            var plan = new ServicePlan(config, log, siteAddresses);
+            var plan = new ServicePlan(config, log, siteAddresses) { _runFactories = runFactories };
             foreach (var activation in Activations(siteRoot, config, log))
             {
                 plan.Add(activation.Address, activation.Service, activation.Factory, activation.Source);
@@ -178,7 +183,7 @@ namespace System.ServiceModel.Activation
             else if (factoryName == "System.ServiceModel.Activation.ServiceHostFactory")
             {
             }
-            else if (factoryName != null)
+            else if (factoryName != null && _runFactories)
             {
                 host = RunFactory(factory, factoryName, serviceName, address, source, out bool failed);
                 if (failed)

@@ -242,7 +242,7 @@ namespace FrameworkOnCore.Runtime.Tests.Wcf
     {
         protected override ServiceHost CreateServiceHost(Type serviceType, Uri[] baseAddresses)
         {
-            Log.Add("SettingsFactory where=" + System.Web.Configuration.WebConfigurationManager.AppSettings["where"]);
+            Log.Add("SettingsFactory where=" + System.Web.Configuration.WebConfigurationManager.AppSettings["where"] + " request=" + (HttpContext.Current?.Request.FilePath ?? "none"));
             return new ServiceHost(serviceType, baseAddresses);
         }
     }

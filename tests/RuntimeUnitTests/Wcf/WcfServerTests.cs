@@ -172,7 +172,8 @@ public class WcfCompatibilityTests : IClassFixture<CompatibilitySite>
         Assert.DoesNotContain("SettingsFactory failed", site.Output);
         var answer = WcfRequests.SoapProbe(site, "/Settings.svc");
         Assert.True(answer.Status == 200, answer + "\n" + site.Output);
-        Assert.Contains("SettingsFactory where=web.config", answer["factory.log"]);
+        // (compatibility mode: run at the services' first request, in it, as WCF's activation ran it: HttpContext.Current's)
+        Assert.Matches(@"SettingsFactory where=web\.config request=/\w+\.svc", answer["factory.log"]);
         // (and the application's code after it)
         Assert.Equal("web.config", answer["setting"]);
     }

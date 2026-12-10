@@ -25,6 +25,18 @@ $wf4c = Join-Path $Repository 'experiments\wf4c'
 
 function Get-LongPath([string]$Path) { if ($Path.StartsWith('\\?\')) { $Path } elseif ($Path.StartsWith('\\')) { '\\?\UNC\' + $Path.Substring(2) } else { '\\?\' + $Path } }
 
+# A folder deleted with what is in it; read-only files (a git repository's objects in a test's folder) made writable first,
+# as Directory.Delete refuses them ("Access to the path ... is denied").
+function Remove-Folder([string]$Path) {
+    $long = Get-LongPath $Path
+    try { [IO.Directory]::Delete($long, $true); return } catch [UnauthorizedAccessException] { }
+    foreach ($file in [IO.Directory]::EnumerateFiles($long, '*', [IO.SearchOption]::AllDirectories)) {
+        $attributes = [IO.File]::GetAttributes($file)
+        if ($attributes -band [IO.FileAttributes]::ReadOnly) { [IO.File]::SetAttributes($file, $attributes -band -bnot [IO.FileAttributes]::ReadOnly) }
+    }
+    [IO.Directory]::Delete($long, $true)
+}
+
 # A file's or a folder's size in bytes (what can be read of it).
 function Get-Size([string]$Path) {
     $long = Get-LongPath $Path
@@ -75,7 +87,7 @@ function Add-Folder([string]$What, [string]$Folder, [scriptblock]$Keep) {
         param($folder, $whole)
         if ($whole -and -not (& $holds $folder)) {
             $kept = if (-not $Keep) { @() } else { @((New-Object IO.DirectoryInfo (Get-LongPath $folder)).EnumerateFiles('*', [IO.SearchOption]::AllDirectories) | Where-Object { & $Keep $_.FullName.Substring(4) }) }
-            if ($kept.Count -eq 0) { Add-Item $What $folder { param($path) [IO.Directory]::Delete((Get-LongPath $path), $true) }; return }
+            if ($kept.Count -eq 0) { Add-Item $What $folder { param($path) Remove-Folder $path }; return }
         }
         foreach ($child in (New-Object IO.DirectoryInfo (Get-LongPath $folder)).EnumerateFileSystemInfos()) {
             $path = $child.FullName.Substring(4)
@@ -112,7 +124,7 @@ Add-Folder 'run logs (_linux)' (Join-Path $wf4c '_linux') { param($path) (Split-
 # The tests' folders in %TEMP%.
 $cutoff = (Get-Date).AddHours(-$TempHours)
 foreach ($folder in (Get-ChildItem $env:TEMP -Directory -Filter 'foc-*' -ErrorAction SilentlyContinue)) {
-    if ($folder.LastWriteTime -lt $cutoff) { Add-Item "test folders in %TEMP% (older than $TempHours h)" $folder.FullName { param($path) [IO.Directory]::Delete((Get-LongPath $path), $true) } }
+    if ($folder.LastWriteTime -lt $cutoff) { Add-Item "test folders in %TEMP% (older than $TempHours h)" $folder.FullName { param($path) Remove-Folder $path } }
 }
 
 # The real applications' working folders: only when asked.

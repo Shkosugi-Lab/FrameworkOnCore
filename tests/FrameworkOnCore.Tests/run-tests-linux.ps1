@@ -125,7 +125,9 @@ try {
         'FrameworkOnCore.Runtime/src/WebFormsForCore.Data.SqlClient', 'FrameworkOnCore.Runtime/src/WebFormsForCore.Drawing.Common',
         'FrameworkOnCore.Runtime/src/SigningKey', 'experiments/wf4c/FrameworkOnCoreVersion.props',
         'FrameworkOnCore.Runtime/src/VersionInfo.cs', 'FrameworkOnCore.Runtime/src/FrameworkOnCore.Translations.targets',
-        'translations/sources.json')
+        'translations/sources.json',
+        # The samples the behaviour analysis' tests analyze (BehaviorAnalysisTests: the repository found by its samples).
+        'samples/BclProbe', 'samples/DataFileProbe')
     # Those that have translations only (git archive fails on a pathspec that matches nothing).
     foreach ($assembly in 'System.Drawing.Common', 'System.Data.SqlClient', 'System.Data.Linq') {
         $glob = ":(glob)translations/*/$assembly/**"

@@ -51,6 +51,7 @@ builder.Services.ConfigureHttpJsonOptions(o =>
 var store = new AnalysisStore(data, runtime);
 var conversions = new Conversions(store, runtime);
 var containers = new Containers(store, conversions);
+containers.RemoveLeftovers();
 var originals = new Originals(store);
 Originals.RemoveLeftovers();
 var natives = new Natives(store, conversions);
@@ -68,8 +69,8 @@ app.Use((context, next) =>
     context.Response.StatusCode = StatusCodes.Status403Forbidden;
     return Task.CompletedTask;
 });
-// The sites Studio runs on this machine end with it (IIS's sites it added are removed).
-app.Lifetime.ApplicationStopping.Register(() => { originals.StopAll(); natives.StopAll(); });
+// The sites Studio runs on this machine end with it (IIS's sites it added are removed), its containers too.
+app.Lifetime.ApplicationStopping.Register(() => { originals.StopAll(); natives.StopAll(); containers.StopAll(); });
 // An analysis' URLs (/api/analyses/{id}/...) are an analysis' only: an id that is none is 404 before any endpoint combines
 // it with a path (one that ran first read and wrote by it: "..\.." of /result read the data folder's parent's file; an
 // id not there had a conversion's state).

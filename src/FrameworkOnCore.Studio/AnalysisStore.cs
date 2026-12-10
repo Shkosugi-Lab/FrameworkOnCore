@@ -76,6 +76,9 @@ public sealed class AnalysisStore
 
     public AnalysisEntry? Get(string id) => entries.GetValueOrDefault(id);
 
+    /// <summary>The folder of the analyses (--data).</summary>
+    public string Data => data;
+
     public string Folder(string id) => Path.Combine(data, id);
     public string ResultFile(string id) => Path.Combine(Folder(id), "api-analysis.json");
     public string ChoicesFile(string id) => Path.Combine(Folder(id), "foc-choices.json");

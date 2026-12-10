@@ -75,7 +75,7 @@ Studio は 5 つの手順のウィザードです(左の手順から、どこへ
 4. **変換・ビルド**: 保存した選択で変換とビルドを行います。変換では毎回、元のアプリをステップ 1 と同じ手順(MSBuild、追加の手順)で、まっさらな状態からビルドし直し、配置されるサイトから組み立てます(`--build-original`)。追加の手順(`--original-step`。N2 の `build\n2.proj;Templates-PrepareDependencies` など)はステップ 1 で入れます(「変換のコマンドをコピー」のコマンドにも入ります)。変換レポートは節ごとに開いて見られます。
 5. **実行・デプロイ**: 変換の出力の ZIP のダウンロード(Linux 用は Dockerfile と systemd 用のスクリプト付き、Windows 用はサイトだけ。どちらもその OS 用の部品だけで、`obj` を除く)、この PC の dotnet での起動(ネイティブ起動、Docker 不要)、Dockerfile からイメージを作って localhost のポートでのコンテナ起動(Docker Desktop が要ります。Studio のコンテナは一度に一つ)。どちらも接続文字列などを環境変数(`SQLCONNSTR_<名前>`、`APPSETTING_<キー>`)で渡せます(それぞれ別に保存。コンテナの中からは LocalDB やこの PC の localhost は見えないので、`host.docker.internal` を使う)。ECR への発行は予定です。コマンドラインで変換するためのコマンドもコピーできます。
 
-Studio が起動したアプリ(元のアプリ、ネイティブ起動)は、Studio を止めると止まります(強制終了でも止まり、IIS に作ったサイトは次の起動で消えます)。
+Studio が起動したアプリ(元のアプリ、ネイティブ起動、コンテナ)は、Studio を止めると止まります(強制終了でもアプリは止まり、IIS に作ったサイトとコンテナは次の起動で消えます)。コンテナは `docker run` のラベル(`foc.studio=<解析の ID>`、`foc.studio.data=<データ フォルダーのハッシュ>`)で見分け、この片付けでは別のデータ フォルダーの Studio のコンテナには触りません。
 
 画面のソースは `src/FrameworkOnCore.Studio/ui`(React と Cloudscape、Vite)で、ビルドした結果を `src/FrameworkOnCore.Studio/wwwroot` に置いています(コミット済み)。`ui` を変えたときは、Studio のビルドが Node.js(npm)で画面もビルドし直します(npm が無ければ、コミット済みの `wwwroot` をそのまま使います)。画面の文言は `ui/src/messages.js` に日本語と英語を並べて書き、部品と設定の英語は `src/FrameworkOnCore.Analysis/catalog/components.en.json` にあります(全部に英語があることをテストで確かめています)。
 

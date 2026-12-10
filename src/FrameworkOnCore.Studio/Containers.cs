@@ -29,14 +29,70 @@ public sealed record ContainerRequest(string? Environment);
 /// (docker build), then a container of it (docker run) on a port of localhost, until the site answers. One container of
 /// Studio at a time (memory: a new one stops the one before). Settings come as environment variables, as the deployment
 /// takes them (deploy/README.md): an env file for docker run, removed once it has started.
+/// The containers end with Studio: StopAll when it stops, and when it was killed (its stopping not run), the ones it left
+/// are removed at its next start (RemoveLeftovers). They are known by their labels: foc.studio (the analysis' id) and
+/// foc.studio.data (this Studio's data folder's, Instance): another Studio's (another data folder) is not touched then.
 /// </summary>
 public sealed class Containers(AnalysisStore store, Conversions conversions)
 {
     const string Label = "foc.studio";
+    const string DataLabel = "foc.studio.data";
     static readonly JsonSerializerOptions json = new(AnalysisResult.Json);
     readonly ConcurrentDictionary<string, ContainerEntry> entries = new(StringComparer.Ordinal);
     readonly ConcurrentDictionary<string, StudioLog> logs = new(StringComparer.Ordinal);
     readonly BackgroundJobs jobs = new();
+    readonly string instance = Instance(store.Data);
+    Task leftovers = Task.CompletedTask;
+
+    /// <summary>The label value of a data folder's Studio: its full path's hash (a path has characters docker's filters do not take).</summary>
+    public static string Instance(string data)
+    {
+        var path = Path.GetFullPath(data).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (OperatingSystem.IsWindows()) path = path.ToUpperInvariant();
+        return Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(path)))[..16];
+    }
+
+    /// <summary>
+    /// The containers of `docker ps -a --format "{{.ID}}\t{{.Label "foc.studio"}}\t{{.Label "foc.studio.data"}}"` (those
+    /// with the label foc.studio) that are this Studio's: their id and analysis' id. Of the instance, or with no
+    /// foc.studio.data at all (a Studio before it had the label: that one is no other's running now).
+    /// </summary>
+    public static IReadOnlyList<(string Container, string Analysis)> Ours(string psOutput, string instance) =>
+        psOutput.Split('\n').Select(l => l.TrimEnd('\r').Split('\t'))
+            .Where(f => f.Length >= 2 && f[0].Length > 0 && (f.Length < 3 || f[2].Length == 0 || f[2] == instance))
+            .Select(f => (f[0], f[1])).ToList();
+
+    /// <summary>
+    /// Studio starts: the containers a Studio of the same data folder left (killed: its stopping was not run) are removed,
+    /// in the background (Docker may answer slowly, or not at all); a container started meanwhile waits for it.
+    /// </summary>
+    public void RemoveLeftovers() => leftovers = Task.Run(RemoveOurs);
+
+    /// <summary>Studio stops: what builds or starts is cancelled, and its containers are removed.</summary>
+    public void StopAll()
+    {
+        foreach (var id in entries.Keys.ToList()) jobs.Cancel(id);
+        jobs.WaitAll();
+        RemoveOurs();
+    }
+
+    // This Studio's containers removed, and the analyses' entries that said they run: stopped.
+    void RemoveOurs()
+    {
+        var listed = Docker("ps", "-a", "--filter", $"label={Label}", "--format", $"{{{{.ID}}}}\t{{{{.Label \"{Label}\"}}}}\t{{{{.Label \"{DataLabel}\"}}}}");
+        if (listed.Exit != 0) return;
+        var ours = Ours(listed.Output, instance);
+        if (ours.Count == 0) return;
+        Docker(["rm", "-f", .. ours.Select(o => o.Container)]);
+        foreach (var id in ours.Select(o => o.Analysis).Distinct())
+        {
+            if (store.Get(id) == null) continue;
+            var entry = entries.TryGetValue(id, out var known) ? known
+                : File.Exists(EntryFile(id)) ? JsonSerializer.Deserialize<ContainerEntry>(File.ReadAllText(EntryFile(id)), json) : null;
+            if (entry is { State: "running" or "starting" or "building" })
+                Save(id, entry with { State = "stopped", Error = null });
+        }
+    }
 
     string Folder(string id) => Path.Combine(store.Folder(id), "container");
     string EntryFile(string id) => Path.Combine(Folder(id), "container.json");
@@ -153,7 +209,8 @@ public sealed class Containers(AnalysisStore store, Conversions conversions)
             var envFile = Path.Combine(Folder(id), "run.env");
             try
             {
-                // One container of Studio at a time: the ones before are removed.
+                // One container of Studio at a time: the ones before are removed (those a Studio before left, first).
+                await leftovers;
                 foreach (var other in Docker($"ps -aq --filter label={Label}").Output.Split('\n', StringSplitOptions.RemoveEmptyEntries))
                     Docker($"rm -f {other}");
                 foreach (var (other, before) in entries.Where(e => e.Key != id && e.Value.State is "running" or "starting"))
@@ -172,7 +229,7 @@ public sealed class Containers(AnalysisStore store, Conversions conversions)
                 File.WriteAllLines(envFile, Variables(environment ?? (File.Exists(EnvironmentFile(id)) ? File.ReadAllText(EnvironmentFile(id)) : "")));
                 Save(id, entry = entry with { State = "starting", Port = port, Url = $"http://localhost:{port}/" });
                 log.Enqueue($"> docker run -d --name {entry.Name} -p 127.0.0.1:{port}:8080 --env-file run.env {entry.Image}");
-                var run = await Run(["run", "-d", "--name", entry.Name, "--label", $"{Label}={id}", "-p", $"127.0.0.1:{port}:8080", "--env-file", envFile, entry.Image], log, cancel);
+                var run = await Run(["run", "-d", "--name", entry.Name, "--label", $"{Label}={id}", "--label", $"{DataLabel}={instance}", "-p", $"127.0.0.1:{port}:8080", "--env-file", envFile, entry.Image], log, cancel);
                 File.Delete(envFile);
                 if (run != 0) throw new InvalidOperationException(Lang.T($"Linux の環境を起動できませんでした(docker run、終了コード {run}。詳しくは記録にあります)", $"The Linux environment could not start (docker run, exit code {run}; the log has the details)"));
 
@@ -288,12 +345,20 @@ public sealed class Containers(AnalysisStore store, Conversions conversions)
     }
 
 
-    static (int Exit, string Output) Docker(string arguments)
+    static (int Exit, string Output) Docker(string arguments) => Docker(start => start.Arguments = arguments);
+
+    // Arguments one by one (quoted as each needs).
+    static (int Exit, string Output) Docker(params string[] arguments) => Docker(start =>
+    {
+        foreach (var argument in arguments) start.ArgumentList.Add(argument);
+    });
+
+    static (int Exit, string Output) Docker(Action<ProcessStartInfo> arguments)
     {
         try
         {
             var start = DockerStart();
-            start.Arguments = arguments;
+            arguments(start);
             var (exit, output, error) = ChildProcess.Capture(start);
             return (exit, output + error);
         }

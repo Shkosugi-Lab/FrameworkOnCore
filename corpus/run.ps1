@@ -71,6 +71,8 @@ Assert-FrameworkOnCorePackagesFresh -Skip:$SkipStaleCheck
 & python (Join-Path $PSScriptRoot 'catalog.py') --check
 if ($LASTEXITCODE -ne 0) { throw 'the corpus is not whole (corpus\catalog.py --check)' }
 if ($Linux) { Remove-LeftoverProbeContainers $Port }
+# When this run started (experiments\wf4c\clean.ps1 removes the logs older than the last run).
+[IO.File]::WriteAllText((Join-Path $out "run-started-$($platform.ToLowerInvariant()).txt"), (Get-Date).ToString('o') + "`n")
 
 $results = [ordered]@{}
 $port = $Port

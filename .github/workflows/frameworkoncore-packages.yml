@@ -36,6 +36,8 @@ on:
       - 'tests/FrameworkOnCore.Tests/**'
       # The unit tests of the port's own code (System.Web built from its source).
       - 'tests/RuntimeUnitTests/**'
+      # casefs: those tests run under it (tests/RuntimeUnitTests/casefs.sh builds it from its sources).
+      - 'experiments/wf4c/casefs/**'
       # What those tests compile and read: the parity suites' cases, goldens and known differences
       # (FrameworkOnCore.Tests runs them), their shared code, the culture/time-zone switch of all three.
       - 'tests/Parity.Core/**'
@@ -92,8 +94,28 @@ jobs:
           path: FrameworkOnCore.Runtime/lib/WebFormsForCore.Build/
           if-no-files-found: error
 
+  # libfoccase.so for the runtime's unit tests, built as the deployed one is (casefs/build.sh on Dockerfile.build's
+  # Ubuntu 20.04: foccase.c needs glibc headers older than 2.33, which the .NET SDK image has not).
+  casefs:
+    runs-on: ubuntu-latest
+    container: ubuntu:20.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build libfoccase.so
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update -qq && apt-get install -y -qq --no-install-recommends gcc libc6-dev binutils \
+            gcc-aarch64-linux-gnu libc6-dev-arm64-cross binutils-aarch64-linux-gnu
+          bash experiments/wf4c/casefs/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: libfoccase-linux-x64
+          path: experiments/wf4c/casefs/out/linux-x64/libfoccase.so
+          if-no-files-found: error
+
   test-linux:
-    needs: build
+    needs: [build, casefs]
     runs-on: ubuntu-latest
     # The image run-tests-linux.ps1 runs the tests in (its libgdiplus and fonts are what the Linux known differences
     # were measured with).
@@ -110,15 +132,26 @@ jobs:
         with:
           name: frameworkoncore-build-tasks
           path: FrameworkOnCore.Runtime/lib/WebFormsForCore.Build
+      - uses: actions/download-artifact@v4
+        with:
+          name: libfoccase-linux-x64
+          path: /tmp/foccase
       - name: Tests (Linux)
         run: dotnet test tests/FrameworkOnCore.Tests/FrameworkOnCore.Tests.csproj -nologo -v q --logger "console;verbosity=minimal"
       # The System.Data.SqlClient port on Linux's managed SNI: Microsoft's functional tests and |DataDirectory|'s.
       - name: System.Data.SqlClient tests (Linux)
         run: dotnet test tests/SqlClientTests/SqlClientTests.csproj -nologo -v q --logger "console;verbosity=minimal"
       # The port's own code (the host and its IIS features, ResX, CodeDom, the crypto) built from its source; the
-      # runtime's NuGet.config names its local feed (FrameworkOnCore.Runtime/nupkg).
+      # runtime's NuGet.config names its local feed (FrameworkOnCore.Runtime/nupkg). Run under casefs, as the converted
+      # application's container runs the runtime (libfoccase.so of the casefs job, preloaded with start.sh's variables:
+      # tests/RuntimeUnitTests/casefs.sh); the build is not preloaded.
       - name: Runtime unit tests (Linux)
-        run: mkdir -p FrameworkOnCore.Runtime/nupkg && dotnet test tests/RuntimeUnitTests/RuntimeUnitTests.csproj -nologo -v q --logger "console;verbosity=minimal"
+        shell: bash
+        run: |
+          mkdir -p FrameworkOnCore.Runtime/nupkg
+          source tests/RuntimeUnitTests/casefs.sh "$GITHUB_WORKSPACE" /tmp/foccase/libfoccase.so
+          dotnet build tests/RuntimeUnitTests/RuntimeUnitTests.csproj -nologo -v q
+          with_casefs dotnet test tests/RuntimeUnitTests/RuntimeUnitTests.csproj --no-build -nologo -v q --logger "console;verbosity=minimal"
       # BlogEngine.NET converted on Linux from its source and run: the converter's command line and build on Linux, the
       # host's answers to a real application (.github/scripts/linux-blogengine.sh).
       - name: BlogEngine.NET converted and run (Linux)

@@ -78,12 +78,10 @@ if ($Os -ne 'Windows') {
         if ($Projects -contains 'RuntimeUnitTests') {
             Get-ChildItem $Out -Filter 'linux-RuntimeUnitTests-*.trx' | Remove-Item
             Write-Host "== Linux RuntimeUnitTests: $($matrix -join ' ')"
-            $env:MATRIX = $matrix -join ' '
-            $env:FILTER = $Filter
-            try {
-                docker run --rm -m 6g -e MATRIX -e FILTER -v "${repo}:/repo:ro" -v "${Out}:/results" mcr.microsoft.com/dotnet/sdk:10.0 bash /repo/tests/RuntimeUnitTests/run-tests-linux.sh | Out-Host
-            }
-            finally { Remove-Item Env:MATRIX, Env:FILTER -ErrorAction SilentlyContinue }
+            # The CI's conditions: the sources from git, casefs, the runners' inotify limit (the script's header).
+            $linux = @{ Matrix = $matrix; Results = $Out }
+            if ($Filter) { $linux.Filter = $Filter }
+            & (Join-Path $repo 'tests\RuntimeUnitTests\run-tests-linux.ps1') @linux | Out-Host
         }
         if ($Projects -contains 'FrameworkOnCore.Tests' -or $Projects -contains 'SqlClientTests') {
             Get-ChildItem $Out -Filter 'linux-*.trx' | Where-Object { $_.Name -notlike 'linux-RuntimeUnitTests-*' } | Remove-Item

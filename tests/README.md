@@ -166,7 +166,21 @@ SQL Server のコンテナにデータベースを戻し、`-LocalClient`・`-Ti
 | Windows で 6 カルチャ(ja-JP・en-US・invariant・tr-TR・de-DE・ar-SA)× 3 プロジェクト | `.\tests\run-matrix.ps1` | 約 30 分(推定) |
 | Linux で 3 カルチャ × 3 タイムゾーン | `.\tests\run-matrix.ps1 -Os Linux` | 長い(推定 1 時間以上) |
 | Linux の FrameworkOnCore.Tests と SqlClientTests | `.\tests\FrameworkOnCore.Tests\run-tests-linux.ps1 -SqlServer`(SQL Server のコンテナ w2l-sql も) | |
-| Linux の RuntimeUnitTests | `docker run --rm -m 6g -v "${PWD}:/repo:ro" mcr.microsoft.com/dotnet/sdk:10.0 bash /repo/tests/RuntimeUnitTests/run-tests-linux.sh` | |
+| Linux の RuntimeUnitTests | `.\tests\RuntimeUnitTests\run-tests-linux.ps1`(`-Filter`、`-NoCaseFs`、`-CaseLog`、`-InotifyInstances 0`) | 約 25 分 |
+| Windows で一時フォルダーを別のドライブに | `.\tests\run-tests.ps1 -Set quick -CrossDriveTemp`、または `.\tests\scripts\CrossDriveTemp.ps1 { dotnet test tests\FrameworkOnCore.Tests }` | |
+
+### CI と同じ条件(2026-12-11 から)
+
+CI や変換したアプリのコンテナでだけ壊れたもの(2026-12 の 1 週間)を手元でも再現するため、テストのスクリプトは次の条件で動かします。
+
+- **Linux のソースは git から**: Windows の作業ツリー(core.autocrlf で CRLF)をコンテナに写すのをやめ、`git stash create`(コミットしていない追跡済みのファイルの変更を含む。stash の一覧は変わらない)の
+  `git archive` を LF で使う(`tests/scripts/LinuxSource.ps1`)。**追跡していない新しいファイルは入らない**(CI のチェックアウトにも無いので)。要るなら `git add` する(ステージだけでよい)。
+  入らないものは警告で一覧を出す。git に無い入力(`FrameworkOnCore.Runtime/lib/WebFormsForCore.Build`、`experiments/wf4c/_feed`)は作業ツリーから写す。
+- **inotify のインスタンスの上限 128**: GitHub の Ubuntu のランナーの `fs.inotify.max_user_instances`。Docker Desktop の WSL のカーネルはずっと多く、フォルダーごとに 1 つ取るバグが手元で通った。
+  コンテナを `--privileged` で動かして設定する。Docker の VM 全体の設定なので、終わると元の値に戻す(途中でコンテナを止めると残る。`wsl --shutdown` で戻る)。VM の root のプロセスが使っているのは 3 つ(2026-12-11)。
+- **RuntimeUnitTests は casefs の下で**: 変換したアプリのコンテナと同じく `libfoccase.so` を読み込み、`start.sh` と同じ変数(`LD_PRELOAD`、`FOC_CASE_ROOTS`、`WEBFORMSFORCORE_PATH_CASING=0`)で動かす
+  (`tests/RuntimeUnitTests/casefs.sh`。ライブラリはコンテナの gcc でソースからビルド)。CI の Linux のジョブも同じ。
+- **Windows の一時フォルダーを別のドライブに**(`-CrossDriveTemp`): CI はリポジトリが D:、一時フォルダーが C:。subst のドライブを作り、終われば(失敗しても)消す。
 
 Linux の実行の約束(CLAUDE.md、メモリ 16 GB): コンテナは 1 つずつ順番に(バックグラウンドで重ねない)。終わったら Docker Desktop を終了して `wsl --shutdown`
 (`run-matrix.ps1` と `run-tests.ps1` は自分で行う)。使わない SQL Server Express と Edge は閉じる。
@@ -179,7 +193,7 @@ Linux のスクリプトも、失敗すれば 0 以外で終わります(以前�
 |---|---|---|
 | `experiments/wf4c/run-linux.ps1` | ParityTest の `RESULT: OK`(すべてのスナップショットが同じか、シナリオの `allowed` の Linux の許される差。リンクもすべて同じ) | `RESULT: FAIL` で 1。ビルドの失敗・起動しないときは例外(`powershell -File` なら 1) |
 | `tests/FrameworkOnCore.Tests/run-tests-linux.ps1` | ビルドとテストがすべて成功 | 1。FrameworkOnCore.Tests が失敗しても SqlClientTests は動かす。`-Matrix` も全部動かしてから 1 |
-| `tests/RuntimeUnitTests/run-tests-linux.sh`(コンテナの終了コード) | ビルドとテストが成功 | ビルドの失敗はその終了コード、テストの失敗は `dotnet test` の終了コード。`MATRIX` は全部動かしてから 1 |
+| `tests/RuntimeUnitTests/run-tests-linux.ps1`(コンテナの `run-tests-linux.sh` の終了コード) | ビルドとテストが成功 | ビルドの失敗はその終了コード、テストの失敗は `dotnet test` の終了コード。`MATRIX` は全部動かしてから 1 |
 | `tests/run-tests.ps1` | すべての段階が成功 | Linux の段階は失敗しても次を動かし、最後に失敗した段階の名前で例外。ほかは最初の失敗で止まる |
 
 出力を grep などで絞っても、判定は `PIPESTATUS` でコマンドそのものの終了コードを使います(`head` は `awk 'NR <= n'` に替えた:

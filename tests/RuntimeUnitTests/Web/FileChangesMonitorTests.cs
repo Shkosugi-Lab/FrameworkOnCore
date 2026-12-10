@@ -249,4 +249,23 @@ public class FileChangesMonitorTests
             foreach (var file in files) monitor.StopMonitoringFile(file, changes);
         }
     }
+
+    // A folder asked for in another case than it has on disk is watched, as on Windows. On Linux the watch is added
+    // through casefs in the converted application's container: a P/Invoke bound to libc's own inotify_add_watch went
+    // past it ("Failed to start monitoring changes to '/app/members'" for /app/Members: b24a3c0d).
+    [CaseInsensitiveFact]
+    public void A_folder_asked_for_in_another_case_is_monitored()
+    {
+        using var site = new Site().Write("Members/a.txt", "a");
+        var monitor = new FileChangesMonitor(System.Web.Configuration.FcnMode.Default);
+        string asked = Path.Combine(site.Root, "members", "web.config");
+        var changes = new Changes();
+        monitor.StartMonitoringFile(asked, changes.Callback);
+        try
+        {
+            File.WriteAllText(Path.Combine(site.Root, "Members", "web.config"), "<configuration />");
+            Assert.True(changes.Wait(FileAction.Added), string.Join(",", changes.Seen));
+        }
+        finally { monitor.StopMonitoringFile(asked, changes); }
+    }
 }

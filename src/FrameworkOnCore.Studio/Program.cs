@@ -52,13 +52,15 @@ var store = new AnalysisStore(data, runtime);
 var conversions = new Conversions(store, runtime);
 var containers = new Containers(store, conversions);
 containers.RemoveLeftovers();
+var publisher = new Publisher(store, conversions, new ProcessCommandRunner());
 var originals = new Originals(store);
 Originals.RemoveLeftovers();
 var natives = new Natives(store, conversions);
-store.Deleting = id => { containers.Forget(id); originals.Forget(id); natives.Forget(id); conversions.Forget(id); };
+store.Deleting = id => { publisher.Forget(id); containers.Forget(id); originals.Forget(id); natives.Forget(id); conversions.Forget(id); };
 builder.Services.AddSingleton(store);
 builder.Services.AddSingleton(conversions);
 builder.Services.AddSingleton(containers);
+builder.Services.AddSingleton(publisher);
 builder.Services.AddSingleton(originals);
 builder.Services.AddSingleton(natives);
 var app = builder.Build();
@@ -70,7 +72,7 @@ app.Use((context, next) =>
     return Task.CompletedTask;
 });
 // The sites Studio runs on this machine end with it (IIS's sites it added are removed), its containers too.
-app.Lifetime.ApplicationStopping.Register(() => { originals.StopAll(); natives.StopAll(); containers.StopAll(); });
+app.Lifetime.ApplicationStopping.Register(() => { originals.StopAll(); natives.StopAll(); containers.StopAll(); publisher.StopAll(); });
 // An analysis' URLs (/api/analyses/{id}/...) are an analysis' only: an id that is none is 404 before any endpoint combines
 // it with a path (one that ran first read and wrote by it: "..\.." of /result read the data folder's parent's file; an
 // id not there had a conversion's state).
@@ -255,6 +257,19 @@ api.MapPost("/analyses/{id}/container", (string id, ContainerRequest? request, C
 api.MapDelete("/analyses/{id}/container", (string id, Containers containers) => containers.Stop(id) ? Results.NoContent() : Results.NotFound());
 
 api.MapGet("/analyses/{id}/container/log", (string id, Containers containers) => Results.Text(containers.ContainerLog(id), "text/plain; charset=utf-8"));
+
+// Publishing the converted application's image to Amazon ECR (the AWS CLI's credentials: Studio keeps none).
+api.MapGet("/analyses/{id}/publish", (string id, Publisher publisher) =>
+    Results.Ok(new { publish = publisher.Get(id), defaults = publisher.Defaults(id), log = publisher.Log(id).TakeLast(300) }));
+
+api.MapPost("/analyses/{id}/publish", (string id, PublishRequest request, Publisher publisher) =>
+{
+    try { return Results.Ok(publisher.Start(id, request)); }
+    catch (ArgumentException e) { return Results.BadRequest(new { error = e.Message }); }
+    catch (InvalidOperationException e) { return Results.Conflict(new { error = e.Message }); }
+});
+
+api.MapDelete("/analyses/{id}/publish", (string id, Publisher publisher) => publisher.Cancel(id) ? Results.NoContent() : Results.NotFound());
 
 // The original application on this machine (built as its repository builds it, run by IIS Express or IIS), to see
 // what it does before it is converted.

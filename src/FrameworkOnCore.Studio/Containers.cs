@@ -154,24 +154,38 @@ public sealed class Containers(AnalysisStore store, Conversions conversions)
     /// The docker command: from this process's PATH, or else from the PATH Windows has now (Docker installed after Studio,
     /// or the terminal that started it, was started: the process's PATH is the one it was given), or beside Docker Desktop.
     /// </summary>
-    static string DockerCommand()
+    static string DockerCommand() =>
+        FindCommand("docker", DockerDesktop() is { } desktop ? [Path.Combine(Path.GetDirectoryName(desktop)!, "resources", "bin")] : []);
+
+    /// <summary>
+    /// A command (docker, aws) as Windows finds it now: the PATH of this process, the user's, the machine's (one installed
+    /// after Studio started), then the folders given; else its name, to the system's search (and its not-found error).
+    /// </summary>
+    internal static string FindCommand(string name, IEnumerable<string> beside)
     {
-        if (!OperatingSystem.IsWindows()) return "docker";
+        if (!OperatingSystem.IsWindows()) return name;
         var directories = new[] { EnvironmentVariableTarget.Process, EnvironmentVariableTarget.User, EnvironmentVariableTarget.Machine }
             .SelectMany(target => (System.Environment.GetEnvironmentVariable("PATH", target) ?? "").Split(Path.PathSeparator))
             .Select(directory => System.Environment.ExpandEnvironmentVariables(directory.Trim()))
-            .Where(directory => directory.Length > 0);
-        if (DockerDesktop() is { } desktop) directories = directories.Append(Path.Combine(Path.GetDirectoryName(desktop)!, "resources", "bin"));
+            .Where(directory => directory.Length > 0)
+            .Concat(beside);
         foreach (var directory in directories)
         {
-            var candidate = Path.Combine(directory, "docker.exe");
+            var candidate = Path.Combine(directory, name + ".exe");
             if (File.Exists(candidate)) return candidate;
         }
-        return "docker";
+        return name;
+    }
+
+    /// <summary>The image Studio builds of an analysis' conversion (its container's, and the one published to ECR).</summary>
+    public static string ImageOf(string name, string id)
+    {
+        var slug = Regex.Replace(name.ToLowerInvariant(), @"[^a-z0-9]+", "-").Trim('-');
+        return $"foc-studio/{(slug.Length > 0 ? slug : "app")}:{id[^8..]}";
     }
 
     // docker, with its folder first on the PATH it is given: the helpers beside it (docker-credential-desktop) are found too.
-    static ProcessStartInfo DockerStart()
+    internal static ProcessStartInfo DockerStart()
     {
         var command = DockerCommand();
         var start = new ProcessStartInfo(command);
@@ -193,11 +207,10 @@ public sealed class Containers(AnalysisStore store, Conversions conversions)
         if (conversions.Get(id) is not { State: "done" }) throw new InvalidOperationException("the conversion is not built");
         const string busy = "the container is being started";
         if (jobs.IsRunning(id)) throw new InvalidOperationException(busy);
-        var slug = Regex.Replace(analysis.Name.ToLowerInvariant(), @"[^a-z0-9]+", "-").Trim('-');
         var entry = new ContainerEntry
         {
             State = "building", Started = DateTimeOffset.UtcNow,
-            Image = $"foc-studio/{(slug.Length > 0 ? slug : "app")}:{id[^8..]}", Name = $"foc-studio-{id[^8..]}",
+            Image = ImageOf(analysis.Name, id), Name = $"foc-studio-{id[^8..]}",
         };
         // Checked before the image is built (minutes): docker run would refuse the variables only after it.
         RunEnvironment.Check(environment ?? (File.Exists(EnvironmentFile(id)) ? File.ReadAllText(EnvironmentFile(id)) : null));

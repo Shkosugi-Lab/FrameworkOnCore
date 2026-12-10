@@ -10,10 +10,48 @@
 # entries by kind, the files the conversion added, changed or removed, the retargeted DLLs, the assembled site. Any
 # difference is printed (- baseline, + now; all of it in _linux\snapshot-diff-<name>.txt) and fails the script at the
 # end: a refactoring of the converter changes none. -UpdateBaseline records them too.
-param([string[]]$Only = @('be', 'wt', 'mojo', 'yaf', 'dnn', 'n2', 'imis', 'nop', 'mvcmovie', 'nop390', 'contoso'), [switch]$Rebuild, [switch]$UpdateBaseline)
+#
+#   [-Resume] [-DryRun] [-SkipStaleCheck]
+# -Resume: the applications that passed (built as before, no regression, decisions as their baselines) with the same
+# inputs are not converted again (a run cut short goes on where it was). Each one's result is recorded as it finishes in
+# _linux\state-corpora.json with the inputs' key (run-checks.ps1: the commit, a hash of the uncommitted changes and of
+# _feed's packages) and the hash of its baselines. Not with -UpdateBaseline (its counts are written at the end only).
+# corpora\work (fetched, not in git) is not in the key: fetched again, run without -Resume.
+# -DryRun: says which applications would be converted and which -Resume would skip, converts none.
+# -SkipStaleCheck: converts even when the runtime's sources changed after _feed's packages were made (else it stops:
+# pack-frameworkoncore.ps1 first).
+param([string[]]$Only = @('be', 'wt', 'mojo', 'yaf', 'dnn', 'n2', 'imis', 'nop', 'mvcmovie', 'nop390', 'contoso'), [switch]$Rebuild, [switch]$UpdateBaseline,
+    [switch]$Resume, [switch]$DryRun, [switch]$SkipStaleCheck)
 
 $repo = Resolve-Path (Join-Path $PSScriptRoot '..\..')
 Set-Location $repo
+# (-Only be,wt from powershell -File is one argument "be,wt")
+$Only = @($Only | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+if ($Resume -and $UpdateBaseline) { throw '-Resume with -UpdateBaseline: the baseline counts are written at the end, a run cut short wrote none (run without -Resume)' }
+. (Join-Path $PSScriptRoot 'run-checks.ps1')
+$key = Get-RunInputsKey
+$statePath = Join-Path $PSScriptRoot '_linux\state-corpora.json'
+$state = Read-RunState $statePath
+# An application's baselines as they are now (its decisions' snapshot and its counts): beside the key.
+$baselineOf = {
+    param($name)
+    $counts = if (Test-Path 'corpora\regression\conversion-baseline.json') {
+        (Get-Content 'corpora\regression\conversion-baseline.json' -Raw -Encoding UTF8 | ConvertFrom-Json).$name | ConvertTo-Json -Compress
+    }
+    "$(Get-RunFileHash (Join-Path $repo "corpora\regression\conversion-baseline\$name.json"))/$counts"
+}
+if ($DryRun) {
+    if ($SkipStaleCheck) { Write-Warning 'the packages would not be checked against their sources (-SkipStaleCheck)' }
+    else { try { Assert-FrameworkOnCorePackagesFresh } catch { Write-Warning "the run would stop here: $($_.Exception.Message)" } }
+    "inputs: $key ($statePath)"
+    foreach ($name in $Only) {
+        if ($Resume -and (Test-RunPassed $state $name $key (& $baselineOf $name))) { "skip $name (passed $($state[$name].finished))" }
+        else { "run  $name" }
+    }
+    exit 0
+}
+if ($SkipStaleCheck) { Write-Warning 'the packages were not checked against their sources (-SkipStaleCheck)' }
+Assert-FrameworkOnCorePackagesFresh -Skip:$SkipStaleCheck
 # The corpora (corpora.json): each one's repository in corpora\work, its web project, and its original build by the
 # converter (--build-original: a Cake build, or else the solution): the folder it deploys the site to, relative to the
 # repository, the configuration (--configuration: the solution is built in it and the projects are read in it) and the
@@ -38,6 +76,10 @@ function SectionCount([string]$report, [string]$title) {
 $logs = Join-Path $PSScriptRoot '_linux'
 New-Item -ItemType Directory $logs -Force | Out-Null
 foreach ($name in $Only) {
+    if ($Resume -and (Test-RunPassed $state $name $key (& $baselineOf $name))) {
+        "=== $name skipped: passed $($state[$name].finished) with the same inputs (-Resume)"
+        continue
+    }
     $corpus = $corpora.$name
     $root, $project = $corpus.root, $corpus.project
     $log = Join-Path $logs "foc-$name.log"
@@ -122,6 +164,9 @@ foreach ($name in $Only) {
     if ($UpdateBaseline) { $snapshotArguments += '--update' }
     dotnet $converter snapshot @snapshotArguments
     if ($LASTEXITCODE -ne 0 -and -not $UpdateBaseline) { $differences += $name }
+    # Recorded at once (a run cut short keeps it). -UpdateBaseline's are recorded as failed: their counts are not written yet.
+    $passed = $code -eq 0 -and $regressions -notcontains $name -and $differences -notcontains $name -and -not $UpdateBaseline
+    Set-RunResult $state $statePath $name $key $passed ([ordered]@{ exit = $code; regression = $regressions -contains $name; differs = $differences -contains $name }) (& $baselineOf $name)
 }
 if ($UpdateBaseline) {
     $sorted = [ordered]@{}

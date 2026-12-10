@@ -26,7 +26,13 @@ FrameworkOnCore の回帰検証に使うコーパスです。実在のアプリ�
 .\corpus\run.ps1 -Linux          # Linux（コンテナは 1 つずつ。終わったら Docker を止め wsl --shutdown）
 .\corpus\run.ps1 -Only PageProbe,AuthProbe
 .\corpus\run.ps1 -UpdateBaseline # 変換の判断の差を確かめたうえで、基準を記録し直す
+.\corpus\run.ps1 -Resume         # 途中で止まった実行の続き（同じ入力で合格したプローブは飛ばす）
+.\corpus\run.ps1 -Resume -DryRun # 動かすプローブと飛ばすプローブを表示するだけ
 ```
+
+- 各プローブの結果は終わるたびに `corpus/_out/state-<windows|linux>.json` に記録されます。`-Resume` は、同じ入力（コミット、コミットしていない変更と `experiments/wf4c/_feed` のパッケージのハッシュ、プローブの基準のハッシュ）で合格したプローブを飛ばし、`RESULTS-<platform>.md` には合格として（いつ合格したかを添えて）数えます。入力が変わったら全部やり直しになります。
+- 変換の前に、ランタイムのソース（`FrameworkOnCore.Runtime`、`translations` など。git で見て、`_feed` の一番新しいパッケージより後にコミットされたか、コミットしていない変更）がパッケージより新しくないかを確かめ、新しければ止まります（先に `pack-frameworkoncore.ps1`）。わかったうえで進めるときは `-SkipStaleCheck`。
+- `-Linux` は始めに、前の実行が途中で止まって残したコンテナ（`w2l-<プローブ>`、同じポートのもの）を消します。
 
 - DB を使うプローブ（`samples/<名前>/database.json`）があるので、SQL Server Express を起動してから実行し、終わったら止めます。
 - プローブは、正解を記録したときと同じポート（5096）で 1 つずつ動かします。URL を表示するページがあるためです。

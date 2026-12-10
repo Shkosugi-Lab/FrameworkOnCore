@@ -109,6 +109,8 @@ FrameworkOnCore の System.Web をソースからビルドして内部の型を�
 | 負荷(数値を見るだけ) | `load-check.ps1`(curl の並列)、`proxy-check.ps1`(nginx の後ろ。不変条件) | なし | IIS・Docker | |
 | 元のサンプルをそのまま動かす(初期の実験) | `.\experiments\wf4c\run-sample.ps1 -Name OrderAdmin` | サンプルのゴールデン | Edge | 約 1 分 |
 
+`sample-parity.ps1 -Windows`/`-Linux`(と、それを呼ぶ `corpus/run.ps1`、`convert-corpora.ps1`)は、変換の前にパッケージが古くないかを確かめます(`experiments/wf4c/run-checks.ps1`): `FrameworkOnCore.Runtime`・`translations` などのファイルが、`_feed` の一番新しいパッケージより後のコミットかコミットしていない変更で、パッケージより後に書かれていれば止まります。先に `pack-frameworkoncore.ps1`、わかったうえで進めるときは `-SkipStaleCheck`。
+
 サンプルの一覧と最新の結果は記録の各節(「動的コンパイル・ルーティング・サービス・同時アクセス・制限値の新旧比較」「認証・要求処理・キャッシュの新旧比較」「違う観点の意地悪なコーパス」「差が出るように作ったコーパス」「意地悪な画面遷移のコーパス: NavigationProbe」「フォルダーごとの設定、フォルダーの一覧、httpErrors・圧縮の調査」「応答ヘッダー」「URL Rewrite の 2 つのモード」)。
 
 ## 4. コーパス
@@ -125,6 +127,8 @@ FrameworkOnCore の System.Web をソースからビルドして内部の型を�
 | be のすべての操作 | `.\experiments\wf4c\verify-windows.ps1 -Name be -Suite operations` | `corpora/parity/be.operations.golden.json`(473 スナップショット。操作 201 件の棚卸しは `corpora/regression/be.operations.json`・`.md`、シナリオは `be.operations.scenario.json`)、許される差 `be.operations.allowed.json`。どの実行も App_Data をリリースのもの(`corpora/be-app-data.ps1`)に戻してから始め、`files` の手順で App_Data の変化も比べる。結果は `experiments/wf4c/_results/be.operations.windows.{md,json}` | Edge | 約 13 分 |
 | nop のすべての操作(コーパスの例外: 指示があるときだけ) | `.\experiments\wf4c\verify-windows.ps1 -Name nop -Suite operations` | `corpora/parity/nop.operations.golden.json`(1,000 スナップショット。操作 727 件の棚卸しは `corpora/regression/nop.operations.json`・`.md`、シナリオは `nop.operations.scenario.json`)、許される差 `nop.operations.allowed.json`。どの実行もサンプル データのデータベース(`corpora/nop-database.ps1`)から始める。結果は `experiments/wf4c/_results/nop.operations.windows.{md,json}` | SQL Server Express(起動と停止はスクリプトが行う)、Edge | 約 33 分 |
 | Linux の be・wt | `.\experiments\wf4c\run-linux.ps1 -App be\BlogEngine\BlogEngine.NET -Scenario corpora\regression\be.scenario.json -Golden corpora\parity\be.golden-webforms.json`<br>`.\experiments\wf4c\run-linux.ps1 -App wt\WingtipToys\WingtipToys -Scenario corpora\regression\wt.scenario.json -Golden corpora\parity\wt.golden-webforms.json -SqlServer`<br>`.\experiments\wf4c\run-linux.ps1 -App wt\WingtipToys\WingtipToys -SqlServer -Suite operations`<br>`.\experiments\wf4c\run-linux.ps1 -App be\BlogEngine\BlogEngine.NET -Suite operations` | 同上。wt の Linux だけの許される差は `corpora/parity/wt.allowed.json`(8 画面)と `wt.operations.allowed.json`(すべての操作)、be のすべての操作のものは `be.operations.allowed.json` の `platforms: linux` | Docker | be 3 分、wt 2 分、be のすべての操作 約 14 分 |
+
+`convert-corpora.ps1 -Resume` は途中で止まった実行の続きです。アプリごとの結果を `experiments/wf4c/_linux/state-corpora.json` に終わるたびに記録し、同じ入力(コミット、コミットしていない変更と `_feed` のパッケージのハッシュ、そのアプリの基準)で合格したアプリを飛ばします(`-UpdateBaseline` とは一緒に使えない)。`-DryRun` は変換するアプリと飛ばすアプリを表示するだけです。`corpora/work` の取り直しは入力に含まれないので、そのときは `-Resume` なしで。
 
 期待される結果: be 5/5、wt 8/8(Windows)。Linux は be 5/5、wt 8/8 のうち error-page が「許容」(Docker のポート転送で `Request.IsLocal` が偽。
 以前からの既知の差で、2026-10-31 に `wt.allowed.json` に理由つきで記録した。`run-linux.ps1` は `--platform linux` を渡すので、この差だけが許される)。

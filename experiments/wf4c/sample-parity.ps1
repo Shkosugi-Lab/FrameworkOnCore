@@ -12,6 +12,9 @@
 #   .\experiments\wf4c\sample-parity.ps1 -Name MobileProbe -Linux       # Docker
 #   .\experiments\wf4c\sample-parity.ps1 -Name BclProbe -Windows -Diff   # also recorded: sample-diff.ps1 -Recorded shows every line that differs
 #
+# -Windows and -Linux stop before converting when the runtime's sources (FrameworkOnCore.Runtime, translations) changed
+# after the newest package of _feed was made (run-checks.ps1): pack-frameworkoncore.ps1 first, or -SkipStaleCheck.
+#
 # A sample with samples\<Name>\database.json ({ "name": "<database>", "connection": "<connectionStrings name>",
 # "regsql": "mrp" }) gets its database made afresh on SQL Server Express (.\SQLEXPRESS) before each run, with
 # aspnet_regsql's schema (-A: m membership, r roles, p profile): the same state for the original and the converted
@@ -29,11 +32,17 @@ param(
     # Run with the converted folder once converted, before it runs (corpus\run.ps1: the conversion's decisions as it made them)
     [scriptblock]$AfterConvert,
     # The original server's IIS settings for the site (capture-iis.ps1), given to the converter (--iis-profile).
-    [string]$IisProfile
+    [string]$IisProfile,
+    # Converts even when the runtime's sources changed after _feed's packages were made (run-checks.ps1; else it stops
+    # before converting: pack-frameworkoncore.ps1 first).
+    [switch]$SkipStaleCheck
 )
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'iis-site.ps1')
+. (Join-Path $PSScriptRoot 'run-checks.ps1')
+# (-Record runs the original on IIS: no package of ours)
+if (-not $Record) { Assert-FrameworkOnCorePackagesFresh -Skip:$SkipStaleCheck }
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $sample = Join-Path $repo "samples\$Name"
 $scenario = Join-Path $sample 'parity-scenario.json'

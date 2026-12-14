@@ -113,9 +113,11 @@ public static class AnalysisMarkdown
 
         text.AppendLine("## ほかのライブラリ(.NET Framework 以外)");
         text.AppendLine();
-        text.AppendLine("| アセンブリ | 由来 | 回数 | ファイル |");
-        text.AppendLine("|---|---|---:|---:|");
-        foreach (var l in result.Libraries) text.AppendLine($"| {Cell(l.Assembly)} | {l.Origin} | {l.Count} | {l.Files} |");
+        text.AppendLine("変換後: 試したことのあるライブラリの、変換後の動き(カタログの libraries。詳しくは experiments/wf4c/THIRD-PARTY.md)。");
+        text.AppendLine();
+        text.AppendLine("| アセンブリ | 由来 | 回数 | ファイル | 変換後 |");
+        text.AppendLine("|---|---|---:|---:|---|");
+        foreach (var l in result.Libraries) text.AppendLine($"| {Cell(l.Assembly)} | {l.Origin} | {l.Count} | {l.Files} | {Cell(l.Note ?? "")} |");
         return text.ToString();
     }
 

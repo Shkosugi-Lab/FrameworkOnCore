@@ -187,6 +187,26 @@
     "FOC1106": "HttpClient・WCF に効かない証明書の確認の設定",
     "FOC1107": "DataTable の式で値を文字列にする"
   },
+  "$comment_libraries": "What becomes of a third-party library after the conversion, as tried with samples/thirdparty (experiments/wf4c/thirdparty-probe.ps1; experiments/wf4c/THIRD-PARTY.md): its assembly's name (a name ending in '*': the names it starts) -> the text, for whoever decides the migration (the analysis' table of the other libraries). Their English in components.en.json.",
+  "libraries": {
+    "Microsoft.ReportViewer.WebForms": "動きません。変換とビルドはできますが、レポートを表示・出力(PDF、Excel、Word)するとき、ReportViewer が .NET にない AppDomain の機能を使って止まります(MissingMethodException)。レポートの部分は作り直しが要ります(2026-12、ReportViewerControl.WebForms 150.1782.0 で確認)。",
+    "Microsoft.ReportViewer.Common": "ReportViewer のレポート処理の部分。Microsoft.ReportViewer.WebForms と同じく、.NET では動きません。",
+    "Oracle.ManagedDataAccess": "動きます。.NET Framework 用の DLL のまま、web.config の登録(DbProviderFactories、oracle.manageddataaccess.client)、接続、コマンド、Entity Framework 6 まで .NET Framework と同じ動きでした(19.18.0。Oracle のサーバーとの接続は未確認)。",
+    "Oracle.ManagedDataAccess.EntityFramework": "動きます(Entity Framework 6 のプロバイダー。Oracle.ManagedDataAccess と同じ確認)。",
+    "MySql.Data": "動きます。web.config の登録、接続、コマンド、Entity Framework 6 まで、IIS の元のアプリと同じ答えでした(6.9.12。MySQL のサーバーとの接続は未確認)。",
+    "MySql.Data.Entity.EF6": "動きます(Entity Framework 6 のプロバイダー。MySql.Data と同じ確認)。",
+    "Npgsql": "動きます。パッケージの .NET 用のビルドが使われ、web.config の登録、接続、コマンド、Entity Framework 6 まで動きました(4.1.14。PostgreSQL のサーバーとの接続は未確認)。",
+    "System.Data.SQLite": "動きます。変換で 1.0.119(.NET と Linux 用のネイティブ DLL がある版)に上がり、データベースの作成・読み書きと Entity Framework 6 の読み書きまで動きました。",
+    "System.Data.SQLite.EF6": "動きます(Entity Framework 6 のプロバイダー。System.Data.SQLite と同じ確認)。",
+    "Elmah": "動きます。web.config のモジュールとハンドラー、エラーの記録(ErrorSignal、処理されない例外)、elmah.axd の一覧まで動きました(1.2.2、メモリーのログ)。JScript を使うエラーフィルターは .NET にないので動きません。",
+    "log4net": "動きます。パッケージの .NET 用のビルドが使われ、web.config の設定、ファイルとメモリーへの出力が .NET Framework と同じでした(2.0.15)。",
+    "EPPlus": "動きます。パッケージの .NET 用のビルドが使われ、Excel ファイルの作成・読み込み・計算式・書式・ダウンロードまで動きました(4.5.3.3。Linux では System.Drawing に FrameworkOnCore のものを使います)。",
+    "itextsharp": "動きます。.NET Framework 用の DLL のまま、PDF の作成・読み込み(文字の取り出し)・ダウンロードまで動きました(5.5.13.3)。",
+    "CrystalDecisions.*": "未確認です(入手に登録が要ります)。Crystal Reports の実行環境は .NET Framework 用なので、動かない見込みです(推測)。",
+    "Telerik.*": "未確認です(入手に登録が要ります)。DLL は変換で .NET 用に参照を付け替えますが、動くかは試すまで分かりません。",
+    "DevExpress.*": "未確認です(入手に登録が要ります)。DLL は変換で .NET 用に参照を付け替えますが、動くかは試すまで分かりません。",
+    "Infragistics*": "未確認です(入手に登録が要ります)。DLL は変換で .NET 用に参照を付け替えますが、動くかは試すまで分かりません。"
+  },
   "components": [
     {
       "id": "thread-abort", "title": "スレッドの中断(Thread.Abort / ResetAbort)",

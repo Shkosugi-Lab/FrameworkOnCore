@@ -126,7 +126,8 @@ public sealed record FileCount(string File, int Count);
 public sealed record SourcePlace(string File, int Line);
 
 /// <summary>An assembly other than .NET Framework's: what of the application depends on it.</summary>
-public sealed record LibraryUsage(string Assembly, string Origin, int Count, int Files);
+/// <param name="Note">What becomes of it after the conversion, as tried (the catalog's libraries); null: not tried.</param>
+public sealed record LibraryUsage(string Assembly, string Origin, int Count, int Files, string? Note = null);
 
 /// <summary>A DLL without source: read (Skipped null), or why not.</summary>
 public sealed record BinaryFile(string File, string? Skipped);

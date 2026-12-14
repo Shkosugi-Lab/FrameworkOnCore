@@ -126,7 +126,7 @@ public sealed class ApiAnalyzer(TargetApis target, Catalog catalog, IEnumerable<
             Projects = summaries,
             Components = components,
             Apis = apis,
-            Libraries = sink.Libraries.Select(l => new LibraryUsage(l.Key, l.Value.Origin, l.Value.Count, l.Value.Files.Count))
+            Libraries = sink.Libraries.Select(l => new LibraryUsage(l.Key, l.Value.Origin, l.Value.Count, l.Value.Files.Count, catalog.LibraryNote(l.Key)))
                 .OrderByDescending(l => l.Count).ThenBy(l => l.Assembly, StringComparer.OrdinalIgnoreCase).ToList(),
             Binaries = binaryFiles,
             Settings = catalog.Settings,

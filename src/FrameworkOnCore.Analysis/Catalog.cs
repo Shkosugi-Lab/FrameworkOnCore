@@ -35,6 +35,11 @@ public sealed class Catalog
     /// "例外のメッセージを決まった文と比べる"): diagnostic id -> name.
     /// </summary>
     public IReadOnlyDictionary<string, string> Diagnostics { get; private init; } = new Dictionary<string, string>();
+    /// <summary>
+    /// What becomes of a third-party library after the conversion, as tried (experiments/wf4c/THIRD-PARTY.md): its
+    /// assembly's name (a name ending in '*': the names it starts) -> the text.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> Libraries { get; private init; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
     readonly IReadOnlyDictionary<string, IReadOnlyList<ComponentOption>> options;
     readonly ComponentOption none;
 
@@ -94,7 +99,18 @@ public sealed class Catalog
         {
             Diagnostics = Names(root),
             Notes = notes,
+            Libraries = root.TryGetProperty("libraries", out var l)
+                ? l.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString()!, StringComparer.OrdinalIgnoreCase)
+                : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
         };
+    }
+
+    /// <summary>The catalog's text of a third-party library (its assembly's name, else the longest name with '*' it starts with); null: none.</summary>
+    public string? LibraryNote(string assembly)
+    {
+        if (Libraries.TryGetValue(assembly, out var note)) return note;
+        return Libraries.Where(p => p.Key.EndsWith('*') && assembly.StartsWith(p.Key[..^1], StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(p => p.Key.Length).Select(p => p.Value).FirstOrDefault();
     }
 
     // "diagnostics": { "FOC1101": "...", ... }.
@@ -147,6 +163,7 @@ public sealed class Catalog
         return new Catalog(Version, englishComponents, English(ThrowingObsoletions, "throwingObsoletions"), englishOptions, englishNone, englishSettings)
         {
             Notes = English(Notes, "notes"),
+            Libraries = Libraries.ToDictionary(p => p.Key, p => Text(en, "libraries", p.Key) ?? p.Value, StringComparer.OrdinalIgnoreCase),
             Diagnostics = Diagnostics.ToDictionary(p => p.Key, p => englishNames.TryGetValue(p.Key, out var name) ? name : p.Value, StringComparer.Ordinal),
         };
     }

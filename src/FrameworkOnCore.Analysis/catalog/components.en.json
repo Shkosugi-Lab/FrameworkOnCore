@@ -116,6 +116,25 @@
     "FOC1106": "A certificate check HttpClient and WCF do not use",
     "FOC1107": "A value made text in a DataTable expression"
   },
+  "libraries": {
+    "Microsoft.ReportViewer.WebForms": "Does not work. It converts and builds, but showing or exporting a report (PDF, Excel, Word) stops where ReportViewer uses AppDomain features .NET does not have (MissingMethodException). The reports need another tool (tried 2026-12 with ReportViewerControl.WebForms 150.1782.0).",
+    "Microsoft.ReportViewer.Common": "ReportViewer's report processing. Like Microsoft.ReportViewer.WebForms, it does not work on .NET.",
+    "Oracle.ManagedDataAccess": "Works. Its .NET Framework DLL as it is: the web.config registration (DbProviderFactories, oracle.manageddataaccess.client), the connection, commands and Entity Framework 6 behaved as on .NET Framework (19.18.0; not tried against an Oracle server).",
+    "Oracle.ManagedDataAccess.EntityFramework": "Works (Entity Framework 6's provider; tried with Oracle.ManagedDataAccess).",
+    "MySql.Data": "Works. The web.config registration, the connection, commands and Entity Framework 6 answered as the original on IIS (6.9.12; not tried against a MySQL server).",
+    "MySql.Data.Entity.EF6": "Works (Entity Framework 6's provider; tried with MySql.Data).",
+    "Npgsql": "Works. The package's .NET build is used: the web.config registration, the connection, commands and Entity Framework 6 worked (4.1.14; not tried against a PostgreSQL server).",
+    "System.Data.SQLite": "Works. The conversion raises it to 1.0.119 (the version with .NET's and Linux's native DLLs): a database made, written and read, with ADO.NET and Entity Framework 6.",
+    "System.Data.SQLite.EF6": "Works (Entity Framework 6's provider; tried with System.Data.SQLite).",
+    "Elmah": "Works. Its web.config modules and handler, the errors logged (ErrorSignal, unhandled exceptions) and elmah.axd's list worked (1.2.2, the in-memory log). Error filters written in JScript do not work: .NET has no JScript.",
+    "log4net": "Works. The package's .NET build is used: the web.config configuration and the file and memory appenders behaved as on .NET Framework (2.0.15).",
+    "EPPlus": "Works. The package's .NET build is used: Excel files made, read, calculated, formatted and downloaded (4.5.3.3; on Linux System.Drawing is FrameworkOnCore's).",
+    "itextsharp": "Works. Its .NET Framework DLL as it is: PDFs made, read (text extracted) and downloaded (5.5.13.3).",
+    "CrystalDecisions.*": "Not tried (getting it needs a registration). Crystal Reports' runtime is for .NET Framework, so it is not expected to work (a guess).",
+    "Telerik.*": "Not tried (getting it needs a registration). The conversion retargets its DLLs' references to .NET; whether they work is not known until tried.",
+    "DevExpress.*": "Not tried (getting it needs a registration). The conversion retargets its DLLs' references to .NET; whether they work is not known until tried.",
+    "Infragistics*": "Not tried (getting it needs a registration). The conversion retargets its DLLs' references to .NET; whether they work is not known until tried."
+  },
   "components": {
     "thread-abort": {"title": "Thread abort (Thread.Abort / ResetAbort)", "note": ".NET 10 cannot abort threads. With the default, ResetAbort (undoing the abort of Response.End and the like) works as on .NET Framework. Abort is not supported.", "detail": "Converter: ResetAbort is replaced with Platform.ResetAbort (it undoes the abort of Response.End in FrameworkOnCore's System.Web). Abort is not supported"},
     "async-delegates": {"title": "Asynchronous delegate calls (BeginInvoke / EndInvoke)", "note": "On .NET 10 a delegate's BeginInvoke throws. With the default, the conversion replaces it with a compatible implementation on the thread pool.", "detail": "Converter: replaced with FrameworkOnCore.AsyncDelegate (run on the thread pool)"},

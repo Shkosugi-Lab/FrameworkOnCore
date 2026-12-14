@@ -18,7 +18,9 @@ public sealed class CatalogEnglishTests
             .Concat(c.Components.SelectMany(x => c.OptionsOf(x.Id)).SelectMany(o => new[] { o.Title, o.Description ?? "", o.Detail ?? "" }))
             .Concat(c.Settings.SelectMany(s => s.Options.SelectMany(o => new[] { o.Title, o.Description ?? "", o.Detail ?? "" }).Append(s.Title)))
             // (the notes the analysis gives an API: a throwing obsoletion's, a DLL's replaced call; they were Japanese on an English page)
-            .Concat(c.ThrowingObsoletions.Values).Concat(c.Notes.Values);
+            .Concat(c.ThrowingObsoletions.Values).Concat(c.Notes.Values)
+            // (what becomes of a third-party library: the analysis' table of the other libraries)
+            .Concat(c.Libraries.Values);
 
     [Fact]
     public void Every_text_has_its_English() =>
@@ -35,6 +37,18 @@ public sealed class CatalogEnglishTests
         }
         Assert.Equal(catalog.Settings.Select(s => (s.Id, string.Join(",", s.Options.Select(o => o.Id)), s.DefaultOption.Id)),
             english.Settings.Select(s => (s.Id, string.Join(",", s.Options.Select(o => o.Id)), s.DefaultOption.Id)));
+        Assert.Equal(catalog.Libraries.Keys.Order(StringComparer.Ordinal), english.Libraries.Keys.Order(StringComparer.Ordinal));
+    }
+
+    // A library's text: by its assembly's name (whatever its case), else the longest name ending in '*' it starts with.
+    [Fact]
+    public void A_library_s_text_is_found_by_its_assembly()
+    {
+        Assert.Equal(catalog.Libraries["Elmah"], catalog.LibraryNote("elmah"));
+        Assert.Equal(catalog.Libraries["Telerik.*"], catalog.LibraryNote("Telerik.Web.UI"));
+        Assert.Equal(catalog.Libraries["Infragistics*"], catalog.LibraryNote("Infragistics4.Web.v20.1"));
+        Assert.Null(catalog.LibraryNote("Telerik"));
+        Assert.Null(catalog.LibraryNote("SomeoneElse.Library"));
     }
 
     [Fact] // the catalog itself stays Japanese (the converter's report and the analysis' Markdown)

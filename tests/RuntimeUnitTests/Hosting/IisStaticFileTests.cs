@@ -29,6 +29,10 @@ public class IisStaticFileTests
     static Served Serve(Site site, string url, Action<DefaultHttpContext> setup = null, string method = "GET", Action<System.Web.HttpContext> before = null)
     {
         var (web, core) = Site.WebRequest(url, method, setup);
+        // The static file handler's request: an extensionless URL's is IIS's child request of it (the managed pipeline ran
+        // for the URL first, which TransferRequest's tests and DefaultDocumentTests see), as AspNetCoreHost runs it.
+        typeof(AspNetCoreWorkerRequest).GetProperty("IsNativeChild", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+            .SetValue(web.WorkerRequest, true);
         before?.Invoke(web);
         var physical = Path.Combine(site.Root, url.TrimStart('/').Replace('/', Path.DirectorySeparatorChar));
         var handled = IisStaticFile.Serve(web, url, physical);

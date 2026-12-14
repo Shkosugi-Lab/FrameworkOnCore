@@ -75,7 +75,11 @@ namespace System.Web.Hosting
 		/// (preserveForm: this request's body) and the headers added or replaced, run once this request ends, as IIS's
 		/// ScheduleExecuteUrl runs its child request after the parent's unwinds (AspNetCoreHost.ProcessRequest).
 		/// </summary>
-		internal sealed record TransferRequest(string Path, string Query, string Method, byte[] Body, bool PreserveForm, NameValueCollection Headers);
+		/// <param name="Native">
+		/// An extensionless URL's child request (IIS's ExtensionlessUrlHandler, TransferRequestHandler): the same URL, its
+		/// handler IIS's static file one (the courtesy redirect, the default document, the listing, 404), not a managed one.
+		/// </param>
+		internal sealed record TransferRequest(string Path, string Query, string Method, byte[] Body, bool PreserveForm, NameValueCollection Headers, bool Native = false);
 
 		/// <summary>The request Server.TransferRequest scheduled (null: none). This request's answer is not sent then.</summary>
 		internal TransferRequest ScheduledTransfer { get; private set; }
@@ -114,6 +118,12 @@ namespace System.Web.Hosting
 
 		/// <summary>Server.TransferRequest's request (IIS's child request).</summary>
 		internal bool IsChildRequest { get; init; }
+
+		/// <summary>
+		/// An extensionless URL's child request whose handler is IIS's static file one (TransferRequest.Native): the
+		/// application's modules of preCondition managedHandler do not run for it (IntegratedModeConfiguration).
+		/// </summary>
+		internal bool IsNativeChild { get; init; }
 
 		bool Transferring => ScheduledTransfer != null || WebSocketUpgrade;
 

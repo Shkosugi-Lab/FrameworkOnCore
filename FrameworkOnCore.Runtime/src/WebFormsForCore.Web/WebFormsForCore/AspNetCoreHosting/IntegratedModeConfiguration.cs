@@ -197,9 +197,13 @@ namespace System.Web
 
 		/// <summary>
 		/// Whether a module of the application's of preCondition managedHandler runs for the request (IsManagedHandlerModule):
-		/// its handler is a managed one of the URL's type (system.webServer/handlers', System.Web's mapping but its static
-		/// handlers). IIS 10, the host's tests (modules at the application's root): such a module ran for the pages of a managed
-		/// handler only, not for a folder's URL, a file without an extension, a URL without a file or a static file.
+		/// its handler is a managed one (system.webServer/handlers', System.Web's mapping but its static handlers), or the URL
+		/// has no extension (its last segment no '.': a folder's URL, a file without one, a URL without a file), which IIS gives
+		/// ExtensionlessUrlHandler-Integrated-4.0 (TransferRequestHandler, managed) for its verbs. Seen on IIS 10, integrated
+		/// mode, a module logging to a file: it ran for "/" (then for the default document's child request "/default.aspx"),
+		/// "/empty/" (its 403.14), "/nothing" (its 404), not for a static file (UrlRewritingNet's redirect of nopCommerce's "/"
+		/// to "/default.aspx" is such a module's). The settings tests, which saw headers, saw none of these: the child request
+		/// and IIS's error pages replace a response's headers.
 		/// </summary>
 		internal static bool RunsManagedHandlerModule(HttpContext context)
 		{
@@ -208,7 +212,9 @@ namespace System.Web
 			if (FindHandlerType(verb, path) != null) return true;
 			var name = path.VirtualPathString;
 			name = name.Substring(name.LastIndexOf('/') + 1);
-			if (name.IndexOf('.') < 0) return false;
+			// (not in the child request IIS runs it again as, whose handler is the static file one: IisStaticFile)
+			if (name.IndexOf('.') < 0)
+				return IsExtensionlessVerb(verb) && !(context.WorkerRequest is AspNetCoreWorkerRequest { IsNativeChild: true });
 			var mapping = RuntimeConfig.GetConfig(context).HttpHandlers.FindMapping(verb, path);
 			if (mapping == null) return false;
 			var type = mapping.Type ?? "";
@@ -217,14 +223,29 @@ namespace System.Web
 				type.StartsWith("System.Web.StaticFileHandler", StringComparison.Ordinal));
 		}
 
+		// ExtensionlessUrlHandler-Integrated-4.0's verbs (applicationHost.config).
+		static readonly string[] ExtensionlessVerbs = { "GET", "HEAD", "POST", "DEBUG" };
+
+		/// <summary>A verb of ExtensionlessUrlHandler-Integrated-4.0's (GET, HEAD, POST, DEBUG).</summary>
+		internal static bool IsExtensionlessVerb(string verb) => ExtensionlessVerbs.Contains(verb, StringComparer.OrdinalIgnoreCase);
+
 		// The modules of system.webServer/modules IIS runs only for a request of a managed handler (preCondition
 		// managedHandler, without runAllManagedModulesForAllRequests): their events skip the others (HttpApplication).
 		static readonly HashSet<string> managedHandlerModules = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-		/// <summary>Whether the module (its name in the application's collection) runs only for a request of a managed handler.</summary>
+		/// <summary>
+		/// Whether the module (its name in the application's collection) runs only for a request of a managed handler.
+		/// Global.asax's events are such a module's: ASP.NET registers them with IIS as the module "global.asax" of
+		/// preCondition managedHandler (HttpApplication's integrated registration). Seen on IIS 10, integrated mode: its
+		/// Application_BeginRequest did not run for a static file, nor in an extensionless URL's child request
+		/// ("/" then "/default.aspx" only), unless runAllManagedModulesForAllRequests.
+		/// </summary>
 		internal static bool IsManagedHandlerModule(string name)
 		{
-			lock (managedHandlerModules) return name != null && managedHandlerModules.Contains(name);
+			if (name == null) return false;
+			if (string.Equals(name, System.Web.HttpApplicationFactory.applicationFileName, StringComparison.OrdinalIgnoreCase))
+				return HttpRuntime.UsingIntegratedPipeline && !Read().RunAllManagedModules;
+			lock (managedHandlerModules) return managedHandlerModules.Contains(name);
 		}
 
 		/// <summary>

@@ -105,7 +105,9 @@ namespace FrameworkOnCore.Runtime.Tests.Web
 
             // A POST to a folder's URL (a page's postback to "./": BlogEngine.NET's newsletter, WingtipToys' home page): IIS's
             // extensionless handler takes POST too, the default document gets the POST and its form; to an extensionless URL of
-            // nothing: 404; to a static file: 405 (IIS's static file handler), as before.
+            // nothing: 404; to a static file: 405 (IIS's static file handler), Global.asax's events not run for it (ASP.NET
+            // registers them as a module of preCondition managedHandler; IIS 10: Application_BeginRequest did not run for a
+            // static file).
             HttpResponseMessage Post(string path) => client.PostAsync(path, new FormUrlEncodedContent(new Dictionary<string, string> { ["f"] = "v" })).GetAwaiter().GetResult();
             var posted = Post("/");
             Assert.True(posted.StatusCode == HttpStatusCode.OK, Body(posted));
@@ -114,7 +116,7 @@ namespace FrameworkOnCore.Runtime.Tests.Web
             Assert.Equal("/ raw=/|/default.aspx raw=/", Seen());
             Assert.Equal(HttpStatusCode.NotFound, Post("/bar").StatusCode);
             Assert.Equal(HttpStatusCode.MethodNotAllowed, Post("/empty/a.txt").StatusCode);
-            Assert.Equal("/bar raw=/bar|/empty/a.txt raw=/empty/a.txt", Seen());
+            Assert.Equal("/bar raw=/bar", Seen());
 
             // A file with an extension that is not there: no pipeline (IIS's static file handler alone), as before.
             Assert.Equal(HttpStatusCode.NotFound, Get("/none.txt").StatusCode);

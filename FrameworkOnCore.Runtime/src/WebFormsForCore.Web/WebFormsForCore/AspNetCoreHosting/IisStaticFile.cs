@@ -25,6 +25,23 @@ namespace System.Web
 		{
 			var response = context.Response;
 			var request = context.Request;
+			// An extensionless URL ("/", "/sub", "/nothing"): IIS's handler is ExtensionlessUrlHandler-Integrated-4.0's
+			// TransferRequestHandler, managed, so every module ran for it (those of preCondition managedHandler too:
+			// UrlRewritingNet's redirect of nopCommerce's "/"); with none of them answering, it runs the URL again as a child
+			// request whose handler is the static file one, where the modules of managedHandler do not run and the others run
+			// again, its answer the child's (the headers the first added are not in it). Seen on IIS 10, integrated mode: a
+			// managedHandler module logged "/" and then "/default.aspx"; the settings' folder without its '/' answered 301 with
+			// a module's header when it had no preCondition, without when it had managedHandler.
+			if (context.WorkerRequest is AspNetCoreWorkerRequest extensionless && !extensionless.IsNativeChild && HttpRuntime.UsingIntegratedPipeline &&
+				AspNetCoreHost.IsExtensionless(virtualPath) && IntegratedModeConfiguration.IsExtensionlessVerb(request.HttpMethod))
+			{
+				var query = extensionless.Context.Request.QueryString.Value?.TrimStart('?');
+				if (request.HttpVerb == HttpVerb.POST) _ = request.InputStream;
+				extensionless.ScheduleTransferRequest(new AspNetCoreWorkerRequest.TransferRequest(request.Path, string.IsNullOrEmpty(query) ? null : query, null,
+					request.HttpVerb == HttpVerb.POST ? request.EntityBody : null, true, null, Native: true));
+				context.ApplicationInstance?.CompleteRequest();
+				return true;
+			}
 			response.SuppressVersionHeader = true;
 			// IIS's StaticFile handler for the URL (a default document's child request too): a folder's web.config that removed
 			// it or cleared the handlers, IIS's 404.4; its Read access not given by accessPolicy, 403.2 (IIS 10).

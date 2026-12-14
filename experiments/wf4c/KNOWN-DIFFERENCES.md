@@ -110,7 +110,7 @@ FrameworkParsing、FrameworkCultures)で合うようになったものは、既�
 
 - (b) 残り: AppDomain の重ねたリサイクル(次のワーカーを先に始める。M〜L)、HttpUtility の型転送(上、M)、
   `CultureInfo.GetCultures` の一覧と名前(Linux。プロファイルに一覧を記録して FrameworkCultures で置き換える。M)、
-  タイムゾーンの表示名(上、M)、`DbProviderFactories.GetFactory` をアプリが自分の名前で呼ぶもの(変換器の書き換え。S)。
+  タイムゾーンの表示名(Linux のみ。Windows は済み。上、M)、`DbProviderFactories.GetFactory` をアプリが自分の名前で呼ぶもの(変換器の書き換え。S)。
 - (b) 済(PORT-CANDIDATES に「対応済み」「直した」とあるもの): ExternalException のメッセージ、CallContext、AppDomain のデータ、
   Response.End、executionTimeout、requestLimits、double・float の文字列化、DotNetOpenAuth、Universal Providers、`|DataDirectory|`、
   Graphics.FromHwnd など。
@@ -120,7 +120,8 @@ FrameworkParsing、FrameworkCultures)で合うようになったものは、既�
 | 項目 | 大きさ | 必要なこと |
 |---|---|---|
 | アプリの HttpUtility を FrameworkOnCore のものに | M | System.Web の型転送をやめ、System.Web.HttpUtility.dll との CS0433 を避ける参照の組み方(変換したプロジェクトとパッケージ) |
-| タイムゾーンの表示名 | M | Compat の関数(Windows: OS の UI 言語の MUI、Linux: カルチャ プロファイルの名前)と変換器の書き換え |
+| タイムゾーンの表示名(Linux) | M | Windows は済み(FrameworkTimeZones と変換器の書き換え)。Linux はカルチャ プロファイルに Windows の ID と名前の表を記録して FrameworkTimeZones で返す |
+| アプリの再起動中に届いた要求への 307 | M | web.config などが変わってアプリが再起動する間に届いた要求に、ポートは「同じ URL へ 307(Connection: close)」を返し、次のワーカーで答え直させる(WebFormsMiddleware、ListenerHandoff)。IIS は要求を次の AppDomain に渡すので、クライアントには 307 が見えない。ブラウザや既定の HttpClient はたどるので同じ答えになるが、リダイレクトをたどらないクライアント(fetch の redirect: "manual"、HttpClient の AllowAutoRedirect = false)には 307 が見える。合わせるには要求を古いワーカーで持ったまま次のワーカーへ中継する(重ねたリサイクルと同じ仕組み)。比較ツール(ParityTest)は、この 307 だけを送り直す(be の gallery-all が、BlogEngine が設定を web.config に書いた直後にときどきこれを受けた。2026-12-14) |
 | Linux の ar-SA などの既定の暦がグレゴリオ暦でないカルチャの日付の書式 | M | カルチャ プロファイルから作る ICU のデータで、その暦の書式も置き換える(まず Linux で確かめる) |
 | IIS の設定の未対応(serverRuntime、allowKeepAlive、ドキュメントのフッター、useOriginalURLEncoding) | 各 S〜M | ホストのミドルウェアに足す |
 | Redirect の Content-Type(クラシック パイプライン) | S | クラシック モードのとき、ハンドラーの Content-Type を残す |

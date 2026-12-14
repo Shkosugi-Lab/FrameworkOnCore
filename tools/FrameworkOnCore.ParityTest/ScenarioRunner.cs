@@ -775,7 +775,7 @@ public sealed class ScenarioRunner(IPage page, string baseUrl, List<Regex> ignor
         }
         else if (step.Body != null) options.Data = step.Body;
         var lines = new List<string>();
-        var response = await page.Context.APIRequest.FetchAsync(_root + path, options);
+        var response = await SendAsync(_root + path, options);
         if (step.Follow) response = await FollowAsync(path, response, lines);
         await AnswerLinesAsync(path, response, step, lines);
         return new Snapshot(step.Name ?? path, NormalizePath(path.Split('?')[0]), "", [.. lines.Select(Mask)], [], [], [], Status: response.Status, Kind: "fetch");
@@ -805,7 +805,7 @@ public sealed class ScenarioRunner(IPage page, string baseUrl, List<Regex> ignor
         var headers = new Dictionary<string, string>(step.Headers ?? []) { ["Content-Type"] = "application/x-www-form-urlencoded" };
         var target = new Uri(action);
         var path = IsApplicationUrl(action) ? target.PathAndQuery : action;
-        var response = await page.Context.APIRequest.FetchAsync(action, new APIRequestContextOptions
+        var response = await SendAsync(action, new APIRequestContextOptions
         {
             Method = "POST",
             MaxRedirects = 0,
@@ -820,6 +820,30 @@ public sealed class ScenarioRunner(IPage page, string baseUrl, List<Regex> ignor
         return new Snapshot(step.Name ?? path, NormalizePath(target.AbsolutePath), "", [.. lines.Select(Mask)], [], [], [], Status: response.Status, Kind: "fetch");
     }
 
+    /// <summary>
+    /// A request with the browser's cookies, its redirect not followed; sent again (up to 10 times) when the converted
+    /// application answered it as restarting: a 307 to the same URL with Connection: close (WebFormsMiddleware: an
+    /// application restart's request, which IIS keeps for the next AppDomain, is sent to the next worker so; a browser
+    /// follows it, and the request is answered as on IIS). The application changing its web.config (BlogEngine's
+    /// settings) restarts it; a request in that moment had the 307 (be's gallery-all, now and then).
+    /// </summary>
+    private async Task<IAPIResponse> SendAsync(string url, APIRequestContextOptions options)
+    {
+        var response = await page.Context.APIRequest.FetchAsync(url, options);
+        for (var again = 0; again < 10 && IsRestart(url, response); again++)
+        {
+            await Task.Delay(500);
+            response = await page.Context.APIRequest.FetchAsync(url, options);
+        }
+        return response;
+    }
+
+    private static bool IsRestart(string url, IAPIResponse response) =>
+        response.Status == 307 && response.Headers.TryGetValue("location", out var location) &&
+        response.Headers.TryGetValue("connection", out var connection) && connection.Equals("close", StringComparison.OrdinalIgnoreCase) &&
+        Uri.TryCreate(url, UriKind.Absolute, out var sent) && new Uri(sent, location) is var target &&
+        string.Equals(target.PathAndQuery, sent.PathAndQuery, StringComparison.Ordinal);
+
     /// <summary>Each redirect followed (up to 25; GET, the browser's cookies): a line a hop; the last answer.</summary>
     private async Task<IAPIResponse> FollowAsync(string path, IAPIResponse response, List<string> lines)
     {
@@ -830,7 +854,7 @@ public sealed class ScenarioRunner(IPage page, string baseUrl, List<Regex> ignor
             lines.Add($"hop {hop}: {response.Status} -> {LocalTarget(path, location)}");
             if (!IsApplicationUrl(next.AbsoluteUri)) break;
             path = next.PathAndQuery;
-            response = await page.Context.APIRequest.GetAsync(_root + path, new() { MaxRedirects = 0, FailOnStatusCode = false, Timeout = 120_000 });
+            response = await SendAsync(_root + path, new() { Method = "GET", MaxRedirects = 0, FailOnStatusCode = false, Timeout = 120_000 });
         }
         return response;
     }
@@ -909,7 +933,7 @@ public sealed class ScenarioRunner(IPage page, string baseUrl, List<Regex> ignor
         foreach (var url in (urls ?? []).Where(u => u.StartsWith("http", StringComparison.OrdinalIgnoreCase) && IsApplicationUrl(u)))
         {
             var local = new Uri(url).PathAndQuery;
-            var response = await page.Context.APIRequest.GetAsync(_root + local, new() { MaxRedirects = 0, FailOnStatusCode = false, Timeout = 120_000 });
+            var response = await SendAsync(_root + local, new() { Method = "GET", MaxRedirects = 0, FailOnStatusCode = false, Timeout = 120_000 });
             var body = await response.BodyAsync();
             response.Headers.TryGetValue("content-type", out var type);
             // A document the page links to (<link rel="start" href="/">, a feed, RSD, APML): its status and type only - it is

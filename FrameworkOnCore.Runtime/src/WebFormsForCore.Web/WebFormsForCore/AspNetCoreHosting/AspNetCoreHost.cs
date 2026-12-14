@@ -592,7 +592,7 @@ namespace System.Web.Hosting
                 for (var depth = 0; worker.ScheduledTransfer is { } transfer && depth < 10; depth++)
                 {
                     ApplyTransfer(context, transfer);
-                    worker = new AspNetCoreWorkerRequest(this, context) { IsChildRequest = true };
+                    worker = new AspNetCoreWorkerRequest(this, context) { IsChildRequest = true, IsNativeChild = transfer.Native };
                     await worker.Process();
                 }
                 // HttpContext.AcceptWebSocketRequest, the request ended with its 101: the WebSocket ASP.NET Core accepts, the

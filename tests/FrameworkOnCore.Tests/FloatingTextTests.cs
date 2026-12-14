@@ -191,6 +191,40 @@ public class FloatingTextTests
         Assert.Contains("TimeSpan.FromSeconds(30)", written);
     }
 
+    // A time zone's names as .NET Framework gave them: Windows' UI language's, whatever the thread's UI culture (.NET's are
+    // the UI culture's when the zone is made, and kept: BlogEngine's settings listed one zone in Japanese among English).
+    [Fact]
+    public void Time_zone_names_are_Windows_UI_language_s()
+    {
+        var written = CSharp("""
+            string F(TimeZoneInfo z) => z.DisplayName + z.StandardName + TimeZoneInfo.Local.DaylightName;
+            """);
+        Assert.Contains("global::FrameworkOnCore.FrameworkTimeZones.DisplayName(z)", written);
+        Assert.Contains("global::FrameworkOnCore.FrameworkTimeZones.StandardName(z)", written);
+        Assert.Contains("global::FrameworkOnCore.FrameworkTimeZones.DaylightName(TimeZoneInfo.Local)", written);
+        if (!OperatingSystem.IsWindows()) return;
+        var previous = System.Globalization.CultureInfo.CurrentUICulture;
+        try
+        {
+            string NamesIn(string ui)
+            {
+                System.Globalization.CultureInfo.CurrentUICulture = new System.Globalization.CultureInfo(ui);
+                TimeZoneInfo.ClearCachedData();
+                var zone = TimeZoneInfo.FindSystemTimeZoneById("Tokyo Standard Time");
+                return FrameworkOnCore.FrameworkTimeZones.DisplayName(zone) + "|" + FrameworkOnCore.FrameworkTimeZones.StandardName(zone);
+            }
+            var english = NamesIn("en-US");
+            Assert.StartsWith("(UTC+09:00) ", english);
+            Assert.Equal(english, NamesIn("ja-JP"));
+            Assert.Equal(english, NamesIn("fr-FR"));
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentUICulture = previous;
+            TimeZoneInfo.ClearCachedData();
+        }
+    }
+
     // A property of an object replaced by a call with it (platformReplacements: an instance property, "call").
     [Fact]
     public void Culture_names_and_parents()

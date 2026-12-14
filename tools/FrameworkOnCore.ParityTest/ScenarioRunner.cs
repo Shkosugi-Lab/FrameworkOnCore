@@ -94,7 +94,9 @@ public sealed class ScenarioRunner(IPage page, string baseUrl, List<Regex> ignor
             {
                 string text;
                 try { text = await Doc.InnerTextAsync("body", new() { Timeout = 2000 }); }
-                catch (PlaywrightException) { text = "(no body)"; }
+                // (a page still loading has no body within the time: System.TimeoutException, which ended the run without
+                // the step's own failure being said)
+                catch (Exception e) when (e is PlaywrightException or TimeoutException) { text = "(no body)"; }
                 text = Regex.Replace(text, @"\s+", " ");
                 var message = $"step {index + 1} ({step.Action} {step.Target ?? step.Path ?? step.Name} {step.Value}) failed at {page.Url}" +
                     $" after snapshot '{snapshots.LastOrDefault()?.Name}': {ex.Message}\npage: {text[..Math.Min(text.Length, 1500)]}";

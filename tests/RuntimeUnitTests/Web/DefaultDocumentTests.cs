@@ -61,6 +61,20 @@ namespace FrameworkOnCore.Runtime.Tests.Web
                 """);
         }
 
+        // Global.asax's events and the modules registered in code (HttpApplication.RegisterModule) are IIS's modules of
+        // preCondition managedHandler (ASP.NET registers them so): on IIS 10 neither ran for a static file, nor in an
+        // extensionless URL's child request. The application's own modules of system.web's are not.
+        [Fact]
+        public void Global_asax_and_dynamic_modules_run_for_managed_handlers_only()
+        {
+            Assert.True(System.Web.HttpRuntime.UsingIntegratedPipeline);
+            Assert.True(System.Web.IntegratedModeConfiguration.IsManagedHandlerModule("global.asax"));
+            Assert.True(System.Web.IntegratedModeConfiguration.IsManagedHandlerModule(
+                "__DynamicModule_Probe.DynModule, Probe, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null_" + Guid.NewGuid()));
+            Assert.False(System.Web.IntegratedModeConfiguration.IsManagedHandlerModule("Session"));
+            Assert.False(System.Web.IntegratedModeConfiguration.IsManagedHandlerModule(null));
+        }
+
         [Fact]
         public void Folders_and_extensionless_urls_run_the_pipeline_as_on_iis()
         {

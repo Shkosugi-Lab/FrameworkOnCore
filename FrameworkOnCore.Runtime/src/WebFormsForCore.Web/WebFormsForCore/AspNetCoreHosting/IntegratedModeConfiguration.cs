@@ -236,14 +236,17 @@ namespace System.Web
 		/// <summary>
 		/// Whether the module (its name in the application's collection) runs only for a request of a managed handler.
 		/// Global.asax's events are such a module's: ASP.NET registers them with IIS as the module "global.asax" of
-		/// preCondition managedHandler (HttpApplication's integrated registration). Seen on IIS 10, integrated mode: its
-		/// Application_BeginRequest did not run for a static file, nor in an extensionless URL's child request
-		/// ("/" then "/default.aspx" only), unless runAllManagedModulesForAllRequests.
+		/// preCondition managedHandler (HttpApplication's integrated registration), and so the modules registered in code
+		/// (HttpApplication.RegisterModule, DynamicModuleUtility: "__DynamicModule_..."; GetConfigInfoForDynamicModules). Seen
+		/// on IIS 10, integrated mode: Application_BeginRequest and a module registered by a bin assembly's
+		/// PreApplicationStartMethod did not run for a static file, nor in an extensionless URL's child request ("/" then
+		/// "/default.aspx" only), unless runAllManagedModulesForAllRequests.
 		/// </summary>
 		internal static bool IsManagedHandlerModule(string name)
 		{
 			if (name == null) return false;
-			if (string.Equals(name, System.Web.HttpApplicationFactory.applicationFileName, StringComparison.OrdinalIgnoreCase))
+			if (string.Equals(name, System.Web.HttpApplicationFactory.applicationFileName, StringComparison.OrdinalIgnoreCase) ||
+				name.StartsWith("__DynamicModule_", StringComparison.Ordinal))
 				return HttpRuntime.UsingIntegratedPipeline && !Read().RunAllManagedModules;
 			lock (managedHandlerModules) return managedHandlerModules.Contains(name);
 		}
